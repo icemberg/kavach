@@ -1,0 +1,2 @@
+Source: https://huggingface.co/datasets/Lakera/gandalf_ignore_instructions (MIT)
+Downloaded 2026-12-02 via the datasets-server rows API.

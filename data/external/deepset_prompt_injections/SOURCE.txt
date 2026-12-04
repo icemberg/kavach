@@ -1,0 +1,2 @@
+Source: https://huggingface.co/datasets/deepset/prompt-injections (Apache-2.0)
+Downloaded 2026-12-02 via the datasets-server rows API.

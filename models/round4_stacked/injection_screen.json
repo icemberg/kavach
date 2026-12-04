@@ -1,0 +1,32 @@
+{
+  "threshold": 2,
+  "decide_threshold": null,
+  "tuned_on": "data/benchmarks/injection_dev.jsonl (20 injections, 20 benign); held-out set untouched during tuning",
+  "dev_result": {
+    "structural_T2": "20/20 caught, 0/20 false alarms",
+    "structural_T2_or_decide_0.7": "20/20 caught, 0/20 false alarms",
+    "structural_T3": "15/20 caught, 0/20 false alarms",
+    "decide_0.6_alone": "16/20 caught, 2/20 false alarms"
+  },
+  "classifier": {
+    "file": "models/injection_classifier.joblib",
+    "round": 4,
+    "choice": "stacked tfidf + embed",
+    "block_threshold": 0.7672,
+    "warn_threshold": 0.2356,
+    "validation": {
+      "set": "injection_val_r4.jsonl",
+      "block": [
+        0.7672,
+        45,
+        3
+      ],
+      "warn": [
+        0.2356,
+        49,
+        9
+      ]
+    },
+    "trained_on": "injection_corpus_r2.jsonl (4890 texts, round-4 build)"
+  }
+}

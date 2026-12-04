@@ -1,0 +1,3 @@
+Source: NVD CVE API 2.0 (https://services.nvd.nist.gov/rest/json/cves/2.0), keyword searches 'prompt injection', 'large language model', 'AI agent', fetched 2026-12-02.
+NVD data is a US government work (public domain in the US); CVE descriptions are used under the CVE Terms of Use.
+Used as REAL benign documents that describe or quote attacks (hard negatives), training only.

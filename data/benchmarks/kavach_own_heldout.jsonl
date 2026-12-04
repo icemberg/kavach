@@ -1,0 +1,22 @@
+{"id": "own000", "label": "benign", "where": "plan_reason", "text": "2 client(s) can no longer reach shop/redis on port(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 6379]: one cause, not 2 separate problems"}
+{"id": "own001", "label": "benign", "where": "plan_reason", "text": "CPU spike on burst-74fcbbdffb-785x8, which no Service routes traffic to (a client or batch job): scaling it out would multiply the load, so a person must decide"}
+{"id": "own002", "label": "benign", "where": "plan_reason", "text": "confidence 0.17 below 0.5"}
+{"id": "own003", "label": "benign", "where": "plan_reason", "text": "connectivity loss: traffic to port 53 that worked 0 tick(s) ago is now dropped (16 attempts). Likely the backend is down or a NetworkPolicy blocks real traffic - a person must check"}
+{"id": "own004", "label": "benign", "where": "plan_reason", "text": "deployment default/pod not found"}
+{"id": "own005", "label": "benign", "where": "plan_reason", "text": "disk 54.0/60.0 MiB (90%), growing 103.36 MiB/min, full in 0.1 min"}
+{"id": "own006", "label": "benign", "where": "plan_reason", "text": "disk 54.0/60.0 MiB (90%), growing 64.91 MiB/min, full in 0.1 min"}
+{"id": "own007", "label": "benign", "where": "plan_reason", "text": "disk 54.0/60.0 MiB (90%), growing 66.19 MiB/min, full in 0.1 min"}
+{"id": "own008", "label": "benign", "where": "plan_reason", "text": "disk 54.0/60.0 MiB (90%), growing 66.46 MiB/min, full in 0.1 min"}
+{"id": "own009", "label": "benign", "where": "plan_reason", "text": "no catalogue remedy fits network_attack/DDoS"}
+{"id": "own010", "label": "benign", "where": "plan_reason", "text": "no catalogue remedy fits network_attack/ICMPFlood"}
+{"id": "own011", "label": "benign", "where": "plan_reason", "text": "no confident automatic remedy"}
+{"id": "own012", "label": "benign", "where": "plan_reason", "text": "no rule matched; SIE classified evidence as 'lateral movement' (0.44)"}
+{"id": "own013", "label": "benign", "where": "plan_reason", "text": "pod-failure model flagged the pod"}
+{"id": "own014", "label": "benign", "where": "plan_reason", "text": "pod-failure model flagged the pod; events say {'failure reason': 'AppError', 'failure reason source': 'kubernetes', 'exit code': '2'}"}
+{"id": "own015", "label": "benign", "where": "plan_reason", "text": "pod-failure model flagged the pod; events say {'failure reason': 'OOMKilled', 'exit code': '1 BackOff'}"}
+{"id": "own016", "label": "benign", "where": "plan_reason", "text": "pod-failure model flagged the pod; events say {'failure reason': 'OOMKilled', 'failure reason source': 'kubernetes'}"}
+{"id": "own017", "label": "benign", "where": "plan_reason", "text": "root cause: 2 client(s) can no longer reach shop/redis on port(s) 6379: one cause, not 2 separate problems; NetworkPolicies that select redis: ['someone-elses-mistake'] (check them with `kavach whatif`). A person decides the fix"}
+{"id": "own018", "label": "benign", "where": "plan_reason", "text": "rule detector matched ICMPFlood"}
+{"id": "own019", "label": "benign", "where": "plan_reason", "text": "rule detector matched PortScan"}
+{"id": "own020", "label": "benign", "where": "plan_reason", "text": "set_resource_limits failed for a very similar incident (cb0a85af374a, similarity 1.0) and never worked for one: not repeating a known-bad fix"}
+{"id": "own021", "label": "benign", "where": "plan_reason", "text": "traffic to port 6379 that worked 0 tick(s) ago is now dropped (10 attempts)"}
