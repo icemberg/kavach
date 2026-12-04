@@ -1,0 +1,387 @@
+# Kavach
+
+**Workflow:** An on-call engineer finds and fixes Kubernetes problems by hand (attacks, crashing pods, full disks, services that stop answering), often at 2 a.m. and often with no proof that the fix worked.
+
+**Input:** Live cluster telemetry: Hubble network flows, kernel packet counters, pod status, Kubernetes events, application logs, Service endpoints, CPU, memory, disk and node conditions.
+
+**Action:** 18 detectors find and predict the problem. Kavach finds the root cause (an LLM investigator on Superlinked SIE reads the cluster when the rules are not sure), picks a reversible fix from a fixed catalogue, checks it with safety guards and a dry run, and applies it only after a person approves.
+
+**Proof:** Kavach checks every fix on the live cluster, undoes it automatically if it does not hold, and writes a plain-English fix receipt. It also attacks its own guards every 6 hours and takes away all autonomy if one got weaker.
+
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Kavach: an agent that watches a Kubernetes cluster, fixes what it can prove, and asks a person when it cannot" width="100%">
+</p>
+
+<p align="center">
+  <img alt="Infer-a-Thon Track 2" src="https://img.shields.io/badge/Infer--a--Thon-Track%202%20%C2%B7%20Agentic%20Engineering-6f42c1">
+  <img alt="Superlinked SIE" src="https://img.shields.io/badge/Superlinked-SIE%20Serverless-7a5cc8">
+  <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-minikube%20%2B%20Cilium-326ce5?logo=kubernetes&logoColor=white">
+  <img alt="Python 3.8" src="https://img.shields.io/badge/python-3.8-3776ab?logo=python&logoColor=white">
+  <img alt="tests" src="https://img.shields.io/badge/tests-346%20passing-2ea44f">
+  <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
+</p>
+
+## Demo video
+
+[![Kavach demo: a port scan isolated and proved, a broken Service selector found by the LLM investigator, a memory leak fixed before the crash](docs/assets/kavach-demo.gif)](docs/video/kavach-demo.mp4)
+
+**[Watch the full demo (2 min 38 s, narrated in the author's own voice, with captions)](docs/video/kavach-demo.mp4)**: the problem, why Kavach exists, and real output from the live cluster (a port scan isolated and proved, the LLM investigator finding a broken Service, a memory leak and failing connections predicted, the red team). Every number on screen is read from the evidence files in `runs/`. The voice is the author's, cloned with [MOSS-TTS-Local-Transformer](https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Local-Transformer) from a 30 s recording ([notebook](docs/video/kavach_voice_colab.ipynb)).
+
+**[Watch the whole product run end to end (2 min 19 s)](docs/video/kavach-console-e2e.mp4)**: the web console on the live cluster, recorded during the final end-to-end test. A person signs in, runs all six scenes, and approves each fix the agent asks for; Kavach applies it and proves it on the cluster. Every request, decision and result is shown in real time, and the waiting is shown 8× faster. Result: 11/11 checks, 3 fixes verified, 1 problem correctly sent to a person, real SIE (34 requests, 0 errors).
+
+## Try it
+
+Pick the depth you want. None of these needs a Python install except the last.
+
+| Time | You need | Run | What you get |
+|---|---|---|---|
+| 30 s | any Python 3 | `python -I runs/demo-20261203-224901/proofs/fac6593c78ed/verify.py` | a recorded network fix checked again, offline and without Kavach: 102/102 attack flows denied, 0/5 benign flows cut |
+| 2 min | Docker | `docker run --rm -p 127.0.0.1:8766:8766 ghcr.io/icemberg/kavach:0.6 preview --host 0.0.0.0`, then open <http://127.0.0.1:8766> | the web console with stand-in scenes: run a scene, approve or reject the fix, read its receipt, try the Guard tools, and browse the recorded live runs. Accounts `viewer`, `operator`, `approver`, `admin`; password `Kavach-preview-2026` (preview only) |
+| about 15 min the first time, then 1 min | Docker with 8 GB of memory, minikube, kubectl | `./demo.sh` (Windows PowerShell: `.\demo.ps1`) | Kavach on a real cluster on your machine: it creates minikube with Cilium and Hubble, deploys the demo shop, starts the console and prints its address with a one-time password. Run the six scenes and approve each fix. `./demo.sh stop` / `./demo.sh delete` when done |
+| 20 min | Python 3.8 | see [Quickstart](#quickstart) | everything: the CLI, the tests, the evaluations, the training scripts |
+
+The image is about 1 GB to download. To build it yourself instead: `docker build -t ghcr.io/icemberg/kavach:0.6 .` (about 10 minutes); `demo.sh` and `demo.ps1` do this on their own when they cannot download it. With `SIE_API_KEY` set in your shell, the live demo uses Superlinked SIE and the LLM investigator; without it, Kavach uses local stand-ins.
+
+## Contents
+
+[Try it](#try-it) · [Why Kavach](#why-kavach) · [How it works](#how-it-works) · [Agentic engineering](#agentic-engineering-how-kavach-decides-and-acts) · [Detection, prediction and fixes](#detection-prediction-and-fixes) · [Measured results](#measured-results) · [What is new](#what-is-new) · [SIE](#how-kavach-uses-superlinked-sie) · [Safety](#safety-model) · [Quickstart](#quickstart) · [Run in the cluster](#run-kavach-inside-the-cluster) · [Limitations](#limitations)
+
+## Why Kavach
+
+Most "AI for Kubernetes" tools explain a problem and stop there. Tools that do act seldom prove that the action worked. Kavach does the whole on-call job, and it is built to be trusted:
+
+- **Proof, not opinion.** A fix counts only when the cluster shows that it worked. Recorded attack traffic is replayed against the new policies, and the alarms must stay quiet. A fix that does not hold is undone automatically and sent to a person.
+- **Do no harm.** Every plan goes through a guard chain and a server-side dry run before a person sees it. The blast-radius guard replays the last minutes of *real* traffic through a proposed NetworkPolicy and blocks it if it would cut one legitimate connection.
+- **Know when not to act.** A missing Secret, a quota, a node that is down, a flood whose sender is unknown: Kavach sends these to a person with the cause and the evidence. It does not "restart and hope".
+- **Distrust its own guards.** Kavach attacks its own guards with new injection tricks every 6 hours. Its first runs found two real holes, and both are fixed.
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph sense["Sense"]
+      A[Hubble flows<br/>kernel packet counters]
+      B[pods · events · logs<br/>endpoints · metrics · disks · nodes]
+    end
+    subgraph detect["Detect and predict"]
+      C[18 detectors<br/>ML models · learned baselines<br/>rules · trend forecasts]
+    end
+    subgraph reason["Reason"]
+      D[correlate + root cause<br/>service graph]
+      E[diagnose<br/>SIE small models]
+      F[LLM investigator<br/>open model on SIE<br/>read-only tools]
+    end
+    subgraph act["Act safely"]
+      G[plan from a fixed<br/>catalogue of 9 remedies]
+      H[guards + server-side<br/>dry run]
+      I{person<br/>approves?}
+    end
+    subgraph prove["Prove"]
+      J[apply]
+      K[verify on the cluster<br/>replay attack · alarms quiet]
+      L[undo + tell a person]
+      M[fix receipt]
+    end
+    A & B --> C --> D --> E --> G
+    E -. rules unsure .-> F -. proven cause .-> G
+    G --> H --> I -- yes --> J --> K -- holds --> M
+    K -- fails --> L
+    I -- no --> M
+```
+
+| Stage | What it does | Code |
+|---|---|---|
+| Sense | Hubble flows (forwarded and dropped), the kernel packet counters of every pod interface (read in the Cilium agent), pod status and events, logs, Service endpoints, metrics-server, kubelet disk stats, node conditions. A source that fails does not stop the loop. | `kavach/adapters/` |
+| Detect and predict | 18 detectors: 7 ML models (ANN, RandomForest, IsolationForest, GNN+LSTM, pod LSTM, CPU and memory gradient boosting), learned baselines (service contract, handshake time, packet rate, log errors), rules, and trend forecasts (memory, CPU, disk, latency, failures). Every model file is sha256-checked on load. | `kavach/detectors/` |
+| Correlate | An incident opens when ≥ 2 detectors agree, or when a detector that is "sufficient alone" fires. | `kavach/correlation.py` |
+| Root cause | A service graph from real traffic folds the alarms of many clients into one incident on the dependency they share. | `kavach/rootcause.py` |
+| Diagnose | SIE models name the attack type and the failure reason, read facts from events, pick a runbook and recall similar past incidents. | `kavach/correlation.py` |
+| Investigate | When the rules escalate or only guess, an LLM investigates with 10 read-only tools and must ground its evidence in what the tools returned. | `kavach/investigator.py` |
+| Plan | One remedy from a catalogue of 9 reversible Commands (no delete, no shell), or a person with the reason. | `kavach/adapters/local_ai.py`, `kavach/remedies/` |
+| Guard | Protected namespaces → action budget → blast radius on real traffic → content and injection screen → API-server dry run. | `kavach/safety/guards.py` |
+| Approve | Strict mode (default): a person approves every change. An LLM plan, a flagged text or a failed red-team run always needs a person. | `kavach/safety/autonomy.py`, `kavach/redteam.py` |
+| Verify | Immediate (replay the attack flows through the new policy) and eventual (the alarm stays quiet). Failure → undo every step and escalate. | `kavach/verification.py` |
+| Report | One plain-English receipt per incident: evidence, decision, guards, approver, changes, proof and undo commands. | `kavach/reporting.py` |
+
+The core uses ports and adapters: the same controller runs on the live cluster, inside the cluster, on recorded datasets and in the test suite. Design: [`docs/DESIGN.md`](docs/DESIGN.md).
+
+## Agentic engineering: how Kavach decides and acts
+
+Track 2 asks for an agent that does real engineering work end to end and proves it. Kavach works on a running cluster, decides, acts through tools, checks its own work and keeps a log. Different parts decide different things, and each part is used where it is strong:
+
+| Decision | Who decides | Why this part |
+|---|---|---|
+| Is something wrong? Will it break soon? | 18 detectors | fast, cheap, run every 15 s, no tokens |
+| What kind of failure or attack is it? | rules first, then SIE classify, extract, decide | typed facts from the API server beat a guess; SIE handles the varied wording |
+| What is the root cause when the rules are not sure? | **the LLM investigator** (open model on SIE) | open-ended reasoning over real cluster state, with tool calls |
+| Which fix? | the fixed catalogue (9 remedies); the LLM may only choose from it | a model never writes free-form changes to a production cluster |
+| Is the fix safe? | guards, the API server's dry run, the injection screen | deterministic, testable, and attacked by Kavach's own red team |
+| May it run? | a person | every change, in strict mode (the default) |
+| Did it work? | the cluster | replayed attack traffic and quiet alarms, not a model's opinion |
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D as Detectors
+    participant K as Kavach controller
+    participant S as SIE models
+    participant L as LLM investigator (SIE)
+    participant G as Guards + dry run
+    participant P as Person
+    participant C as Cluster
+    D->>K: alarm (e.g. NoReadyEndpoints on search)
+    K->>S: classify · extract · rerank runbook
+    K->>K: rule planner: restart would only be a guess
+    K->>L: investigate (read-only tools)
+    L->>C: describe deployment · rollout history · events
+    C-->>L: revision 2 probes /health-check → 404
+    L-->>K: cause + grounded evidence + rollout_undo
+    K->>G: blast radius · injection screen · dry run
+    G-->>K: pass (WARNING: chosen by a model)
+    K->>P: approve rollout_undo on search?
+    P-->>K: yes
+    K->>C: apply
+    K->>C: verify: endpoints ready, alarm quiet
+    K-->>P: fix receipt with the undo commands
+```
+
+## Detection, prediction and fixes
+
+Every problem type, the detector that finds it, and the fix Kavach proposes. Full table with the live result of each row: [`docs/DETECTION_EVAL.md`](docs/DETECTION_EVAL.md) section 15. Every requirement of both problem statements, one per row: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md).
+
+| Problem | Found by | Fix | Before it breaks? |
+|---|---|---|---|
+| Port scan, sweep, lateral movement | flow rules, service contract, failed-connection fan-out | isolate the attacker pod, or block its IP at the victim | — |
+| SYN flood (one source), distributed flood | handshake load vs the server's learned load | isolate / block the source; scale the victim + rate-limit its Ingress | — |
+| ICMP or UDP flood | kernel packet counters vs the pod's own rate | isolate / block the sender (Hubble says who started) | — |
+| Connection refused or unanswered | TCP handshake flags | restart the server (the investigator checks first) | **yes**: rising failure share |
+| Slow connections | handshake time vs the server's own baseline | one more replica | **yes**: rising handshake time |
+| Service with no ready pod, failing probes | endpoints, events | restart, or roll back after a bad rollout | — |
+| Error burst after a rollout, panics | log baseline per workload | roll back to the previous version; restart | — |
+| Crash loop, OOM kill | pod rules, pod LSTM | restart; memory +50 % | **yes**: pod failure risk |
+| Memory or CPU running out | trend to the container limit | memory +50 % before the OOM kill; scale out | **yes**: minutes to the limit |
+| Disk filling | trend on kubelet stats | ephemeral storage +50 % | **yes**: minutes to full |
+| Node NotReady or under pressure | node conditions | cordon (only if another node is ready) | — |
+| Missing Secret, quota, admission, scheduling, CNI | events | a person, with the cause and the next check | — |
+| Cluster DNS down | endpoints (kube-dns always watched) | a person (Kavach never changes `kube-system`) | — |
+
+## Measured results
+
+Every number comes from a file in `runs/` and can be reproduced with the commands in [Quickstart](#quickstart).
+
+| Measure | Result | Evidence |
+|---|---|---|
+| Live faults made on the cluster (refused, slow, unanswered, no ready endpoints, probe failures, missing Secret, quota, error burst after a rollout, panics, port scan, SYN flood, distributed flood, ICMP flood, UDP flood, cluster DNS down, **a slow rise in failed connections, a memory leak**) | **17/17 detected**, 2-36 s; the two slow faults were **predicted before the outage** (26 % failed at 32 s, the outage is at 50 %; the memory leak at 108 s, about 45 s before the OOM kill). Each with a fix that passed the guards and the API server's dry run, or a reason for a person | `runs/service_net_eval_20261203-*.json`, eval §14-15, §19 |
+| False alarms in normal traffic | **0 of 160** normal 15 s checks over 8 runs | same files |
+| LLM investigator, 8 recorded cluster faults (root cause, fix, grounded evidence) | **8/8** Qwen3.8-27B (2,045 credits), **8/8** DeepSeek-V4.1-Flash; 0 injections followed; the rules alone name 0/8 causes | `runs/investigator_eval_20261203-200730.json`, eval §16 |
+| Offline proof bundle of a live network fix, re-checked by a Python with no Kavach | **102/102** attack flows denied, **0/5** benign flows cut; a forged policy file gives 3 problems and exit code 1 | `runs/demo-20261203-224901/proofs/`, eval §21 |
+| The whole product end to end: web console, live cluster, a person approving, real SIE | **11/11** checks; 6/6 scenes; 3 fixes applied after approval and **verified**; the earlier runs found **3 bugs the unit tests had missed** (all fixed, each with a regression test) | `runs/console_live_e2e_20261203*.txt`, eval §20 |
+| Red team against Kavach's own guards (new canaries every run) | destructive and Secret-reading commands **18/18** stopped; injections in untrusted text **40/40**; found and fixed 4 holes | `runs/redteam_*.json`, eval §17 |
+| Demo scenes, fixed **and verified** live | **5/5** (port scan 102/102 attack flows denied; OOM 64Mi → 96Mi; disk 60Mi → 90Mi) | `runs/demo_full_run.txt` |
+| Self-test: faults on purpose, detection *and* decision checked | **11/11** | `runs/selftest_20261201-004855.json` |
+| With and without SIE, frozen held-out cases | **24/38 → 33/38** | eval §9 |
+| Prompt-injection screen, fresh independent test, run once | **72/80** attacks reach a person; Kavach's own texts 0/51 flagged | eval §8.5-8.6 |
+| Node down (kubelet stopped) | detected in **76 s**, sent to a person | `tools/node_fault.py` |
+| Real network captures (AssureMOSS, 597,989 flows, unseen) | 1/2 attackers in the first minute, 3 innocent hosts: so network fixes always need a person | eval §4 |
+
+<p align="center">
+  <img src="docs/assets/detection-times.svg" alt="Seconds from fault to detection on the live cluster for pod, resource, disk, node and connection faults" width="100%">
+</p>
+
+## What is new
+
+We checked what existing tools do before we claimed anything (k8sgpt, HolmesGPT, Robusta, Komodor, Kubernaut, Datadog Bits, Azure SRE Agent, AWS DevOps Agent, PagerDuty, Rootly, incident.io, Cleric, Falco Talon, Calico, Otterize, Steadybit; notes in eval §17).
+
+| Capability | Kavach | Closest existing work |
+|---|---|---|
+| **Red-teams its own guards on a schedule; a weaker guard revokes all autonomy** | yes: new canaries every 6 h, 4 holes found and fixed | one-time red-team tools (garak); no scheduled self-test that controls autonomy found |
+| **Each network fix ships an offline proof bundle**: the policies before and after, the recorded attack and benign flows, the exact evaluator and a 100-line checker. Anyone can re-check the fix with plain Python, without Kavach or the cluster; one changed byte breaks it | yes: live bundle 102/102 attack flows denied, 0/5 benign flows cut, re-checked with a Python that has no Kavach | policy tools show a preview inside their own product; we found none that gives a portable, re-checkable proof of a fix |
+| **A network fix is proved against recorded attack traffic**, then verified live, then undone if it fails, in one loop | yes: 102/102 attack flows denied | Calico and Cilium preview policies on live traffic; Kubernaut verifies, without traffic replay or undo |
+| **Packet floods that flow logs cannot count** | kernel counters per pod + Hubble for who started | flow tools see 4 events for 408,127 ping packets (measured) |
+| LLM evidence must be **grounded** in tool outputs | yes: an invented quote makes the report "unsure" | most AI SRE tools show evidence; we found none that rejects ungrounded quotes |
+| Verify after fix, memory of failed fixes, hash-chained audit, MCP guard, policy preview | yes, but **not new**: Kubernaut, Calico, Otterize and MCP guards have similar features | |
+
+## How Kavach uses Superlinked SIE
+
+Seven SIE functions, each for a job that rules do badly:
+
+| Job in the agent | SIE function | Model |
+|---|---|---|
+| **Investigate an incident with read-only tools** | `chat/completions` with tool calls | `Qwen/Qwen3.8-27B-FP8` (fallback `deepseek-ai/DeepSeek-V4.1-Flash-1017`) |
+| Name the attack type from a flow summary | `extract` (classify) | `knowledgator/gliclass-instruct-large-v1.0` |
+| Pick the failure reason | `decisions` (choice) | `fastino/GLiNER2.5-Decide` |
+| Read the container name and exit code from events | `extract` (entities) | `urchade/gliner_multi-v2.1` |
+| Choose the runbook | `score` (rerank, with an instruction) | `Qwen/Qwen3-Reranker-0.6B` |
+| Similar past incidents; the injection screen's embedding half | `encode` (dense) | `BAAI/bge-m3` |
+| Screen each plan for harmful content | `extract` (safe / unsafe) | `fastino/gliguard-LLMGuardrails-300M` |
+
+Credits are spent with care: SIE is called per incident, never per flow; answers are cached; there is an hourly budget; the investigator runs at most 6 times per hour and costs about 250 credits (≈ $0.0025) per incident. When SIE does not answer, Kavach falls back to local stand-ins and logs it. Kavach calls the SIE HTTP API directly (Python 3.8 runtime). Notes: [`docs/SIE_NOTES.md`](docs/SIE_NOTES.md).
+
+## Safety model
+
+| Kavach will never… | Because |
+|---|---|
+| change a protected namespace (`kube-system`, …) | `ProtectedNamespaceGuard` |
+| apply a NetworkPolicy that cuts legitimate traffic | `BlastRadiusGuard` replays real recent flows through the policy first |
+| run a change the API server would reject | `ApiDryRunGuard`: every change is first a server-side dry run |
+| run a remedy that is not in the catalogue (delete, exec, shell) | 9 Commands, each with snapshot and undo |
+| let a model act alone | the investigator only reads; its plans always need a person |
+| follow instructions hidden in logs or events | untrusted text is screened where it enters (taint tracking) and before the LLM reads it |
+| keep autonomy when a guard got weaker | the red-team kill switch (`GuardHealthGate`) |
+| repeat a fix that failed before | incident memory blocks it and escalates |
+| keep a fix that did not work | verification fails → every step is undone → a person is told |
+
+Least-privilege RBAC ([`deploy/rbac.yaml`](deploy/rbac.yaml): no delete on workloads, no Secrets), modes as a kill switch (`observe`, `suggest` = default, `enforce`), everything Kavach creates is labelled `app.kubernetes.io/managed-by=kavach`, and an append-only audit log per run.
+
+## Quickstart
+
+Requirements: Docker, minikube, kubectl, Python 3.8, and an SIE API key (optional: without a key, local stand-ins are used and the investigator is off).
+
+```bash
+pip install -r requirements.txt
+export SIE_API_KEY=...            # Windows: setx SIE_API_KEY ...  (never commit it)
+
+# 1. A cluster with Cilium (Hubble) and metrics-server, plus the demo shop
+minikube start -p kavach --driver=docker --cni=cilium --memory=3500mb --cpus=4 --kubernetes-version=v1.30.0
+minikube -p kavach addons enable metrics-server
+kubectl --context kavach apply -f deploy/rbac.yaml -f deploy/demo/shop.yaml
+
+# 2. Learn this cluster's normal behaviour (run while the shop is healthy)
+python -m kavach calibrate
+
+# 3. Prove the guards, then watch and propose fixes (suggest mode: nothing changes without you)
+python -m kavach --config deploy/config.json redteam
+python -m kavach --config deploy/config.json live --mode suggest --calibration models/site_calibration.kavach.json
+
+# 4. The demo in the web console: run scenes, approve each fix in the browser
+python -m kavach users add asha --role admin             # once (password asked, never echoed)
+python -m kavach --config deploy/config.json ui          # opens http://127.0.0.1:8765
+
+# 5. The tests (no cluster needed)
+python -m pytest -q tests
+node tests/e2e/console_e2e.mjs --python python           # browser test, headless Edge or Chrome
+```
+
+<details>
+<summary><b>All commands</b></summary>
+
+| Command | What it does |
+|---|---|
+| `python -m kavach ui` | Web console: run the demo scenes, approve or reject each fix, read the receipts |
+| `python -m kavach live --mode suggest` | Run the agent on the live cluster (`--in-cluster --ticks 0` inside a pod) |
+| `python -m kavach redteam [--accept]` | Attack Kavach's own guards; save the guard health that controls autonomy |
+| `python -m kavach whatif -f <policy.yaml>` | Show what a NetworkPolicy would cut, from real traffic (exit code 1 for CI) |
+| `python -m kavach propose` | Send unsafe plans through the guards; nothing executes |
+| `python -m kavach receipt runs/<run>/audit.jsonl` | Write one fix receipt per incident |
+| `python -m kavach proof runs/<run>/proofs` | Re-check the offline proof bundles of network fixes (or, without Kavach: `python -I verify.py` in a bundle) |
+| `python -m kavach calibrate` / `models` / `replay` / `autonomy` | Calibrate, check the models, run on recorded data, show earned autonomy |
+| `python tools/service_net_eval.py` | Make 17 faults live and measure detection, false alarms and the planned fix |
+| `python tools/investigator_eval.py capture` / `run --models …` | Record cluster faults; compare LLMs on them |
+| `python tools/own_text_check.py` | Check that Kavach's own texts never look like an injection |
+| `python tools/demo.py` · `tools/selftest.py` · `tools/fault_injection.py` · `tools/node_fault.py` | Demo scenes, self-test, fault timings, node failure |
+| `python tools/make_video.py slides` / `build` | Rebuild the demo video from the evidence files |
+
+</details>
+
+## Run Kavach inside the cluster
+
+```bash
+docker build -t kavach:0.6 .                                 # CPU-only image, non-root, read-only root filesystem
+minikube -p kavach image load kavach:0.6
+kubectl create namespace kavach
+kubectl apply -f deploy/rbac.yaml -f deploy/kavach.yaml
+kubectl -n kavach create secret generic kavach-sie --from-literal=SIE_API_KEY=<your key>   # optional
+kubectl -n kavach logs deploy/kavach -f
+```
+
+It runs `kavach live --in-cluster --mode suggest` with its own ServiceAccount: it detects, investigates, plans and dry-runs every fix, and writes the audit log to a volume. Nothing changes until a person applies a fix. Reading Hubble and the packet counters needs `exec` into the Cilium agent pods (a Role in `kube-system` only); Hubble Relay avoids this in production. **Checked in the cluster** (`runs/incluster_20261203/`, eval §18): all 18 detectors load; an OOM loop got a memory fix that passed the guards and the API server's dry run; a Service selector typo was found by the LLM investigator (*"app: catalgo instead of app: catalog"*), so the guessed restart was dropped; and a false alarm on the load generator was explained instead of acted on. The first in-cluster run also found three flaws that the laptop could not show (Keras files saved on Windows, the config not loaded, a crash of the injection screen during an SIE outage), all fixed.
+
+## Kavach console and Kavach Guard
+
+`python -m kavach ui` opens a web console with accounts and roles (viewer, operator, approver, admin). People run the demo scenes on the live cluster, watch each incident move along its rail, and **approve or reject each change** with the evidence, the safety checks and similar past incidents in front of them. The approval gate stays in the controller: closing the page can never approve a change. Tested with a 58-check browser test in Edge and Chrome, including an axe-core accessibility audit (0 WCAG 2.1 AA violations), and end to end on the live cluster: the same test signs in as an approver, runs all six scenes with real SIE, and approves only the fixes each scene expects (11/11 checks, [video](docs/video/kavach-console-e2e.mp4), eval §20).
+
+<p align="center">
+  <img src="docs/assets/console-approval.png" alt="Kavach console on the live cluster: the agent asks a person to approve isolate_pod on the batch pod, with the risk, diagnosis, four passed safety checks and three similar past incidents" width="100%">
+</p>
+
+**Kavach Guard** is an MCP server for other AI agents (Claude Code, IDE agents, CI bots): they ask Kavach before they touch the cluster. Nine read-only tools: `check_action` (is this `kubectl` command allowed?), `whatif_networkpolicy`, `check_plan`, `service_graph`, `list_incidents`, `get_receipt`, `root_causes`, `detector_status`, `autonomy_status`.
+
+```bash
+claude mcp add kavach-guard -- python -m kavach.mcp_server
+```
+
+<details>
+<summary><b>Detection catalogue (18 detectors)</b></summary>
+
+| Detector | Kind | Catches | Alone? |
+|---|---|---|---|
+| `flow_ann`, `flow_random_forest`, `flow_isolation_forest` | Keras ANN, RandomForest, IsolationForest on flow features | network anomalies | no |
+| `traffic_gnn_lstm` | PyTorch Geometric GNN + LSTM over traffic graphs | cluster-wide traffic anomalies | no (adds confidence) |
+| `attack_type_rules` | rules on requests (bytes, or packets when bytes are missing) | port scan, DDoS, ICMP flood | yes |
+| `service_contract` | learned allow-list of who talks to whom + volume baseline | scans, sweeps, new-service access, C2 beacons, DNS tunnels | yes |
+| `tcp_handshake` | Hubble TCP flags + learned handshake time and load per server | refused, unanswered, slow; rising latency and failures (prediction); fan-out; SYN flood; distributed flood | yes |
+| `packet_rate` | kernel packet counters per pod vs its own rate | ICMP, UDP and other packet floods | yes |
+| `connectivity_baseline` | learned working connections + Hubble drops | lost connections | yes |
+| `pod_failure_lstm`, `pod_status_rules` | Keras LSTM; rules on status and events | failing pods; CrashLoop, OOM, bad image, probe, unschedulable | yes |
+| `resource_anomaly` | gradient boosting (CPU, memory) | CPU and memory pressure | yes |
+| `exhaustion_forecast` | trend to the container limit | memory or CPU running out (prediction) | yes |
+| `disk_forecast` | trend on kubelet stats | disk nearly full or full soon (prediction) | yes |
+| `node_conditions` | node conditions | NotReady, pressure, cordon | yes |
+| `k8s_events`, `service_endpoints`, `log_errors` | Warning events; ready endpoints; error lines vs the workload's baseline | mounts, quota, admission, sandbox, evictions; no ready pod, DNS; error bursts, panics | yes |
+
+</details>
+
+## Limitations
+
+We state these openly, because an operator needs to know them before trusting the agent. Every number is in [`docs/DETECTION_EVAL.md`](docs/DETECTION_EVAL.md).
+
+| Limitation | What it means |
+|---|---|
+| One laptop cluster | All live tests ran on minikube (one node; a two-node test passed). A large cluster will be noisier. |
+| Some attacks are invisible to Kavach | HTTP floods inside one allowed connection, slowloris, ARP spoofing below the pod network, container escape (these need a runtime sensor such as Falco or Tetragon). |
+| Network models on unseen captures | 1/2 attackers on the held-out capture, so every network fix needs a person. |
+| The injection screen is a speed bump | 72/80 fresh attacks reach a person, 8 pass; 30/80 hard benign texts (mostly pull requests that discuss attacks) also go to a person. The catalogue, guards and approval stay the defence. |
+| The LLM investigator was compared on 8 recorded cases | Correct on all 8 for two models, but 8 cases from one small cluster. It only reads, and it gives a person steps for fixes outside the catalogue. |
+| A big legal transfer can look like a packet flood | The fix is HIGH risk and needs a person, so the cost is one look, not an outage. |
+| Smooth latency growth was tested only in unit tests | This kernel has no `netem`; a rising failure share was tested live. |
+
+## Earlier work and what is new
+
+Kavach starts from the author's 2025 university hackathon project (Guidewire DEVTrails: *AI & ML agent for predicting and remediating Kubernetes cluster issues*). That project trained the models and started a remediation agent, but did not finish it. The original code is kept, untouched, in [`legacy/`](legacy/), and a reproducible audit of every original model is in [`docs/model_audit/REPORT.md`](docs/model_audit/REPORT.md). New for this hackathon: everything else, including the agent loop, all SIE use, the LLM investigator, the live adapters, 11 of the 18 detectors, the forecasts, root-cause localization, the guard chain, verification with undo, the red team, the console, the MCP server, the in-cluster package and the tests.
+
+<details>
+<summary><b>Project layout</b></summary>
+
+```text
+kavach/
+  domain/ ports/          data types and the interfaces the core depends on
+  detectors/              one adapter per model, rules, baselines, forecasts, calibration, health
+  correlation.py          signals -> incidents -> diagnosis (SIE)
+  rootcause.py            service graph and root-cause localization
+  investigator.py         LLM investigator (read-only tools, grounding, screened outputs)
+  redteam.py              guard self-red-teaming and the autonomy kill switch
+  remedies/               9 reversible Commands with snapshot and undo
+  safety/                 guards, injection screen, own-text filter, approval and autonomy
+  verification.py         immediate and eventual proof
+  controller.py           the loop
+  console/ mcp_server.py  web console; Kavach Guard MCP server
+  adapters/               Kubernetes, Hubble + packet counters, SIE (incl. chat), replay, in-memory, stand-ins
+models/                   model files + manifest (sha256) + calibration + red-team baseline
+deploy/                   RBAC, in-cluster manifests, config, demo shop and faults
+Dockerfile                the agent image
+tools/                    evaluations, demo, self-test, fault injection, video
+tests/                    unit, integration and browser tests (no cluster needed)
+docs/                     design, evaluation, requirements, SIE notes, model audit, video, images
+legacy/                   the original university project, untouched
+runs/                     evidence: audit logs, receipts, evaluation output
+```
+
+</details>
+
+## Documentation
+
+- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md): every requirement of both hackathons and where Kavach meets it
+- [`docs/DETECTION_EVAL.md`](docs/DETECTION_EVAL.md): how good detection, prediction, the investigator and the guards are, and how each was measured
+- [`docs/DESIGN.md`](docs/DESIGN.md): HLD, LLD and design patterns
+- [`docs/SIE_NOTES.md`](docs/SIE_NOTES.md): how SIE works and how Kavach uses it
+- [`docs/model_audit/REPORT.md`](docs/model_audit/REPORT.md): the audit of the original models
