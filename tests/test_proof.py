@@ -45,7 +45,8 @@ def test_a_verified_quarantine_writes_a_bundle_that_proves_itself_without_kavach
     assert {p.name for p in bundle.iterdir()} == FILES
     assert entry["holds"] and entry["attack_total"] > 0 and entry["attack_denied"] == entry["attack_total"]
     assert entry["benign_total"] > 0 and entry["benign_cut"] == 0
-    assert (bundle / "netpol.py").read_bytes() == (Path(__file__).resolve().parents[1] / "kavach" / "safety" / "netpol.py").read_bytes()
+    original = (Path(__file__).resolve().parents[1] / "kavach" / "safety" / "netpol.py").read_bytes()
+    assert (bundle / "netpol.py").read_bytes() == original.replace(b"\r\n", b"\n")  # the same code, LF endings
     run = _verify_alone(bundle, tmp_path)
     assert run.returncode == 0 and "THE PROOF HOLDS" in run.stdout, run.stdout + run.stderr
     assert f"{entry['attack_denied']}/{entry['attack_total']}" in run.stdout
@@ -87,3 +88,18 @@ def test_the_audit_names_the_bundle_relative_to_the_run_folder(cluster, tmp_path
     c.tick()
     entry = [e for e in audit.entries() if e["stage"] == "proof_bundle"][0]
     assert entry["path"] == f"proofs/{entry['incident']}" and entry["holds"]
+
+
+def test_a_bundle_has_the_same_bytes_on_every_os(cluster, tmp_path, monkeypatch):
+    """Found in CI (2026-12-04): a bundle written on Windows had \r\n line endings, git stored \n, and the
+    checked-out copy no longer matched its manifest. Bundles are now written with \n only, and the comparison
+    of the evaluator copies ignores line endings (a Windows checkout of Kavach may have \r\n)."""
+    import kavach.proof as proof
+
+    crlf = tmp_path / "netpol_crlf.py"
+    crlf.write_bytes(proof.EVALUATOR.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    monkeypatch.setattr(proof, "EVALUATOR", crlf)  # as on a Windows checkout
+    bundle, entry = _bundle(cluster, tmp_path)
+    for f in bundle.iterdir():
+        assert b"\r" not in f.read_bytes(), f.name
+    assert entry["holds"] and check_with_kavach(bundle)["same_evaluator"] is True

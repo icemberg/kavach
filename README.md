@@ -17,7 +17,7 @@
   <img alt="Superlinked SIE" src="https://img.shields.io/badge/Superlinked-SIE%20Serverless-7a5cc8">
   <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-minikube%20%2B%20Cilium-326ce5?logo=kubernetes&logoColor=white">
   <img alt="Python 3.8" src="https://img.shields.io/badge/python-3.8-3776ab?logo=python&logoColor=white">
-  <img alt="tests" src="https://img.shields.io/badge/tests-346%20passing-2ea44f">
+  <img alt="tests" src="https://img.shields.io/badge/tests-347%20passing-2ea44f">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
 </p>

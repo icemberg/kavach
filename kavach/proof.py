@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 import time
 from pathlib import Path
 from typing import Any, Dict, List
@@ -42,8 +41,19 @@ def _flow(f: netpol.Flow) -> Dict[str, Any]:
     return {"src": _ep(f.src), "dst": _ep(f.dst), "port": f.port, "protocol": f.protocol}
 
 
+# Every file is written with "\n" line endings, on every OS: the manifest holds hashes of exact bytes, so a bundle
+# made on Windows must have the same bytes as one made on Linux (found in CI, 2026-12-04: a bundle written on
+# Windows had "\r\n", git stored "\n", and the checked-out copy no longer matched its manifest).
 def _dump(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, indent=1, sort_keys=True, default=str), encoding="utf-8")
+    path.write_bytes(json.dumps(data, indent=1, sort_keys=True, default=str).encode("utf-8"))
+
+
+def _lf(data: bytes) -> bytes:
+    return data.replace(b"\r\n", b"\n")
+
+
+def _copy_lf(src: Path, dst: Path) -> None:
+    dst.write_bytes(_lf(src.read_bytes()))  # a Windows checkout of Kavach may have "\r\n" in its own files
 
 
 def write_bundle(root: Path, incident_id: str, remedy: str, subject: str, before: List[Dict], after: List[Dict],
@@ -54,8 +64,8 @@ def write_bundle(root: Path, incident_id: str, remedy: str, subject: str, before
     _dump(d / "policies_before.json", before)
     _dump(d / "policies_after.json", after)
     _dump(d / "flows.json", {"attack": [_flow(f) for f in attack], "benign": [_flow(f) for f in benign]})
-    shutil.copyfile(EVALUATOR, d / "netpol.py")
-    shutil.copyfile(VERIFIER, d / "verify.py")
+    _copy_lf(EVALUATOR, d / "netpol.py")
+    _copy_lf(VERIFIER, d / "verify.py")
     result = proof_verifier.recompute(d, netpol)
     _dump(d / "claims.json", {
         "incident": incident_id, "remedy": remedy, "subject": subject, "time": time.time(),
@@ -75,8 +85,11 @@ def check_with_kavach(bundle: Path) -> Dict[str, Any]:
     (a bundle could ship a changed netpol.py that always says 'denied')."""
     bundle = Path(bundle)
     out = proof_verifier.check(bundle, netpol)
-    out["same_evaluator"] = (bundle / "netpol.py").exists() and \
-        hashlib.sha256((bundle / "netpol.py").read_bytes()).hexdigest() == proof_verifier.sha256(EVALUATOR)
-    out["same_verifier"] = (bundle / "verify.py").exists() and \
-        hashlib.sha256((bundle / "verify.py").read_bytes()).hexdigest() == proof_verifier.sha256(VERIFIER)
+    out["same_evaluator"] = _same_code(bundle / "netpol.py", EVALUATOR)
+    out["same_verifier"] = _same_code(bundle / "verify.py", VERIFIER)
     return out
+
+
+def _same_code(copy: Path, original: Path) -> bool:
+    """Same code, whatever the line endings of either file (a git checkout may change them)."""
+    return copy.exists() and hashlib.sha256(_lf(copy.read_bytes())).digest() == hashlib.sha256(_lf(original.read_bytes())).digest()
