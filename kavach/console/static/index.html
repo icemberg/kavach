@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Kavach console</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/js/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<!-- ============ SIGN IN ============ -->
+<div class="login" id="login-view" hidden>
+  <main class="login-card" aria-labelledby="login-title">
+    <div class="login-mark">
+      <svg viewBox="0 0 180 210" width="38" height="44" aria-hidden="true"><path d="M90 0 L176 30 V96 C176 150 138 186 90 204 C42 186 4 150 4 96 V30 Z" fill="currentColor" class="mark"/><g transform="translate(90 100)" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"><circle r="30"/><path d="M0 -30V-50 M0 30V50 M-30 0H-50 M30 0H50"/></g></svg>
+      <div><h1 id="login-title">Kavach console</h1><p>Sign in to watch the agent and decide on its fixes.</p></div>
+    </div>
+    <form id="login-form" novalidate>
+      <div class="field"><label for="login-name">Name</label><input id="login-name" name="username" autocomplete="username" required autocapitalize="none" spellcheck="false"></div>
+      <div class="field"><label for="login-password">Password</label><input id="login-password" name="password" type="password" autocomplete="current-password" required></div>
+      <p class="form-error" id="login-error" role="alert"></p>
+      <button class="btn primary" type="submit" id="login-submit">Sign in</button>
+    </form>
+    <p class="login-foot">An admin creates accounts with <code>python -m kavach users add</code>.</p>
+  </main>
+</div>
+
+<!-- ============ CONSOLE ============ -->
+<div class="shell" id="console-view" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 180 210" width="22" height="26" aria-hidden="true"><path d="M90 0 L176 30 V96 C176 150 138 186 90 204 C42 186 4 150 4 96 V30 Z" fill="currentColor" class="mark"/><g transform="translate(90 100)" fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round"><circle r="30"/></g></svg>
+      <b>Kavach</b><span id="target-line"></span>
+    </div>
+    <div class="top-status" aria-live="polite">
+      <span class="chip" id="cluster-chip">Cluster: checking</span>
+      <span class="chip plain" id="sie-chip">SIE: agent not started</span>
+      <span class="chip warn" id="link-chip" hidden>Reconnecting</span>
+    </div>
+    <div class="spacer"></div>
+    <div>
+      <span class="seg-label" id="mode-label">Agent mode</span>
+      <div class="seg" role="radiogroup" aria-labelledby="mode-label" id="mode-seg">
+        <button type="button" role="radio" data-mode="observe" aria-checked="false" title="Detect only. Nothing is planned or changed.">Observe</button>
+        <button type="button" role="radio" data-mode="suggest" aria-checked="false" title="Plan and dry-run. Nothing is changed.">Suggest</button>
+        <button type="button" role="radio" data-mode="enforce" aria-checked="false" title="Apply fixes, each one after an approver says yes.">Enforce</button>
+      </div>
+    </div>
+    <div class="user">
+      <div class="who"><b id="user-name"></b><span id="user-role"></span></div>
+      <button class="btn quiet small" type="button" id="theme-btn" aria-label="Switch between light and dark theme">Theme</button>
+      <button class="btn small" type="button" id="logout-btn">Sign out</button>
+    </div>
+  </header>
+
+  <div class="gate" id="gate" role="status" hidden>
+    <span>The agent has stopped and waits for a decision:</span>
+    <b id="gate-what"></b>
+    <span class="gate-time" id="gate-time"></span>
+    <div class="spacer"></div>
+    <a class="btn small" href="#/live" id="gate-review">Review the request</a>
+  </div>
+
+  <div class="body">
+    <nav class="nav" aria-label="Pages">
+      <a href="#/live" data-route="live">Live</a>
+      <a href="#/incidents" data-route="incidents">Incidents</a>
+      <a href="#/guard" data-route="guard">Guard tools</a>
+      <a href="#/evidence" data-route="evidence">Evidence</a>
+      <a href="#/admin" data-route="admin" id="nav-admin" hidden>Accounts and audit</a>
+      <div class="nav-foot" id="nav-foot"></div>
+    </nav>
+
+    <main id="main" tabindex="-1">
+      <!-- LIVE -->
+      <section data-page="live" aria-labelledby="live-title">
+        <div class="page-head">
+          <div><h1 id="live-title">Live</h1><p>Run a scene. The agent injects the fault, watches the cluster, and stops at every change until an approver decides.</p></div>
+        </div>
+        <div class="grid-live">
+          <div class="stack">
+            <section class="panel" aria-labelledby="scenes-title">
+              <div class="panel-head"><h2 id="scenes-title">Scenes</h2>
+                <div class="actions m0"><button class="btn small primary" type="button" id="run-all">Run all</button><button class="btn small" type="button" id="stop-btn" disabled>Stop</button></div></div>
+              <p class="panel-body panel-note" id="phase-note"></p>
+              <ol class="scenes" id="scenes"></ol>
+            </section>
+            <section class="panel" aria-labelledby="pods-title">
+              <div class="panel-head"><h2 id="pods-title">Pods</h2><span class="panel-note" id="pods-count"></span></div>
+              <table class="table"><caption class="sr-only">Pods in the demo namespace</caption>
+                <thead><tr><th scope="col">Pod</th><th scope="col">Status</th><th scope="col" class="num">Restarts</th></tr></thead>
+                <tbody id="pods"></tbody></table>
+            </section>
+          </div>
+
+          <div class="stack">
+            <section aria-labelledby="run-title">
+              <div class="page-head mb10"><h2 id="run-title">Incidents in this run</h2><span class="panel-note" id="run-name"></span></div>
+              <div class="incidents" id="run-incidents"></div>
+            </section>
+            <section class="panel" aria-labelledby="log-title">
+              <div class="panel-head"><h2 id="log-title">Agent log</h2>
+                <label class="panel-note"><input type="checkbox" id="follow" checked> Follow new lines</label></div>
+              <div class="log" id="log" role="log" aria-live="off" tabindex="0" aria-label="Agent log"></div>
+            </section>
+          </div>
+
+          <div class="stack col-decision">
+            <section class="panel decision sticky" id="decision" aria-labelledby="dec-title" tabindex="-1">
+              <h2 class="sr-only" id="dec-title">Decision</h2>
+              <div class="empty" id="dec-empty">
+                <b>Nothing to decide</b>
+                <p>In enforce mode every change stops here until an approver answers.</p>
+                <p>A request that nobody answers is rejected when its time runs out.</p>
+              </div>
+              <div id="dec-body" hidden>
+                <div class="dec-top">
+                  <div>
+                    <div class="eyebrow" id="dec-risk">Decision needed</div>
+                    <div class="action" id="dec-action"></div>
+                    <div class="target" id="dec-target"></div>
+                  </div>
+                  <div class="ring" aria-hidden="true">
+                    <svg width="64" height="64" viewBox="0 0 64 64"><circle class="track" cx="32" cy="32" r="28" fill="none" stroke-width="5"/>
+                      <circle class="arc" id="ring-arc" cx="32" cy="32" r="28" fill="none" stroke-width="5" stroke-linecap="round" stroke-dasharray="175.93" stroke-dashoffset="0"/></svg>
+                    <span class="t" id="ring-t"></span>
+                  </div>
+                </div>
+                <p class="sr-only" id="dec-time-sr" aria-live="polite"></p>
+                <div class="dec-sec"><h3>Why</h3><dl class="kv" id="dec-why"></dl></div>
+                <div class="dec-sec"><h3>Safety checks</h3><ul class="checks" id="dec-checks"></ul></div>
+                <div class="dec-sec"><h3>Similar past incidents</h3><ul class="similar" id="dec-similar"></ul></div>
+                <div class="dec-actions">
+                  <div class="field m0"><label for="dec-note">Note for the receipt (optional)</label>
+                    <textarea id="dec-note" rows="2" maxlength="300" placeholder="Why you approve or reject"></textarea></div>
+                  <div class="row"><button class="btn" type="button" id="reject-btn">Reject</button><button class="btn primary" type="button" id="approve-btn">Approve</button></div>
+                  <p class="readonly-note" id="dec-readonly" hidden>You can watch this request. Only an approver can decide.</p>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- INCIDENTS -->
+      <section data-page="incidents" aria-labelledby="inc-title" hidden>
+        <div class="page-head"><div><h1 id="inc-title">Incidents</h1><p>Every run keeps an append-only audit log. Choose a run to see its incidents and their proof.</p></div></div>
+        <div class="split">
+          <section class="panel" aria-labelledby="runs-title"><div class="panel-head"><h2 id="runs-title">Runs</h2></div><ul class="run-list" id="runs"></ul></section>
+          <div class="incidents" id="hist-incidents"><div class="empty-state"><b>Choose a run</b>Its incidents appear here.</div></div>
+        </div>
+      </section>
+
+      <!-- GUARD -->
+      <section data-page="guard" aria-labelledby="guard-title" hidden>
+        <div class="page-head"><div><h1 id="guard-title">Guard tools</h1><p>Check a change before anyone makes it. Nothing here changes the cluster. Other AI agents use the same checks through the MCP server.</p></div></div>
+        <div class="grid-2">
+          <section class="panel" aria-labelledby="check-title"><div class="panel-head"><h2 id="check-title">Is this kubectl command safe?</h2></div>
+            <form class="panel-body" id="check-form">
+              <div class="field"><label for="check-cmd">kubectl command</label><input id="check-cmd" class="mono" autocomplete="off" spellcheck="false" placeholder="kubectl delete namespace shop"></div>
+              <div class="actions"><button class="btn primary" type="submit">Check the command</button></div>
+              <div class="result-box" id="check-result" hidden aria-live="polite"></div>
+            </form></section>
+          <section class="panel" aria-labelledby="whatif-title"><div class="panel-head"><h2 id="whatif-title">What would this NetworkPolicy cut?</h2></div>
+            <form class="panel-body" id="whatif-form">
+              <div class="field"><label for="whatif-yaml">NetworkPolicy (YAML)</label><textarea id="whatif-yaml" class="mono" rows="10" spellcheck="false" placeholder="apiVersion: networking.k8s.io/v1&#10;kind: NetworkPolicy"></textarea></div>
+              <div class="actions"><label class="panel-note" for="whatif-min">Replay the last</label><input id="whatif-min" class="input w76" type="number" min="1" max="60" value="10"><span class="panel-note">minutes</span>
+                <button class="btn primary" type="submit">Replay real traffic</button></div>
+              <div class="result-box" id="whatif-result" hidden aria-live="polite"><pre></pre></div>
+            </form></section>
+        </div>
+      </section>
+
+      <!-- EVIDENCE -->
+      <section data-page="evidence" aria-labelledby="ev-title" hidden>
+        <div class="page-head"><div><h1 id="ev-title">Evidence</h1><p>Measured on the live cluster: faults injected on purpose, and what the agent decided.</p></div></div>
+        <div class="grid-2">
+          <section class="panel" aria-labelledby="st-title"><div class="panel-head"><h2 id="st-title">Latest self-test</h2><span class="panel-note" id="st-file"></span></div>
+            <table class="table"><caption class="sr-only">Self-test results</caption><thead><tr><th scope="col">Fault</th><th scope="col">Detected by</th><th scope="col" class="num">Seconds</th><th scope="col">Decision</th><th scope="col">Result</th></tr></thead><tbody id="selftest"></tbody></table></section>
+          <section class="panel" aria-labelledby="times-title"><div class="panel-head"><h2 id="times-title">Time to detect</h2></div>
+            <div class="panel-body"><img class="figure" src="/assets/detection-times.svg" alt="Seconds from fault to detection on the live cluster for ten faults"></div></section>
+        </div>
+        <section class="panel mt18" aria-labelledby="arch-title"><div class="panel-head"><h2 id="arch-title">How the agent works</h2></div>
+          <div class="panel-body"><img class="figure" src="/assets/architecture.svg" alt="Kavach architecture: sense, detect, reason, act safely, prove"></div></section>
+      </section>
+
+      <!-- ADMIN -->
+      <section data-page="admin" aria-labelledby="admin-title" hidden>
+        <div class="page-head"><div><h1 id="admin-title">Accounts and audit</h1><p>Who may use the console, and everything people did in it.</p></div></div>
+        <section class="panel" aria-labelledby="add-title"><div class="panel-head"><h2 id="add-title">Add an account</h2></div>
+          <form class="panel-body inline-form" id="add-user-form">
+            <div class="field"><label for="nu-name">Name</label><input id="nu-name" autocomplete="off" spellcheck="false" required></div>
+            <div class="field"><label for="nu-pass">Password (10+ characters)</label><input id="nu-pass" type="password" autocomplete="new-password" required></div>
+            <div class="field"><label for="nu-role">Role</label><select id="nu-role"><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="approver">Approver</option><option value="admin">Admin</option></select></div>
+            <button class="btn primary" type="submit">Add the account</button>
+          </form></section>
+        <div class="grid-2 mt18">
+          <section class="panel" aria-labelledby="users-title"><div class="panel-head"><h2 id="users-title">Accounts</h2></div>
+            <table class="table"><caption class="sr-only">Console accounts</caption><thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">State</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="users"></tbody></table></section>
+          <section class="panel" aria-labelledby="caudit-title"><div class="panel-head"><h2 id="caudit-title">Console audit log</h2></div>
+            <table class="table"><caption class="sr-only">What people did in the console</caption><thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">Action</th></tr></thead><tbody id="caudit"></tbody></table></section>
+        </div>
+        <p class="panel-note mt12">Roles: a viewer watches and uses the Guard tools; an operator also runs and stops scenes; an approver also decides on changes and may switch to enforce; an admin also manages accounts.</p>
+      </section>
+    </main>
+  </div>
+</div>
+
+<dialog id="receipt-dlg" aria-labelledby="receipt-title">
+  <div class="dlg-head"><h2 id="receipt-title">Fix receipt</h2><button class="btn small" type="button" data-close>Close</button></div>
+  <article class="dlg-body md" id="receipt-body"></article>
+</dialog>
+
+<dialog id="confirm-dlg" class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <div class="dlg-head"><h2 id="confirm-title">Confirm a high-risk change</h2></div>
+  <div class="dlg-body"><p id="confirm-text"></p></div>
+  <div class="dlg-foot"><button class="btn" type="button" data-close>Cancel</button><button class="btn primary" type="button" id="confirm-ok">Approve the change</button></div>
+</dialog>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
