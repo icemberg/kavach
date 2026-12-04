@@ -1,0 +1,170 @@
+"""Read-only cluster views for the LLM investigator (kavach/investigator.py).
+
+Every method only lists or reads (never creates, patches or deletes) and returns a compact summary,
+so the model gets the facts that matter in few tokens. Secret VALUES are never read: Kavach's RBAC has
+no access to Secrets, and env variables are listed by NAME only (values can hold credentials).
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+
+def _age(ts) -> str:
+    return ts.isoformat() if ts is not None else ""
+
+
+def _container_spec(c) -> Dict[str, Any]:
+    def probe(p):
+        if p is None:
+            return None
+        if p.http_get:
+            return f"http GET {p.http_get.path} port {p.http_get.port}"
+        if p.tcp_socket:
+            return f"tcp port {p.tcp_socket.port}"
+        if p._exec:
+            return "exec " + " ".join(p._exec.command or [])
+        return "probe"
+    res = c.resources
+    return {"name": c.name, "image": c.image,
+            "requests": dict(res.requests or {}) if res else {}, "limits": dict(res.limits or {}) if res else {},
+            "readiness": probe(c.readiness_probe), "liveness": probe(c.liveness_probe),
+            "ports": [p.container_port for p in (c.ports or [])],
+            "env_names": [e.name for e in (c.env or [])],
+            "env_from": [(ef.secret_ref.name if ef.secret_ref else ef.config_map_ref.name if ef.config_map_ref else "")
+                         for ef in (c.env_from or [])],
+            "volume_mounts": [m.mount_path for m in (c.volume_mounts or [])]}
+
+
+def _volumes(spec) -> List[str]:
+    out = []
+    for v in spec.volumes or []:
+        if v.secret:
+            out.append(f"{v.name}: Secret {v.secret.secret_name}")
+        elif v.config_map:
+            out.append(f"{v.name}: ConfigMap {v.config_map.name}")
+        elif v.persistent_volume_claim:
+            out.append(f"{v.name}: PVC {v.persistent_volume_claim.claim_name}")
+    return out
+
+
+class LiveReader:
+    def __init__(self, in_cluster: bool = False):
+        from kubernetes import client, config
+
+        (config.load_incluster_config if in_cluster else config.load_kube_config)()
+        self.core, self.apps, self.net = client.CoreV1Api(), client.AppsV1Api(), client.NetworkingV1Api()
+
+    # ------------------------------------------------------------------ pods
+    def list_pods(self, namespace: str) -> List[Dict[str, Any]]:
+        out = []
+        for p in self.core.list_namespaced_pod(namespace).items:
+            sts = p.status.container_statuses or []
+            why = [s.state.waiting.reason for s in sts if s.state and s.state.waiting]
+            out.append({"pod": p.metadata.name, "phase": p.status.phase,
+                        "ready": f"{sum(1 for s in sts if s.ready)}/{len(sts)}",
+                        "restarts": sum(s.restart_count for s in sts), "waiting": why,
+                        "owner": (p.metadata.owner_references or [None])[0].name if p.metadata.owner_references else ""})
+        return out
+
+    def describe_pod(self, namespace: str, name: str) -> Dict[str, Any]:
+        p = self.core.read_namespaced_pod(name, namespace)
+        statuses = []
+        for s in p.status.container_statuses or []:
+            st = {"name": s.name, "ready": s.ready, "restarts": s.restart_count}
+            if s.state.waiting:
+                st["waiting"] = f"{s.state.waiting.reason}: {(s.state.waiting.message or '')[:300]}"
+            if s.state.running:
+                st["running_since"] = _age(s.state.running.started_at)
+            lt = s.last_state.terminated if s.last_state else None
+            if lt:
+                st["last_terminated"] = f"{lt.reason} exit {lt.exit_code} {(lt.message or '')[:200]}"
+            statuses.append(st)
+        return {"pod": name, "namespace": namespace, "phase": p.status.phase, "node": p.spec.node_name,
+                "labels": dict(p.metadata.labels or {}),
+                "conditions": [f"{c.type}={c.status}" + (f" ({c.reason})" if c.reason else "") for c in p.status.conditions or []],
+                "containers": [_container_spec(c) for c in p.spec.containers], "statuses": statuses,
+                "volumes": _volumes(p.spec), "events": self.get_events(namespace, name)[-8:]}
+
+    def get_events(self, namespace: str, object_name: Optional[str] = None) -> List[str]:
+        evs = self.core.list_namespaced_event(namespace).items
+        evs = [e for e in evs if not object_name or e.involved_object.name == object_name]
+        evs.sort(key=lambda e: (e.last_timestamp or e.event_time or e.first_timestamp or 0).timestamp()
+                 if (e.last_timestamp or e.event_time or e.first_timestamp) else 0)
+        return [f"{e.type} {e.reason} {e.involved_object.kind}/{e.involved_object.name} (x{e.count or 1}): {(e.message or '')[:250]}"
+                for e in evs[-25:]]
+
+    def get_logs(self, namespace: str, pod: str, container: Optional[str] = None, previous: bool = False) -> str:
+        try:
+            return self.core.read_namespaced_pod_log(pod, namespace, container=container, previous=bool(previous),
+                                                     tail_lines=40, limit_bytes=6000)
+        except Exception as e:  # noqa: BLE001 - e.g. "previous terminated container not found"
+            return f"no logs: {getattr(e, 'reason', '') or str(e)[:120]}"
+
+    # ------------------------------------------------------------- workloads
+    def describe_deployment(self, namespace: str, name: str) -> Dict[str, Any]:
+        d = self.apps.read_namespaced_deployment(name, namespace)
+        st = d.status
+        return {"deployment": name, "namespace": namespace,
+                "revision": (d.metadata.annotations or {}).get("deployment.kubernetes.io/revision"),
+                "replicas": {"desired": d.spec.replicas, "ready": st.ready_replicas or 0, "updated": st.updated_replicas or 0,
+                             "available": st.available_replicas or 0, "unavailable": st.unavailable_replicas or 0},
+                "selector": dict(d.spec.selector.match_labels or {}),
+                "conditions": [f"{c.type}={c.status} {c.reason}: {(c.message or '')[:200]}" for c in st.conditions or []],
+                "containers": [_container_spec(c) for c in d.spec.template.spec.containers],
+                "volumes": _volumes(d.spec.template.spec)}
+
+    def rollout_history(self, namespace: str, name: str) -> List[Dict[str, Any]]:
+        rs = [r for r in self.apps.list_namespaced_replica_set(namespace).items
+              if any(o.name == name for o in (r.metadata.owner_references or []))]
+        rs.sort(key=lambda r: int((r.metadata.annotations or {}).get("deployment.kubernetes.io/revision", 0)))
+        out = []
+        for r in rs:
+            c = [_container_spec(x) for x in r.spec.template.spec.containers]
+            out.append({"revision": (r.metadata.annotations or {}).get("deployment.kubernetes.io/revision"),
+                        "replicaset": r.metadata.name, "pods_ready": r.status.ready_replicas or 0,
+                        "created": _age(r.metadata.creation_timestamp),
+                        "containers": [{k: x[k] for k in ("image", "limits", "readiness", "liveness", "env_names")} for x in c]})
+        return out
+
+    def describe_service(self, namespace: str, name: str) -> Dict[str, Any]:
+        s = self.core.read_namespaced_service(name, namespace)
+        sel = dict(s.spec.selector or {})
+        ready, not_ready = [], []
+        try:
+            ep = self.core.read_namespaced_endpoints(name, namespace)
+            for sub in ep.subsets or []:
+                ready += [a.target_ref.name if a.target_ref else a.ip for a in sub.addresses or []]
+                not_ready += [a.target_ref.name if a.target_ref else a.ip for a in sub.not_ready_addresses or []]
+        except Exception:  # noqa: BLE001
+            pass
+        matching = [p.metadata.name for p in self.core.list_namespaced_pod(namespace).items
+                    if sel and all((p.metadata.labels or {}).get(k) == v for k, v in sel.items())]
+        return {"service": name, "selector": sel,
+                "ports": [f"{p.port}->{p.target_port}/{p.protocol}" for p in s.spec.ports or []],
+                "ready_endpoints": ready, "not_ready_endpoints": not_ready, "pods_matching_selector": matching}
+
+    # ------------------------------------------------------------- policies
+    def list_network_policies(self, namespace: str) -> List[Dict[str, Any]]:
+        out = []
+        for np in self.net.list_namespaced_network_policy(namespace).items:
+            sp = np.spec
+            out.append({"policy": np.metadata.name, "selects": dict(sp.pod_selector.match_labels or {}) or "all pods",
+                        "types": sp.policy_types, "ingress_rules": len(sp.ingress or []), "egress_rules": len(sp.egress or []),
+                        "managed_by_kavach": (np.metadata.labels or {}).get("app.kubernetes.io/managed-by") == "kavach",
+                        "ingress_from": [str([f.to_dict() for f in (r._from or [])])[:200] for r in sp.ingress or []],
+                        "ingress_ports": [str([p.port for p in (r.ports or [])]) for r in sp.ingress or []]})
+        return out
+
+    def describe_nodes(self) -> List[Dict[str, Any]]:
+        return [{"node": n.metadata.name, "unschedulable": bool(n.spec.unschedulable),
+                 "taints": [f"{t.key}={t.value}:{t.effect}" for t in n.spec.taints or []],
+                 "conditions": [f"{c.type}={c.status}" for c in n.status.conditions or []],
+                 "allocatable": {k: v for k, v in (n.status.allocatable or {}).items() if k in ("cpu", "memory", "pods")}}
+                for n in self.core.list_node().items]
+
+    def get_resource_quotas(self, namespace: str) -> Dict[str, Any]:
+        q = [{"quota": r.metadata.name, "hard": dict(r.status.hard or {}), "used": dict(r.status.used or {})}
+             for r in self.core.list_namespaced_resource_quota(namespace).items]
+        lr = [{"limitrange": r.metadata.name, "limits": [x.to_dict() for x in r.spec.limits or []]}
+              for r in self.core.list_namespaced_limit_range(namespace).items]
+        return {"resource_quotas": q, "limit_ranges": lr}

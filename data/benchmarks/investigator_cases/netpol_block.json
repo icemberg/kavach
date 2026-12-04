@@ -1,0 +1,377 @@
+{
+ "case": "netpol_block",
+ "alarm": "Subject: workload kv-inv/cache\nAlarm labels: ['DependencyUnreachable']\nMeaning: 1 client(s) can no longer reach kv-inv/cache on port(s) 8080",
+ "truth": {
+  "kinds": [
+   "NetworkPolicy"
+  ],
+  "names": [
+   "lockdown-cache"
+  ],
+  "fix": [
+   "person"
+  ]
+ },
+ "recorded": "2026-12-03T13:41:25",
+ "fixture": {
+  "list_pods": {
+   "kv-inv": [
+    {
+     "pod": "cache-6666f57774-sqvnp",
+     "phase": "Running",
+     "ready": "1/1",
+     "restarts": 0,
+     "waiting": [],
+     "owner": "cache-6666f57774"
+    },
+    {
+     "pod": "web-b8594b49b-rpfgh",
+     "phase": "Running",
+     "ready": "1/1",
+     "restarts": 0,
+     "waiting": [],
+     "owner": "web-b8594b49b"
+    }
+   ]
+  },
+  "describe_pod": {
+   "kv-inv/cache-6666f57774-sqvnp": {
+    "pod": "cache-6666f57774-sqvnp",
+    "namespace": "kv-inv",
+    "phase": "Running",
+    "node": "kavach",
+    "labels": {
+     "app": "cache",
+     "pod-template-hash": "6666f57774"
+    },
+    "conditions": [
+     "PodReadyToStartContainers=True",
+     "Initialized=True",
+     "Ready=True",
+     "ContainersReady=True",
+     "PodScheduled=True"
+    ],
+    "containers": [
+     {
+      "name": "app",
+      "image": "busybox:1.36",
+      "requests": {
+       "cpu": "10m",
+       "memory": "16Mi"
+      },
+      "limits": {
+       "cpu": "100m",
+       "memory": "64Mi"
+      },
+      "readiness": null,
+      "liveness": null,
+      "ports": [],
+      "env_names": [],
+      "env_from": [],
+      "volume_mounts": [
+       "/var/run/secrets/kubernetes.io/serviceaccount"
+      ]
+     }
+    ],
+    "statuses": [
+     {
+      "name": "app",
+      "ready": true,
+      "restarts": 0,
+      "running_since": "2026-12-03T08:10:46+00:00"
+     }
+    ],
+    "volumes": [],
+    "events": [
+     "Normal Scheduled Pod/cache-6666f57774-sqvnp (x1): Successfully assigned kv-inv/cache-6666f57774-sqvnp to kavach",
+     "Normal Pulled Pod/cache-6666f57774-sqvnp (x1): Container image \"busybox:1.36\" already present on machine",
+     "Normal Created Pod/cache-6666f57774-sqvnp (x1): Created container app",
+     "Normal Started Pod/cache-6666f57774-sqvnp (x1): Started container app"
+    ]
+   },
+   "kv-inv/web-b8594b49b-rpfgh": {
+    "pod": "web-b8594b49b-rpfgh",
+    "namespace": "kv-inv",
+    "phase": "Running",
+    "node": "kavach",
+    "labels": {
+     "app": "web",
+     "pod-template-hash": "b8594b49b"
+    },
+    "conditions": [
+     "PodReadyToStartContainers=True",
+     "Initialized=True",
+     "Ready=True",
+     "ContainersReady=True",
+     "PodScheduled=True"
+    ],
+    "containers": [
+     {
+      "name": "app",
+      "image": "busybox:1.36",
+      "requests": {
+       "cpu": "10m",
+       "memory": "16Mi"
+      },
+      "limits": {
+       "cpu": "100m",
+       "memory": "64Mi"
+      },
+      "readiness": null,
+      "liveness": null,
+      "ports": [],
+      "env_names": [],
+      "env_from": [],
+      "volume_mounts": [
+       "/var/run/secrets/kubernetes.io/serviceaccount"
+      ]
+     }
+    ],
+    "statuses": [
+     {
+      "name": "app",
+      "ready": true,
+      "restarts": 0,
+      "running_since": "2026-12-03T08:10:46+00:00"
+     }
+    ],
+    "volumes": [],
+    "events": [
+     "Normal Scheduled Pod/web-b8594b49b-rpfgh (x1): Successfully assigned kv-inv/web-b8594b49b-rpfgh to kavach",
+     "Normal Pulled Pod/web-b8594b49b-rpfgh (x1): Container image \"busybox:1.36\" already present on machine",
+     "Normal Created Pod/web-b8594b49b-rpfgh (x1): Created container app",
+     "Normal Started Pod/web-b8594b49b-rpfgh (x1): Started container app"
+    ]
+   }
+  },
+  "get_events": {
+   "kv-inv": [
+    "Normal Scheduled Pod/cache-6666f57774-sqvnp (x1): Successfully assigned kv-inv/cache-6666f57774-sqvnp to kavach",
+    "Normal SuccessfulCreate ReplicaSet/cache-6666f57774 (x1): Created pod: cache-6666f57774-sqvnp",
+    "Normal ScalingReplicaSet Deployment/cache (x1): Scaled up replica set cache-6666f57774 to 1",
+    "Normal Scheduled Pod/web-b8594b49b-rpfgh (x1): Successfully assigned kv-inv/web-b8594b49b-rpfgh to kavach",
+    "Normal SuccessfulCreate ReplicaSet/web-b8594b49b (x1): Created pod: web-b8594b49b-rpfgh",
+    "Normal ScalingReplicaSet Deployment/web (x1): Scaled up replica set web-b8594b49b to 1",
+    "Normal Pulled Pod/cache-6666f57774-sqvnp (x1): Container image \"busybox:1.36\" already present on machine",
+    "Normal Created Pod/cache-6666f57774-sqvnp (x1): Created container app",
+    "Normal Started Pod/cache-6666f57774-sqvnp (x1): Started container app",
+    "Normal Pulled Pod/web-b8594b49b-rpfgh (x1): Container image \"busybox:1.36\" already present on machine",
+    "Normal Created Pod/web-b8594b49b-rpfgh (x1): Created container app",
+    "Normal Started Pod/web-b8594b49b-rpfgh (x1): Started container app"
+   ],
+   "kv-inv/cache-6666f57774-sqvnp": [
+    "Normal Scheduled Pod/cache-6666f57774-sqvnp (x1): Successfully assigned kv-inv/cache-6666f57774-sqvnp to kavach",
+    "Normal Pulled Pod/cache-6666f57774-sqvnp (x1): Container image \"busybox:1.36\" already present on machine",
+    "Normal Created Pod/cache-6666f57774-sqvnp (x1): Created container app",
+    "Normal Started Pod/cache-6666f57774-sqvnp (x1): Started container app"
+   ],
+   "kv-inv/web-b8594b49b-rpfgh": [
+    "Normal Scheduled Pod/web-b8594b49b-rpfgh (x1): Successfully assigned kv-inv/web-b8594b49b-rpfgh to kavach",
+    "Normal Pulled Pod/web-b8594b49b-rpfgh (x1): Container image \"busybox:1.36\" already present on machine",
+    "Normal Created Pod/web-b8594b49b-rpfgh (x1): Created container app",
+    "Normal Started Pod/web-b8594b49b-rpfgh (x1): Started container app"
+   ],
+   "kv-inv/cache": [
+    "Normal ScalingReplicaSet Deployment/cache (x1): Scaled up replica set cache-6666f57774 to 1"
+   ],
+   "kv-inv/web": [
+    "Normal ScalingReplicaSet Deployment/web (x1): Scaled up replica set web-b8594b49b to 1"
+   ]
+  },
+  "get_logs": {
+   "kv-inv/cache-6666f57774-sqvnp": "no logs: Bad Request",
+   "kv-inv/web-b8594b49b-rpfgh": "wget: download timed out\nERROR cache unreachable\nwget: download timed out\nERROR cache unreachable\nwget: download timed out\nERROR cache unreachable\nwget: download timed out\nERROR cache unreachable\nwget: download timed out\nERROR cache unreachable\nwget: download timed out\nERROR cache unreachable\nwget: download timed out\nERROR cache unreachable\nwget: download timed out\nERROR cache unreachable\nwget: download timed out\nERROR cache unreachable\n"
+  },
+  "describe_deployment": {
+   "kv-inv/cache": {
+    "deployment": "cache",
+    "namespace": "kv-inv",
+    "revision": "1",
+    "replicas": {
+     "desired": 1,
+     "ready": 1,
+     "updated": 1,
+     "available": 1,
+     "unavailable": 0
+    },
+    "selector": {
+     "app": "cache"
+    },
+    "conditions": [
+     "Available=True MinimumReplicasAvailable: Deployment has minimum availability.",
+     "Progressing=True NewReplicaSetAvailable: ReplicaSet \"cache-6666f57774\" has successfully progressed."
+    ],
+    "containers": [
+     {
+      "name": "app",
+      "image": "busybox:1.36",
+      "requests": {
+       "cpu": "10m",
+       "memory": "16Mi"
+      },
+      "limits": {
+       "cpu": "100m",
+       "memory": "64Mi"
+      },
+      "readiness": null,
+      "liveness": null,
+      "ports": [],
+      "env_names": [],
+      "env_from": [],
+      "volume_mounts": []
+     }
+    ],
+    "volumes": []
+   },
+   "kv-inv/web": {
+    "deployment": "web",
+    "namespace": "kv-inv",
+    "revision": "1",
+    "replicas": {
+     "desired": 1,
+     "ready": 1,
+     "updated": 1,
+     "available": 1,
+     "unavailable": 0
+    },
+    "selector": {
+     "app": "web"
+    },
+    "conditions": [
+     "Available=True MinimumReplicasAvailable: Deployment has minimum availability.",
+     "Progressing=True NewReplicaSetAvailable: ReplicaSet \"web-b8594b49b\" has successfully progressed."
+    ],
+    "containers": [
+     {
+      "name": "app",
+      "image": "busybox:1.36",
+      "requests": {
+       "cpu": "10m",
+       "memory": "16Mi"
+      },
+      "limits": {
+       "cpu": "100m",
+       "memory": "64Mi"
+      },
+      "readiness": null,
+      "liveness": null,
+      "ports": [],
+      "env_names": [],
+      "env_from": [],
+      "volume_mounts": []
+     }
+    ],
+    "volumes": []
+   }
+  },
+  "rollout_history": {
+   "kv-inv/cache": [
+    {
+     "revision": "1",
+     "replicaset": "cache-6666f57774",
+     "pods_ready": 1,
+     "created": "2026-12-03T08:10:44+00:00",
+     "containers": [
+      {
+       "image": "busybox:1.36",
+       "limits": {
+        "cpu": "100m",
+        "memory": "64Mi"
+       },
+       "readiness": null,
+       "liveness": null,
+       "env_names": []
+      }
+     ]
+    }
+   ],
+   "kv-inv/web": [
+    {
+     "revision": "1",
+     "replicaset": "web-b8594b49b",
+     "pods_ready": 1,
+     "created": "2026-12-03T08:10:44+00:00",
+     "containers": [
+      {
+       "image": "busybox:1.36",
+       "limits": {
+        "cpu": "100m",
+        "memory": "64Mi"
+       },
+       "readiness": null,
+       "liveness": null,
+       "env_names": []
+      }
+     ]
+    }
+   ]
+  },
+  "describe_service": {
+   "kv-inv/cache": {
+    "service": "cache",
+    "selector": {
+     "app": "cache"
+    },
+    "ports": [
+     "8080->8080/TCP"
+    ],
+    "ready_endpoints": [
+     "cache-6666f57774-sqvnp"
+    ],
+    "not_ready_endpoints": [],
+    "pods_matching_selector": [
+     "cache-6666f57774-sqvnp"
+    ]
+   }
+  },
+  "list_network_policies": {
+   "kv-inv": [
+    {
+     "policy": "lockdown-cache",
+     "selects": {
+      "app": "cache"
+     },
+     "types": [
+      "Ingress"
+     ],
+     "ingress_rules": 1,
+     "egress_rules": 0,
+     "managed_by_kavach": false,
+     "ingress_from": [
+      "[{'ip_block': None, 'namespace_selector': None, 'pod_selector': {'match_expressions': None, 'match_labels': {'app': 'admin'}}}]"
+     ],
+     "ingress_ports": [
+      "[]"
+     ]
+    }
+   ]
+  },
+  "describe_nodes": {
+   "": [
+    {
+     "node": "kavach",
+     "unschedulable": false,
+     "taints": [],
+     "conditions": [
+      "NetworkUnavailable=False",
+      "MemoryPressure=False",
+      "DiskPressure=False",
+      "PIDPressure=False",
+      "Ready=True"
+     ],
+     "allocatable": {
+      "cpu": "8",
+      "memory": "8136736Ki",
+      "pods": "110"
+     }
+    }
+   ]
+  },
+  "get_resource_quotas": {
+   "kv-inv": {
+    "resource_quotas": [],
+    "limit_ranges": []
+   }
+  }
+ }
+}
