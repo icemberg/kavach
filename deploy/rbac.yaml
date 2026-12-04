@@ -1,0 +1,69 @@
+# Least privilege for Kavach. Compare legacy Remediation_Agent/rbac.yaml, which
+# granted get/list/watch/create/update/patch/DELETE on pods, deployments,
+# services, networkpolicies, destinationrules and ingresses cluster-wide.
+#
+# - read pods everywhere (IP -> pod resolution)
+# - patch deployments (scale, limits, rollout restart) and pod labels (quarantine)
+# - create/patch networkpolicies; delete is needed only to undo policies Kavach
+#   created, and the code refuses to delete anything without its managed-by label
+# - patch ingress annotations (rate limit)
+# - read events, endpoints and pod logs (service-disruption detectors)
+# - read replicasets (rollout history for rollout_undo); patch nodes only to cordon/uncordon
+# - NO delete on pods/deployments/services, NO secrets, NO RBAC objects
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kavach
+  namespace: kavach
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kavach
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: [""]
+    resources: ["services", "events", "endpoints"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["resourcequotas", "limitranges"]   # LLM investigator - read only
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]      # log_errors detector and LLM investigator - read only
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["nodes"]         # patch only for cordon_node (spec.unschedulable), a HIGH-risk remedy
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: [""]
+    resources: ["nodes/proxy"]   # kubelet /stats/summary (disk use) - read only
+    verbs: ["get"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]   # rollout history for rollout_undo - read only
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kavach
+subjects:
+  - kind: ServiceAccount
+    name: kavach
+    namespace: kavach
+roleRef:
+  kind: ClusterRole
+  name: kavach
+  apiGroup: rbac.authorization.k8s.io

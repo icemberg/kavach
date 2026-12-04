@@ -1,0 +1,12 @@
+# only the recorded demo runs go into the image (for the console's Evidence page)
+runs/*
+!runs/demo-*
+data/
+legacy/
+tests/
+docs/
+tools/
+**/__pycache__/
+*.pyc
+.git/
+.claude/

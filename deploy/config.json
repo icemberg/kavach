@@ -1,0 +1,17 @@
+{
+  "mode": "suggest",
+  "auto_approve_max_risk": "low",
+  "max_actions_per_hour": 10,
+  "cooldown_seconds": 600,
+  "min_confidence": 0.5,
+  "protected_namespaces": [
+    "kube-system",
+    "kube-public",
+    "kube-node-lease",
+    "kavach"
+  ],
+  "approval_mode": "strict",
+  "sie": "serverless",
+  "guard_health_gate": true,
+  "investigator_model": "Qwen/Qwen3.8-27B-FP8,deepseek-ai/DeepSeek-V4.1-Flash-1017"
+}

@@ -1,0 +1,107 @@
+# Kavach running inside the cluster. Apply after deploy/rbac.yaml:
+#   kubectl create namespace kavach
+#   kubectl apply -f deploy/rbac.yaml -f deploy/kavach.yaml
+#   kubectl -n kavach create secret generic kavach-sie --from-literal=SIE_API_KEY=<your key>   # optional: SIE models + LLM
+#
+# Default: suggest mode. Kavach detects, finds the cause, plans a fix from its catalogue, checks it with its
+# guards and a server-side dry run, and writes it to the audit log. Nothing in the cluster changes until a
+# person applies a fix (enforce mode needs a person to approve each change: see README "Approvals").
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kavach-config
+  namespace: kavach
+data:
+  WATCH_NAMESPACES: "shop"
+  MODE: "suggest"
+---
+# Hubble and the packet counters are read inside the Cilium agent pods (kube-system). This Role allows exec
+# into pods of kube-system ONLY, and Kavach runs only two fixed read commands there (`hubble observe` and a
+# read of /sys/class/net/lxc*/statistics). In production, Hubble Relay (gRPC) avoids this permission.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kavach-cilium-read
+  namespace: kube-system
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kavach-cilium-read
+  namespace: kube-system
+subjects:
+  - kind: ServiceAccount
+    name: kavach
+    namespace: kavach
+roleRef:
+  kind: Role
+  name: kavach-cilium-read
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kavach-data
+  namespace: kavach
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources: {requests: {storage: 256Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kavach
+  namespace: kavach
+  labels: {app: kavach}
+spec:
+  replicas: 1                    # one agent: two would plan the same fix twice
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: kavach}}
+  template:
+    metadata:
+      labels: {app: kavach}
+    spec:
+      serviceAccountName: kavach
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: kavach
+          image: kavach:0.6
+          imagePullPolicy: IfNotPresent
+          # the image's ENTRYPOINT already loads /app/deploy/config.json (SIE, investigator, red-team gate)
+          args: ["live", "--in-cluster", "--ticks", "0", "--mode", "$(MODE)", "--namespaces", "$(WATCH_NAMESPACES)"]
+          envFrom:
+            - configMapRef: {name: kavach-config}
+          env:
+            - name: SIE_API_KEY
+              valueFrom: {secretKeyRef: {name: kavach-sie, key: SIE_API_KEY, optional: true}}
+          resources:
+            requests: {cpu: 200m, memory: 768Mi}
+            limits: {cpu: "1", memory: 1536Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          # The agent removes the old heartbeat when it starts and writes it after start-up, after each red-team
+          # run and after each tick. Start-up (models, SIE warm-up, the first red team) may take minutes: the
+          # startup probe allows 10; after that the liveness probe restarts a loop that made no progress for
+          # about 4 minutes (found 2026-12-03: a slow start was killed by the liveness probe alone).
+          startupProbe:
+            exec: {command: ["python", "-c", "import os,time,sys; p='/data/heartbeat'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p) < 180 else 1)"]}
+            periodSeconds: 15
+            failureThreshold: 40
+          livenessProbe:
+            exec: {command: ["python", "-c", "import os,time,sys; p='/data/heartbeat'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p) < 180 else 1)"]}
+            periodSeconds: 30
+            failureThreshold: 3
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: kavach-data}
+        - name: tmp
+          emptyDir: {}
