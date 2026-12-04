@@ -1,0 +1,458 @@
+{
+  "network_rule_classifier": {
+    "status": "ok",
+    "malicious_flows": 24542,
+    "type_counts": {
+      "OtherMalicious": 24542
+    },
+    "note": "protocol column is a string ('tcp'/'udp'/'icmp') but the rule compares to integer 1, so ICMPFlood can never fire.",
+    "protocol_values": {
+      "tcp": 24542
+    },
+    "seconds": 5.2
+  },
+  "pod_failure_lstm": {
+    "status": "ok",
+    "artefact": "src/models/lstm_pod_failure_model.h5",
+    "input_shape": "(None, 1, 12)",
+    "reconstructed_eval_on_k8s_raw_dataset": {
+      "n": 15000,
+      "positives": 6094,
+      "accuracy": 0.5548,
+      "precision": 0.4349,
+      "recall": 0.3202,
+      "f1": 0.3688,
+      "confusion_matrix[[tn,fp],[fn,tp]]": [
+        [
+          6371,
+          2535
+        ],
+        [
+          4143,
+          1951
+        ]
+      ],
+      "roc_auc": 0.516
+    },
+    "notebook_reported": {
+      "accuracy": 0.83,
+      "f1": 0.83,
+      "note": "on a 1M-row dataset not present on disk"
+    },
+    "label_leakage": {
+      "label_equals_status_in_CrashLoopBackOff_or_Failed": true,
+      "uptime_max_when_label1": 299,
+      "uptime_min_when_label0": 600
+    },
+    "seconds": 122.3
+  },
+  "resource_anomaly_cpu_memory": {
+    "status": "ok",
+    "artefact": "none saved - retrained",
+    "notebook_reported": {
+      "cpu_anomaly_f1": 0.83,
+      "memory_anomaly_f1": 0.82
+    },
+    "cpu_anomaly": {
+      "hist_gradient_boosting": {
+        "n": 2998,
+        "positives": 274,
+        "accuracy": 0.958,
+        "precision": 0.7,
+        "recall": 0.9453,
+        "f1": 0.8043,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            2613,
+            111
+          ],
+          [
+            15,
+            259
+          ]
+        ],
+        "roc_auc": 0.9913
+      },
+      "random_forest": {
+        "n": 2998,
+        "positives": 274,
+        "accuracy": 0.9643,
+        "precision": 0.8678,
+        "recall": 0.719,
+        "f1": 0.7864,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            2694,
+            30
+          ],
+          [
+            77,
+            197
+          ]
+        ],
+        "roc_auc": 0.9897
+      },
+      "label_definition": "cpu_usage > rolling_mean(7) + 1.5*rolling_std(7) of previous rows"
+    },
+    "memory_anomaly": {
+      "hist_gradient_boosting": {
+        "n": 2998,
+        "positives": 308,
+        "accuracy": 0.966,
+        "precision": 0.7769,
+        "recall": 0.9383,
+        "f1": 0.85,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            2607,
+            83
+          ],
+          [
+            19,
+            289
+          ]
+        ],
+        "roc_auc": 0.993
+      },
+      "random_forest": {
+        "n": 2998,
+        "positives": 308,
+        "accuracy": 0.9606,
+        "precision": 0.9279,
+        "recall": 0.6688,
+        "f1": 0.7774,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            2674,
+            16
+          ],
+          [
+            102,
+            206
+          ]
+        ],
+        "roc_auc": 0.9911
+      },
+      "label_definition": "memory_usage > rolling_mean(7) + 1.5*rolling_std(7) of previous rows"
+    },
+    "seconds": 103.2
+  },
+  "hybrid_dqn": {
+    "status": "ok",
+    "loads": true,
+    "weights_saved": false,
+    "action_space": "2 actions = {benign, malicious} (a classifier, not a remediation policy)",
+    "used_at_inference": false,
+    "params": 6402,
+    "seconds": 37.4
+  },
+  "network_ann_keras": {
+    "status": "ok",
+    "artefact": "src/models/trained_ann_model.keras",
+    "input_shape": "(None, 9)",
+    "elastic_may2022_data.csv": {
+      "n": 300000,
+      "positives": 24542,
+      "accuracy": 0.7651,
+      "precision": 0.1642,
+      "recall": 0.4575,
+      "f1": 0.2416,
+      "confusion_matrix[[tn,fp],[fn,tp]]": [
+        [
+          218304,
+          57154
+        ],
+        [
+          13315,
+          11227
+        ]
+      ],
+      "roc_auc": 0.6468,
+      "f1_with_ips_shuffled": 0.2388
+    },
+    "elastic_february2022_data.csv": {
+      "n": 300000,
+      "positives": 80765,
+      "accuracy": 0.848,
+      "precision": 0.6667,
+      "recall": 0.8712,
+      "f1": 0.7553,
+      "confusion_matrix[[tn,fp],[fn,tp]]": [
+        [
+          184051,
+          35184
+        ],
+        [
+          10401,
+          70364
+        ]
+      ],
+      "roc_auc": 0.9276,
+      "f1_with_ips_shuffled": 0.7562
+    },
+    "seconds": 150.8
+  },
+  "network_ann_h5": {
+    "status": "ok",
+    "artefact": "src/models/trained_ann_model.h5",
+    "input_shape": "(None, 9)",
+    "note": "Same 9-feature input as the .keras ANN; no scaler saved for it, so evaluated with the .keras scaler.",
+    "elastic_may2022_data.csv": {
+      "n": 300000,
+      "positives": 24542,
+      "accuracy": 0.8621,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "confusion_matrix[[tn,fp],[fn,tp]]": [
+        [
+          258623,
+          16835
+        ],
+        [
+          24542,
+          0
+        ]
+      ],
+      "roc_auc": 0.55
+    },
+    "seconds": 45.7
+  },
+  "network_rf_and_isolation_forest": {
+    "status": "ok",
+    "artefact": "none saved - retrained with legacy hyper-parameters",
+    "train": "may2021 (sample)",
+    "test": "may2022 (sample)",
+    "with_ip_features": {
+      "random_forest": {
+        "n": 300000,
+        "positives": 24542,
+        "accuracy": 0.9149,
+        "precision": 0.3964,
+        "recall": 0.0779,
+        "f1": 0.1302,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            272547,
+            2911
+          ],
+          [
+            22630,
+            1912
+          ]
+        ],
+        "roc_auc": 0.9069
+      },
+      "isolation_forest": {
+        "n": 300000,
+        "positives": 24542,
+        "accuracy": 0.6829,
+        "precision": 0.0589,
+        "recall": 0.1921,
+        "f1": 0.0902,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            200152,
+            75306
+          ],
+          [
+            19827,
+            4715
+          ]
+        ],
+        "roc_auc": 0.5552
+      }
+    },
+    "without_ip_features": {
+      "random_forest": {
+        "n": 300000,
+        "positives": 24542,
+        "accuracy": 0.9134,
+        "precision": 0.3364,
+        "recall": 0.0605,
+        "f1": 0.1026,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            272527,
+            2931
+          ],
+          [
+            23056,
+            1486
+          ]
+        ],
+        "roc_auc": 0.8244
+      },
+      "isolation_forest": {
+        "n": 300000,
+        "positives": 24542,
+        "accuracy": 0.5129,
+        "precision": 0.0653,
+        "recall": 0.372,
+        "f1": 0.1111,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            144750,
+            130708
+          ],
+          [
+            15413,
+            9129
+          ]
+        ],
+        "roc_auc": 0.5311
+      }
+    },
+    "seconds": 157.6
+  },
+  "network_hybrid_gnn_lstm": {
+    "status": "ok",
+    "trained_hybrid_model_fixed": {
+      "lstm_hidden_size": 128,
+      "elastic_may2022_data.csv": {
+        "n": 176,
+        "positives": 72,
+        "accuracy": 0.4091,
+        "precision": 0.4091,
+        "recall": 1.0,
+        "f1": 0.5806,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            0,
+            104
+          ],
+          [
+            0,
+            72
+          ]
+        ],
+        "roc_auc": 0.0988,
+        "windows": 176,
+        "predicts_all_one_class": true
+      },
+      "elastic_february2022_data.csv": {
+        "n": 108,
+        "positives": 42,
+        "accuracy": 0.3889,
+        "precision": 0.3889,
+        "recall": 1.0,
+        "f1": 0.56,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            0,
+            66
+          ],
+          [
+            0,
+            42
+          ]
+        ],
+        "roc_auc": 0.1746,
+        "windows": 108,
+        "predicts_all_one_class": true
+      },
+      "calibrated_on_feb2022_tested_on_may2022": {
+        "score_inverted": true,
+        "threshold": 0.002195,
+        "may2022": {
+          "n": 176,
+          "positives": 72,
+          "accuracy": 0.7159,
+          "precision": 0.7619,
+          "recall": 0.4444,
+          "f1": 0.5614,
+          "confusion_matrix[[tn,fp],[fn,tp]]": [
+            [
+              94,
+              10
+            ],
+            [
+              40,
+              32
+            ]
+          ],
+          "roc_auc": 0.9012
+        }
+      }
+    },
+    "trained_hybrid_model.pth": {
+      "lstm_hidden_size": 64,
+      "error": "RuntimeError: Error(s) in loading state_dict for GNN:\n\tMissing key(s) in state_dict: \"bn1.weight\", \"bn1.bias\". "
+    },
+    "trained_hybrid_model(1).pth": {
+      "lstm_hidden_size": 64,
+      "elastic_may2022_data.csv": {
+        "n": 176,
+        "positives": 72,
+        "accuracy": 0.4091,
+        "precision": 0.4091,
+        "recall": 1.0,
+        "f1": 0.5806,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            0,
+            104
+          ],
+          [
+            0,
+            72
+          ]
+        ],
+        "roc_auc": 0.1144,
+        "windows": 176,
+        "predicts_all_one_class": true
+      },
+      "elastic_february2022_data.csv": {
+        "n": 108,
+        "positives": 42,
+        "accuracy": 0.3889,
+        "precision": 0.3889,
+        "recall": 1.0,
+        "f1": 0.56,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            0,
+            66
+          ],
+          [
+            0,
+            42
+          ]
+        ],
+        "roc_auc": 0.1703,
+        "windows": 108,
+        "predicts_all_one_class": true
+      },
+      "calibrated_on_feb2022_tested_on_may2022": {
+        "score_inverted": true,
+        "threshold": 0.000163,
+        "may2022": {
+          "n": 176,
+          "positives": 72,
+          "accuracy": 0.733,
+          "precision": 0.7778,
+          "recall": 0.4861,
+          "f1": 0.5983,
+          "confusion_matrix[[tn,fp],[fn,tp]]": [
+            [
+              94,
+              10
+            ],
+            [
+              37,
+              35
+            ]
+          ],
+          "roc_auc": 0.8856
+        }
+      }
+    },
+    "trained_hybrid_model_gnn.h5": {
+      "note": "TensorFlow-era weights of the hybrid (notebooks hybrid*.ipynb); the custom TF GNN class is notebook-only, so not loadable standalone."
+    },
+    "trained_hybrid_model_lstm.h5": {
+      "note": "TensorFlow-era weights of the hybrid (notebooks hybrid*.ipynb); the custom TF GNN class is notebook-only, so not loadable standalone."
+    },
+    "seconds": 81.2
+  }
+}

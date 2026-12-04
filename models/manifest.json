@@ -1,0 +1,423 @@
+{
+  "flow_ann": {
+    "features": [
+      "source_ip_numeric",
+      "_source_source_port",
+      "destination_ip_numeric",
+      "_source_destination_port",
+      "_source_network_bytes",
+      "_source_event_duration",
+      "protocol_numeric",
+      "session_bytes_total",
+      "session_duration_total"
+    ],
+    "files": {
+      "model": "network/flow_ann.keras",
+      "scaler": "network/flow_ann_scaler.pkl"
+    },
+    "framework": "tensorflow.keras",
+    "metrics": {
+      "may2022_at_0.5": {
+        "accuracy": 0.7651,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            218304,
+            57154
+          ],
+          [
+            13315,
+            11227
+          ]
+        ],
+        "f1": 0.2416,
+        "n": 300000,
+        "positives": 24542,
+        "precision": 0.1642,
+        "recall": 0.4575,
+        "roc_auc": 0.6468
+      },
+      "may2022_holdout": {
+        "accuracy": 0.9187,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            273114,
+            2344
+          ],
+          [
+            22056,
+            2486
+          ]
+        ],
+        "f1": 0.1693,
+        "n": 300000,
+        "positives": 24542,
+        "precision": 0.5147,
+        "recall": 0.1013,
+        "roc_auc": 0.6468
+      },
+      "threshold_calibrated_on": "elastic_february2022"
+    },
+    "notes": "Legacy weights unchanged. Uses raw IP integers as features: re-check on a new cluster.",
+    "options": {},
+    "sha256": {
+      "model": "bff627dd608610b92170c1097a5cdbed6ed60423d9808fc188bdec378b978bb3",
+      "scaler": "5cba7fa8c8b42c130731234c6ebf1a3c772dabab4c40e0729a09b7f55a8362b0"
+    },
+    "threshold": 0.8198395371437073,
+    "trained_on": "legacy (elastic_may2021)"
+  },
+  "flow_isolation_forest": {
+    "features": [
+      "_source_source_port",
+      "_source_destination_port",
+      "_source_network_bytes",
+      "_source_event_duration",
+      "protocol_numeric",
+      "session_bytes_total",
+      "session_duration_total"
+    ],
+    "files": {
+      "model": "network/flow_isolation_forest.joblib"
+    },
+    "framework": "sklearn",
+    "metrics": {
+      "may2022_at_0.5": {
+        "accuracy": 0.7753,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            232255,
+            43203
+          ],
+          [
+            24211,
+            331
+          ]
+        ],
+        "f1": 0.0097,
+        "n": 300000,
+        "positives": 24542,
+        "precision": 0.0076,
+        "recall": 0.0135,
+        "roc_auc": 0.737
+      },
+      "may2022_holdout": {
+        "accuracy": 0.9125,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            273759,
+            1699
+          ],
+          [
+            24542,
+            0
+          ]
+        ],
+        "f1": 0.0,
+        "n": 300000,
+        "positives": 24542,
+        "precision": 0.0,
+        "recall": 0.0,
+        "roc_auc": 0.737
+      },
+      "threshold_calibrated_on": "elastic_february2022 benign, 1% FPR"
+    },
+    "notes": "Unsupervised: fitted on benign traffic only, so it flags anything unlike normal.",
+    "options": {},
+    "sha256": {
+      "model": "2af08d72741b217a686eb42a48696fc0092be4215d85befe3ab556331127f09c"
+    },
+    "threshold": 0.8227889127134193,
+    "trained_on": "elastic_may2021_benign (sample, benign only)"
+  },
+  "flow_random_forest": {
+    "features": [
+      "_source_source_port",
+      "_source_destination_port",
+      "_source_network_bytes",
+      "_source_event_duration",
+      "protocol_numeric",
+      "session_bytes_total",
+      "session_duration_total"
+    ],
+    "files": {
+      "model": "network/flow_random_forest.joblib"
+    },
+    "framework": "sklearn",
+    "metrics": {
+      "may2022_at_0.5": {
+        "accuracy": 0.9134,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            272527,
+            2931
+          ],
+          [
+            23056,
+            1486
+          ]
+        ],
+        "f1": 0.1026,
+        "n": 300000,
+        "positives": 24542,
+        "precision": 0.3364,
+        "recall": 0.0605,
+        "roc_auc": 0.8244
+      },
+      "may2022_holdout": {
+        "accuracy": 0.91,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            271162,
+            4296
+          ],
+          [
+            22719,
+            1823
+          ]
+        ],
+        "f1": 0.1189,
+        "n": 300000,
+        "positives": 24542,
+        "precision": 0.2979,
+        "recall": 0.0743,
+        "roc_auc": 0.8244
+      },
+      "threshold_calibrated_on": "elastic_february2022"
+    },
+    "notes": "Legacy RandomForestTrainer defaults; raw-IP features dropped so it transfers to new clusters.",
+    "options": {},
+    "sha256": {
+      "model": "83a5c62ce3efaddeca3d9cdbf6036cc1e52c03e1ef325ddd839f3a14be4758ed"
+    },
+    "threshold": 0.4701871294839977,
+    "trained_on": "elastic_may2021_malicious (sample)"
+  },
+  "pod_failure_lstm": {
+    "features": [
+      "cpu_usage_cores",
+      "memory_usage_mb",
+      "restarts",
+      "container_count"
+    ],
+    "files": {
+      "model": "workload/pod_failure_lstm.keras",
+      "scaler": "workload/pod_failure_scaler.pkl"
+    },
+    "framework": "tensorflow.keras",
+    "metrics": {
+      "holdout_15pct": {
+        "accuracy": 0.9997,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            8902,
+            4
+          ],
+          [
+            1,
+            6093
+          ]
+        ],
+        "f1": 0.9996,
+        "n": 15000,
+        "positives": 6094,
+        "precision": 0.9993,
+        "recall": 0.9998,
+        "roc_auc": 1.0
+      }
+    },
+    "notes": "Legacy architecture. status/uptime excluded (they are the label). Synthetic data: validate on a live cluster.",
+    "options": {},
+    "sha256": {
+      "model": "b23c277568aaee767168bbe257f8e44b131cd867a6873d21acadd6eef495a8dd",
+      "scaler": "075f4a2845587f6b0b349ff885d56ff987cd3c8741207cf3d8bc58a52d29f44c"
+    },
+    "threshold": 0.5,
+    "trained_on": "k8s_raw_dataset.csv (synthetic) minus status/uptime"
+  },
+  "resource_cpu_anomaly": {
+    "features": [
+      "cpu_usage",
+      "memory_usage",
+      "cpu_utilization",
+      "memory_utilization",
+      "cpu_request_diff",
+      "memory_request_diff",
+      "restart_count",
+      "cpu_limit",
+      "memory_limit",
+      "cpu_mem_interaction",
+      "cpu_request_ratio",
+      "cpu_usage_var",
+      "memory_usage_var",
+      "cpu_usage_ema",
+      "memory_usage_ema",
+      "cpu_usage_min",
+      "memory_usage_min",
+      "cpu_usage_max",
+      "memory_usage_max",
+      "cpu_usage_lag1",
+      "memory_usage_lag1"
+    ],
+    "files": {
+      "model": "workload/resource_cpu_anomaly.joblib"
+    },
+    "framework": "sklearn",
+    "metrics": {
+      "last_20pct": {
+        "accuracy": 0.9576,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            2612,
+            112
+          ],
+          [
+            15,
+            259
+          ]
+        ],
+        "f1": 0.8031,
+        "n": 2998,
+        "positives": 274,
+        "precision": 0.6981,
+        "recall": 0.9453,
+        "roc_auc": 0.9912
+      }
+    },
+    "notes": "Legacy features/labels (finalcode.ipynb). Gradient boosting stands in for the XGB+LGBM stack.",
+    "options": {
+      "rescale_note": "median limits of kubernetes_resource_allocation_dataset.csv",
+      "rescale_to": {
+        "cpu_limit": 2.25,
+        "memory_limit": 4213
+      }
+    },
+    "sha256": {
+      "model": "7b004fb15d0324e4ca4a97be63951f4b578880f76d4501ff64cb4c9774735a23"
+    },
+    "threshold": 0.5,
+    "trained_on": "kubernetes_resource_allocation_dataset.csv first 80%"
+  },
+  "resource_memory_anomaly": {
+    "features": [
+      "cpu_usage",
+      "memory_usage",
+      "cpu_utilization",
+      "memory_utilization",
+      "cpu_request_diff",
+      "memory_request_diff",
+      "restart_count",
+      "cpu_limit",
+      "memory_limit",
+      "cpu_mem_interaction",
+      "cpu_request_ratio",
+      "cpu_usage_var",
+      "memory_usage_var",
+      "cpu_usage_ema",
+      "memory_usage_ema",
+      "cpu_usage_min",
+      "memory_usage_min",
+      "cpu_usage_max",
+      "memory_usage_max",
+      "cpu_usage_lag1",
+      "memory_usage_lag1"
+    ],
+    "files": {
+      "model": "workload/resource_memory_anomaly.joblib"
+    },
+    "framework": "sklearn",
+    "metrics": {
+      "last_20pct": {
+        "accuracy": 0.966,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            2607,
+            83
+          ],
+          [
+            19,
+            289
+          ]
+        ],
+        "f1": 0.85,
+        "n": 2998,
+        "positives": 308,
+        "precision": 0.7769,
+        "recall": 0.9383,
+        "roc_auc": 0.993
+      }
+    },
+    "notes": "Legacy features/labels (finalcode.ipynb). Gradient boosting stands in for the XGB+LGBM stack.",
+    "options": {
+      "rescale_note": "median limits of kubernetes_resource_allocation_dataset.csv",
+      "rescale_to": {
+        "cpu_limit": 2.25,
+        "memory_limit": 4213
+      }
+    },
+    "sha256": {
+      "model": "449d0b618e5ccc33474dad04b4279f1b18d6c7321e97361eda1c8686b0f0ea88"
+    },
+    "threshold": 0.5,
+    "trained_on": "kubernetes_resource_allocation_dataset.csv first 80%"
+  },
+  "traffic_gnn_lstm": {
+    "features": [],
+    "files": {
+      "gnn": "network/traffic_gnn.pth",
+      "lstm": "network/traffic_lstm.pth"
+    },
+    "framework": "torch+torch_geometric",
+    "metrics": {
+      "calibrated_on": "elastic_february2022",
+      "may2022_holdout": {
+        "accuracy": 0.7159,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            94,
+            10
+          ],
+          [
+            40,
+            32
+          ]
+        ],
+        "f1": 0.5614,
+        "n": 176,
+        "positives": 72,
+        "precision": 0.7619,
+        "recall": 0.4444,
+        "roc_auc": 0.9012
+      },
+      "uncalibrated_may2022": {
+        "accuracy": 0.4091,
+        "confusion_matrix[[tn,fp],[fn,tp]]": [
+          [
+            0,
+            104
+          ],
+          [
+            0,
+            72
+          ]
+        ],
+        "f1": 0.5806,
+        "n": 176,
+        "positives": 72,
+        "precision": 0.4091,
+        "recall": 1.0,
+        "roc_auc": 0.0988
+      }
+    },
+    "notes": "Legacy 'fixed' weights. Raw output ranks windows in reverse; polarity + threshold calibrated on Feb-2022 only.",
+    "options": {
+      "history_minutes": 3,
+      "invert_score": true
+    },
+    "sha256": {
+      "gnn": "1626aa893b801e79626a0a2c5387f649a18b107a2f11f08ebcc945bc14e36f10",
+      "lstm": "9ac4aacd2ec55e71037f373d13c2c29aa908b1ca9b1080425c2973c7ec5d3bc8"
+    },
+    "threshold": 0.002195417881011963,
+    "trained_on": "legacy (elastic_may2021_malicious)"
+  }
+}
