@@ -1,0 +1,21 @@
+runs/
+__pycache__/
+*.pyc
+.pytest_cache/
+legacy/**/datasets/*.csv
+.context/
+docs/video/_recording*/
+docs/video/_build/
+
+# never in the repository
+legacy/**/*.csv
+legacy/**/*.tar.gz
+legacy/**/*.pdf
+legacy/Remediation_Agent/home/abhi/network_remediation/server.properties
+docs/COMPLIANCE.md
+docs/interface-decision.html
+docs/video/narration/*.wav
+docs/video/reference/
+*.egg-info/
+.env
+# runs/ is ignored; the evidence files the docs cite are added on purpose (git add -f)
