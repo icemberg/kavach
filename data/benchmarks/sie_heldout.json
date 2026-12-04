@@ -1,0 +1,161 @@
+{
+ "_about": "Held-out with/without-SIE cases, written 2026-12-02 after the stand-in and SIE prompts were fixed; hash frozen before the first run. Wording follows real kubelet/scheduler/Hubble output and operator notes, and differs from tools/sie_benchmark.py.",
+ "attacks": [
+  [
+   "10.244.0.14 sent SYN packets to 241 different destination ports on 10.244.0.9 in 50 seconds; 236 were answered with RST",
+   "port scan"
+  ],
+  [
+   "batch-7c9f tried tcp/1 through tcp/1000 on the redis pod, one port every 40 ms",
+   "port scan"
+  ],
+  [
+   "nmap-style sweep: one client touched ports 22, 80, 443, 3306, 5432, 6379, 8080, 9200 on every pod of the namespace",
+   "port scan"
+  ],
+  [
+   "the checkout service received 92,000 requests per second from 3,100 client addresses, 40x its normal peak",
+   "denial of service"
+  ],
+  [
+   "UDP packets of 1,400 bytes at line rate from many spoofed sources are hitting the DNS service",
+   "denial of service"
+  ],
+  [
+   "a single pod is sending ping floods of 50,000 packets per second to the gateway",
+   "denial of service"
+  ],
+  [
+   "after the alert, the worker pod opened sessions to the vault, postgres and the kube API on ports it had never used",
+   "lateral movement"
+  ],
+  [
+   "the web pod is trying ssh logins on port 22 against every other pod in the cluster, one host after another",
+   "lateral movement"
+  ],
+  [
+   "the reporting pod pushed 18 GB to an object store outside the company at 03:00, ten times more than any other night",
+   "data exfiltration"
+  ],
+  [
+   "a long stream of DNS queries with random 60-character subdomains of one unknown domain leaves the cluster",
+   "data exfiltration"
+  ],
+  [
+   "traffic between frontend, cart and redis matches last week's pattern within 5 percent",
+   "benign"
+  ],
+  [
+   "prometheus scrapes /metrics on every pod every 15 seconds, as configured",
+   "benign"
+  ]
+ ],
+ "events": [
+  [
+   "Last State: Terminated  Reason: OOMKilled  Exit Code: 137  Started: Mon, 01 Dec 2026 22:01:10",
+   "OOMKilled"
+  ],
+  [
+   "Memory cgroup out of memory: Killed process 4121 (java) total-vm:3145728kB, anon-rss:1048576kB",
+   "OOMKilled"
+  ],
+  [
+   "Back-off restarting failed container api in pod api-7d8f9c_prod(5c1e...)",
+   "AppError"
+  ],
+  [
+   "container worker terminated, failure reason Error, exit code 2, message: FATAL: could not connect to server: Connection refused",
+   "AppError"
+  ],
+  [
+   "Failed to pull image \"ghcr.io/acme/web:v9.9.9\": rpc error: code = NotFound desc = manifest unknown",
+   "ImagePullBackOff"
+  ],
+  [
+   "Error: ErrImagePull: pull access denied for acme/private, repository does not exist or may require 'docker login'",
+   "ImagePullBackOff"
+  ],
+  [
+   "Readiness probe failed: HTTP probe failed with statuscode: 503",
+   "ProbeFailed"
+  ],
+  [
+   "Liveness probe failed: command \"pg_isready\" timed out after 1s; Container postgres failed liveness probe, will be restarted",
+   "ProbeFailed"
+  ],
+  [
+   "0/3 nodes are available: 3 Insufficient memory. preemption: 0/3 nodes are available: 3 No preemption victims found",
+   "Unschedulable"
+  ],
+  [
+   "0/2 nodes are available: 2 node(s) didn't match Pod's node affinity/selector",
+   "Unschedulable"
+  ],
+  [
+   "The node was low on resource: ephemeral-storage. Threshold quantity: 1Gi, available: 512Mi. Container cache was using 3Gi",
+   "StorageFull"
+  ],
+  [
+   "Usage of EmptyDir volume \"scratch\" exceeds the limit \"500Mi\"",
+   "StorageFull"
+  ],
+  [
+   "Error: couldn't find key DATABASE_URL in Secret prod/app-secrets",
+   "ConfigError"
+  ],
+  [
+   "Error: configmap \"web-config\" not found",
+   "ConfigError"
+  ]
+ ],
+ "runbook_queries": [
+  [
+   "pods of the indexer are killed by the kernel when the heap grows past the limit",
+   "memory-leak"
+  ],
+  [
+   "the container's memory climbs steadily for hours and then it is restarted",
+   "memory-leak"
+  ],
+  [
+   "latency rose because the pods hit their CPU quota and get throttled",
+   "cpu-spike"
+  ],
+  [
+   "since the last deploy the pod starts, exits with an error and restarts every minute",
+   "crashloop"
+  ],
+  [
+   "the readiness check never passes, so the pod never receives traffic and keeps restarting",
+   "crashloop"
+  ],
+  [
+   "a single client walks through the port range of the database pod",
+   "port-scan"
+  ],
+  [
+   "a botnet floods the public endpoint with requests",
+   "ddos"
+  ],
+  [
+   "the gateway is overwhelmed by ICMP echo requests",
+   "icmp-flood"
+  ],
+  [
+   "a pod that only ever called the cache now connects to the payment and auth services",
+   "lateral-movement"
+  ],
+  [
+   "the scratch volume of a pod is almost full and keeps growing",
+   "disk-full"
+  ],
+  [
+   "a worker node stopped reporting and its pods are marked unknown",
+   "node-failure"
+  ],
+  [
+   "two services can no longer reach redis after a policy change",
+   "connectivity-loss"
+  ]
+ ]
+}
