@@ -348,7 +348,7 @@ We state these openly, because an operator needs to know them before trusting th
 
 ## Earlier work and what is new
 
-Kavach starts from the author's 2025 university hackathon project (Guidewire DEVTrails: *AI & ML agent for predicting and remediating Kubernetes cluster issues*). That project trained the models and started a remediation agent, but did not finish it. The original code is kept, untouched, in [`legacy/`](legacy/), and a reproducible audit of every original model is in [`docs/model_audit/REPORT.md`](docs/model_audit/REPORT.md). New for this hackathon: everything else, including the agent loop, all SIE use, the LLM investigator, the live adapters, 11 of the 18 detectors, the forecasts, root-cause localization, the guard chain, verification with undo, the red team, the console, the MCP server, the in-cluster package and the tests.
+Kavach starts from the author's 2025 project, an AI agent for predicting and fixing Kubernetes cluster problems. That project trained the models and started a remediation agent, but did not finish it. The original code is kept, untouched, in [`legacy/`](legacy/), and a reproducible audit of every original model is in [`docs/model_audit/REPORT.md`](docs/model_audit/REPORT.md). New for this hackathon: everything else, including the agent loop, all SIE use, the LLM investigator, the live adapters, 11 of the 18 detectors, the forecasts, root-cause localization, the guard chain, verification with undo, the red team, the console, the MCP server, the in-cluster package and the tests.
 
 <details>
 <summary><b>Project layout</b></summary>
@@ -381,7 +381,7 @@ runs/                     evidence: audit logs, receipts, evaluation output
 
 ## Documentation
 
-- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md): every requirement of both hackathons and where Kavach meets it
+- [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md): every requirement and where Kavach meets it
 - [`docs/DETECTION_EVAL.md`](docs/DETECTION_EVAL.md): how good detection, prediction, the investigator and the guards are, and how each was measured
 - [`docs/DESIGN.md`](docs/DESIGN.md): HLD, LLD and design patterns
 - [`docs/SIE_NOTES.md`](docs/SIE_NOTES.md): how SIE works and how Kavach uses it
