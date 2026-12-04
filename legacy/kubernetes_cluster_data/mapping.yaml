@@ -1,0 +1,26 @@
+netflow:
+  mapping:
+    - field: flow_id
+      destination: _source_flow_id
+    - field: flow_final
+      destination: _source_flow_final
+    - field: src_ip
+      destination: _source_source_ip
+    - field: dst_ip
+      destination: _source_destination_ip
+    - field: bytes
+      destination: _source_network_bytes
+    - field: protocol
+      destination: _source_network_transport
+    - field: timestamp
+      destination: _source_@timestamp
+    - field: duration
+      destination: _source_event_duration
+    - field: dst_port
+      destination: _source_destination_port
+    - field: src_port
+      destination: _source_source_port
+    - field: packets
+      destination: _source_network_packets
+    - field: label
+      destination: label

@@ -1,0 +1,6 @@
+server:
+  extraScrapeConfigs: |
+    - job_name: 'goflow2'
+      scrape_interval: 15s
+      static_configs:
+        - targets: ['goflow2-service.monitoring.svc.cluster.local:9100']

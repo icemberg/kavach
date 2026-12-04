@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: goflow2-collector
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: goflow2
+  template:
+    metadata:
+      labels:
+        app: goflow2
+    spec:
+      containers:
+      - name: goflow2
+        image: netsampler/goflow2:latest
+        args:
+          - "-listen"
+          - "netflow://:2055"    # Listening for NetFlow on UDP 2055
+          - "-mapping"
+          - "/config/mapping.yaml"
+          - "-addr=:9101"    # Expose HTTP metrics on port 9101 (if desired)
+        volumeMounts:
+          - name: config-volume
+            mountPath: /config
+        ports:
+        - containerPort: 2055
+          protocol: UDP
+        - containerPort: 9100
+          protocol: TCP
+      volumes:
+      - name: config-volume
+        configMap:
+          name: goflow2-mapping
