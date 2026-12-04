@@ -1,0 +1,248 @@
+"""Composition root: the only place that knows concrete classes.
+Everything else depends on ports (Dependency Inversion)."""
+from __future__ import annotations
+
+import os
+
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from kavach.adapters.local_ai import KeywordSie, RulePlanner
+from kavach.controller import Controller, FlowWindow, Mode, Sources
+from kavach.correlation import Correlator, Diagnoser
+from kavach.detectors.base import DetectorRegistry
+from kavach.detectors.network import (
+    AttackTypeDetector, FlowAnnDetector, FlowIsolationForestDetector, FlowRandomForestDetector, TrafficGraphDetector,
+)
+from kavach.detectors.repository import ModelRepository
+from kavach.detectors.connection import ConnectionHealthDetector
+from kavach.detectors.packets import PacketRateDetector
+from kavach.detectors.forecast import ExhaustionForecastDetector
+from kavach.detectors.contract import ServiceContractDetector
+from kavach.detectors.service import EventStormDetector, LogErrorBurstDetector, ServiceEndpointsDetector
+from kavach.detectors.infra import ConnectivityDetector, DiskForecastDetector, NodeConditionDetector
+from kavach.detectors.workload import PodFailureDetector, PodStatusRuleDetector, ResourceAnomalyDetector
+from kavach.domain.models import Risk
+from kavach.incident_memory import IncidentMemory
+from kavach.ports import ApprovalPort, AuditLog, ClusterPort, SiePort
+from kavach.remedies.catalog import RemedyCatalog
+from kavach.safety.autonomy import ApprovalPolicy, AutonomyLedger, EarnedAutonomyPolicy, PersonApprovesEverything
+from kavach.safety.guards import (
+    ActionBudgetGuard, ApiDryRunGuard, BlastRadiusGuard, ContentGuard, GuardChain, ProtectedNamespaceGuard,
+)
+from kavach.verification import RescoreTracker
+
+ROOT = Path(__file__).resolve().parents[1]
+# Writable place for the audit log, incident memory and autonomy ledger: KAVACH_DATA in the container
+# (the image has a read-only root filesystem), runs/ on a laptop.
+DATA = Path(os.environ.get("KAVACH_DATA") or (ROOT / "runs"))
+
+
+@dataclass
+class Settings:
+    mode: str = "suggest"  # observe | suggest | enforce  (kill switch)
+    models_dir: str = str(ROOT / "models")
+    protected_namespaces: List[str] = field(default_factory=lambda: ["kube-system", "kube-public", "kube-node-lease", "kavach"])
+    auto_approve_max_risk: str = "low"
+    max_actions_per_hour: int = 10
+    cooldown_seconds: float = 600
+    min_confidence: float = 0.5
+    verify_quiet_ticks: int = 2
+    verify_deadline_ticks: int = 10  # >= 2 kubelet measurement cycles (volume stats ~1/min)
+    flow_window_seconds: float = 600
+    detectors: List[str] = field(default_factory=lambda: list(DETECTORS))
+    runbooks: Dict[str, str] = field(default_factory=dict)  # name -> text; empty = load runbooks_dir
+    runbooks_dir: str = str(ROOT / "runbooks")
+    sie: str = "local"  # "local" (offline stand-in) | "serverless" (Superlinked SIE, spends credits)
+    sie_max_requests_per_hour: int = 120
+    site_calibration: str = ""  # path to a SiteCalibration JSON made by `kavach calibrate`
+    # "strict": a person approves EVERY change (hackathon rule, default).
+    # "risk": LOW runs alone; "earned": MEDIUM remedies also earn automatic mode from verified fixes.
+    # Model review of each plan (SIE GLiNER2.5-Decide): may only send a plan to a person, never change it.
+    quarantine_grace_s: float = 30.0  # drops reported this long after a quarantine is lifted are still the fix
+    plan_review: bool = False
+    plan_review_min_confidence: float = 0.7
+    approval_mode: str = "strict"
+    earned_autonomy: bool = True  # used only when approval_mode == "earned"
+    earn_after: int = 3
+    autonomy_ledger: str = str(DATA / "autonomy.json")
+    incident_memory: str = str(DATA / "incident_memory.jsonl")  # "" = keep in memory only
+    # LLM investigator for incidents the rule planner escalates or only guesses (kavach/investigator.py):
+    # an open-weight model served by SIE; "" = off. It reads the cluster, never changes it.
+    investigator_model: str = ""
+    investigations_per_hour: int = 6
+    investigator_max_steps: int = 8
+    # Kill-switch (kavach/redteam.py): while the last red-team run failed or is older than a day, every
+    # change needs a person, whatever approval_mode says. Off in code (tests), on in deploy/config.json.
+    guard_health_gate: bool = False
+    redteam_every_s: float = 6 * 3600
+
+    @classmethod
+    def load(cls, path: Optional[Path]) -> "Settings":
+        if path is None:
+            return cls()
+        return cls(**json.loads(Path(path).read_text(encoding="utf-8")))
+
+    def dump(self) -> str:
+        return json.dumps(asdict(self), indent=2)
+
+
+DETECTORS = {
+    "flow_ann": FlowAnnDetector,
+    "flow_random_forest": FlowRandomForestDetector,
+    "flow_isolation_forest": FlowIsolationForestDetector,
+    "attack_type_rules": AttackTypeDetector,
+    "traffic_gnn_lstm": TrafficGraphDetector,
+    "pod_failure_lstm": PodFailureDetector,
+    "pod_status_rules": PodStatusRuleDetector,
+    "resource_anomaly": ResourceAnomalyDetector,
+    "node_conditions": NodeConditionDetector,
+    "disk_forecast": DiskForecastDetector,
+    "connectivity_baseline": ConnectivityDetector,
+    "service_contract": ServiceContractDetector,
+    "tcp_handshake": ConnectionHealthDetector,
+    "packet_rate": PacketRateDetector,
+    "exhaustion_forecast": ExhaustionForecastDetector,
+    "k8s_events": EventStormDetector,
+    "service_endpoints": ServiceEndpointsDetector,
+    "log_errors": LogErrorBurstDetector,
+}
+
+
+def build_registry(settings: Settings) -> DetectorRegistry:
+    repo = ModelRepository(Path(settings.models_dir))
+    reg = DetectorRegistry()
+    for name in settings.detectors:
+        reg.register(DETECTORS[name](repo))
+    reg.load_all()
+    if settings.site_calibration and Path(settings.site_calibration).exists():
+        from kavach.detectors.calibration import SiteCalibration
+
+        reg.calibration = SiteCalibration.load(Path(settings.site_calibration))
+    return reg
+
+
+def load_runbooks(settings: Settings) -> Dict[str, str]:
+    if settings.runbooks:
+        return dict(settings.runbooks)
+    folder = Path(settings.runbooks_dir)
+    return {p.stem: p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.md"))} if folder.exists() else {}
+
+
+def build_sie(settings: Settings) -> SiePort:
+    if settings.sie == "serverless":
+        from kavach.adapters.sie import SieServerless
+
+        return SieServerless.from_env(KeywordSie(), max_requests_per_hour=settings.sie_max_requests_per_hour)
+    return KeywordSie()
+
+
+def build_approval_policy(settings: Settings) -> ApprovalPolicy:
+    policy = _approval_policy(settings)
+    if settings.guard_health_gate:
+        from kavach.redteam import GuardHealth, GuardHealthGate
+
+        return GuardHealthGate(policy, GuardHealth(DATA / "guard_health.json"))
+    return policy
+
+
+def _approval_policy(settings: Settings) -> ApprovalPolicy:
+    auto_max = Risk(settings.auto_approve_max_risk)
+    if settings.approval_mode == "strict":
+        return PersonApprovesEverything(auto_max)
+    if settings.approval_mode == "risk" or not settings.earned_autonomy:
+        return ApprovalPolicy(auto_max)
+    ledger = AutonomyLedger(Path(settings.autonomy_ledger) if settings.autonomy_ledger else None)
+    return EarnedAutonomyPolicy(ledger, auto_max, settings.earn_after)
+
+
+def build_injection_screen(settings: Settings, sie: SiePort):
+    """Kavach's trained injection screen (models/injection_classifier.joblib). With SIE Serverless it
+    uses bge-m3 embeddings; without SIE, its local n-gram half decides (its own validated threshold)."""
+    from kavach.safety.injection import InjectionScreen
+
+    embed = None
+    if not isinstance(sie, KeywordSie):
+        embed = lambda texts: [sie.encode(t) for t in texts]  # noqa: E731 - cached per text by the adapter
+    return InjectionScreen.load(Path(settings.models_dir), embed=embed)
+
+
+def wire_registry(reg: DetectorRegistry, cluster: ClusterPort) -> DetectorRegistry:
+    """Detectors that need the cluster: the service contract names workloads, not pod IPs."""
+    contract = reg.get("service_contract")
+    if contract is not None:
+        from kavach.rootcause import workload_of_ip
+
+        def resolve(ip: str):
+            w = workload_of_ip(cluster, ip)
+            return f"{w[0]}/{w[1]}" if w else None
+
+        contract.resolve = resolve
+    return reg
+
+
+def build_planner(settings: Settings, cluster: ClusterPort, sie: SiePort):
+    planner = RulePlanner(cluster, settings.min_confidence)
+    if settings.plan_review:
+        from kavach.planning import RankedPlanner
+
+        return RankedPlanner(planner, sie, settings.plan_review_min_confidence)
+    return planner
+
+
+def build_investigator(settings: "Settings", cluster: ClusterPort, screen):
+    """Only on a real cluster with an LLM model configured; never in tests unless injected."""
+    if not settings.investigator_model:
+        return None
+    try:
+        from kavach.adapters.sie import api_key_from_env
+
+        api_key_from_env()
+    except Exception:  # noqa: BLE001 - no SIE key: run without the investigator, say so in the log
+        print("LLM investigator off: SIE_API_KEY is not set")
+        return None
+    from kavach.adapters.kubernetes import KubernetesCluster
+
+    if not isinstance(cluster, KubernetesCluster):
+        return None
+    from kavach.adapters.k8s_reader import LiveReader
+    from kavach.adapters.sie_llm import SieChat
+    from kavach.investigator import Investigator
+
+    return Investigator(SieChat.from_env(settings.investigator_model), LiveReader(getattr(cluster, "in_cluster", False)),
+                        screen=screen, max_steps=settings.investigator_max_steps)
+
+
+def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sources, approval: ApprovalPort,
+                     audit: AuditLog, sie: Optional[SiePort] = None,
+                     registry: Optional[DetectorRegistry] = None, investigator=None) -> Controller:
+    sie = sie or build_sie(settings)
+    window = FlowWindow(settings.flow_window_seconds)
+    budget = ActionBudgetGuard(settings.max_actions_per_hour, settings.cooldown_seconds)
+    holder: Dict[str, Controller] = {}
+    screen = build_injection_screen(settings, sie)  # one model, two uses: plan text and untrusted input
+    guards = GuardChain([
+        ProtectedNamespaceGuard(settings.protected_namespaces),
+        budget,
+        BlastRadiusGuard(cluster, lambda: window.benign(holder["c"].suspicious_ips)),
+        ContentGuard(sie, local=KeywordSie() if not isinstance(sie, KeywordSie) else None,
+                     injection=screen),
+        ApiDryRunGuard(cluster),  # last: it calls the API server
+    ])
+    controller = Controller(
+        mode=Mode(settings.mode), sources=sources, registry=registry or wire_registry(build_registry(settings), cluster),
+        cluster=cluster,
+        correlator=Correlator(cluster), diagnoser=Diagnoser(sie, load_runbooks(settings), settings.min_confidence),
+        planner=build_planner(settings, cluster, sie), catalog=RemedyCatalog.default(), guards=guards,
+        budget=budget, risk=build_approval_policy(settings), approval=approval, audit=audit,
+        flow_window=window, rescore=RescoreTracker(settings.verify_quiet_ticks, settings.verify_deadline_ticks),
+        memory=IncidentMemory(sie, Path(settings.incident_memory) if settings.incident_memory else None),
+        injection_screen=screen,
+        investigator=investigator if investigator is not None else build_investigator(settings, cluster, screen),
+        max_investigations_per_hour=settings.investigations_per_hour,
+    )
+    controller.quarantine_grace_s = settings.quarantine_grace_s
+    holder["c"] = controller
+    return controller

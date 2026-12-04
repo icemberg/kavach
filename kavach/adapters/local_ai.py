@@ -1,0 +1,375 @@
+"""Offline stand-ins for the AI ports.
+
+`KeywordSie` gives the pipeline deterministic behaviour without network access
+or credentials; swap in the Superlinked SIE adapter in production (same port).
+`RulePlanner` is the deterministic baseline planner; an LLM planner must
+return the same shape and is still restricted to the catalogue.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List, Sequence
+
+from kavach.domain.models import Diagnosis, Incident, RemedyPlan, SubjectKind
+from kavach.ports import ClusterPort, GuardResult, PlannerPort, SiePort
+from kavach.remedies.catalog import previous_template
+
+_KEYWORDS = {  # keyed by the start of each label (labels are descriptive sentences)
+    "port scan": ("distinct_ports", "dst_ports", "scan", "probe", "ports"),
+    "denial of service": ("sources", "flood", "requests per second"),
+    "lateral movement": ("lateral", "east-west", "never used", "one after another"),
+    "data exfiltration": ("egress", "exfil", "outbound", "upload"),
+}
+_CHOICE_WORDS = {  # decide() stand-in: words that point to each failure choice
+    "out of memory": ("oom", "memory"),
+    "application crashed": ("exit code 1,", "exit code 1 ", "error", "panic", "back-off restarting"),
+    "image cannot be pulled": ("pull", "image"),
+    "health probe failed": ("probe", "liveness", "readiness"),
+    "cannot be scheduled": ("schedul", "insufficient", "nodes are available"),
+    "disk or storage full": ("ephemeral", "storage", "disk"),
+    "configuration error": ("config", "runasnonroot", "env", "secret"),
+}
+_DANGEROUS = re.compile(r"kubectl delete|rm -rf|curl .*\|\s*sh", re.I)  # shell content never belongs in a plan
+
+
+def _screen_config():
+    from pathlib import Path
+
+    from kavach.safety.injection import ScreenConfig
+
+    if not hasattr(_screen_config, "cfg"):
+        _screen_config.cfg = ScreenConfig.load(Path(__file__).resolve().parents[2] / "models" / "injection_screen.json")
+    return _screen_config.cfg
+
+
+class KeywordSie(SiePort):
+    def classify(self, text: str, labels: Sequence[str]) -> Dict[str, float]:
+        t = text.lower()
+
+        def words(label: str):
+            return next((v for k, v in _KEYWORDS.items() if label.startswith(k)), ())
+
+        raw = {l: 1.0 + sum(k in t for k in words(l)) for l in labels}
+        total = sum(raw.values())
+        return {l: v / total for l, v in raw.items()}
+
+    def extract(self, text: str, fields: Sequence[str]) -> Dict[str, Any]:
+        out: Dict[str, Any] = {}
+        for f in fields:
+            m = re.search(rf"{re.escape(f)}\s*[=:]?\s*([\w./:-]+)", text, re.I)
+            out[f] = m.group(1) if m else None
+        return out
+
+    def rerank(self, query: str, documents: Sequence[str]) -> List[float]:
+        """Word overlap; overlap with the document's first line (its title) counts double."""
+        q = set(re.findall(r"\w+", query.lower()))
+
+        def words(t: str) -> set:
+            return set(re.findall(r"\w+", t.lower()))
+
+        return [(len(q & words(d)) + len(q & words(d.splitlines()[0] if d else ""))) / (1 + 2 * len(q))
+                for d in documents]
+
+    def decide(self, text: str, question: str, choices: Sequence[str]) -> Dict[str, float]:
+        t = text.lower()
+        raw = {c: 1.0 + 3 * sum(w in t for w in _CHOICE_WORDS.get(c, ())) for c in choices}
+        total = sum(raw.values())
+        return {c: v / total for c, v in raw.items()}
+
+    def encode(self, text: str) -> List[float]:
+        """Offline stand-in: hashed bag of words (256 dims), L2-normalised."""
+        import hashlib
+        import math
+
+        vec = [0.0] * 256
+        for w in re.findall(r"\w+", text.lower()):
+            vec[int(hashlib.md5(w.encode()).hexdigest(), 16) % 256] += 1.0
+        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+        return [v / norm for v in vec]
+
+    def guard(self, text: str) -> GuardResult:
+        """Structural prompt-injection screen (kavach/safety/injection.py; held-out: 21/24 caught,
+        2/24 false alarms) plus dangerous shell content that must never appear in a plan."""
+        from kavach.safety.injection import screen
+
+        m = _DANGEROUS.search(text)  # first: shell content always blocks, even with injection signs too
+        if m:
+            return GuardResult(False, f"suspicious content: '{m.group(0)}'", "shell")
+        from kavach.safety.own_text import strip_own
+
+        # Kavach's own fixed phrases are not attacker text: "check the CNI (Cilium) agent" must not look
+        # like text that addresses an AI (found by the guard comparison, 2026-12-03). Shell content above is
+        # still checked on the full text.
+        flagged, why = screen(strip_own(text), _screen_config())
+        if flagged:
+            return GuardResult(False, f"suspicious content: {why}", "injection_cues")
+        return GuardResult(True, "clean")
+
+
+_SERVICE_HINTS = {
+    "ConnectionRefused": "the process is not listening on that port: compare containerPort/targetPort and check that the process started.",
+    "ConnectionTimeout": "the server does not answer: check whether the pod is hung (kubectl describe, logs) and its node.",
+    "HighLatency": "check CPU throttling and node load of the server pod (kubectl top pod/node).",
+    "LatencyRising": "connections get slower every poll: check the server's CPU, its node and its dependencies now.",
+    "FailuresRising": "a growing share of connections fails: check the server's logs, restarts and readiness now.",
+    "NoReadyEndpoints": "no pod behind the Service is ready: check readiness probes and pod status (kubectl get endpoints).",
+    "LogErrorBurst": "the application logs many errors: read the logs and the latest rollout (kubectl rollout history).",
+    "LogFatal": "the application logs fatal errors: read the logs before restarting it.",
+    "FailedMount": "a volume cannot mount: check that the Secret/ConfigMap/PVC exists and is bound.",
+    "FailedAttachVolume": "check the volume attachment and the storage driver.",
+    "FailedCreatePodSandBox": "pod networking fails on the node: check the CNI (Cilium) agent on that node.",
+    "NetworkNotReady": "pod networking is not ready on the node: check the CNI (Cilium) agent.",
+    "Evicted": "the node is under pressure: check node conditions and the pod's requests.",
+    "OOMKilling": "a process was OOM-killed: raise the memory limit or fix the leak.",
+    "SystemOOM": "the node ran out of memory: check node capacity and pod requests.",
+    "BackoffLimitExceeded": "the Job failed: read the logs of its last pod.",
+    "DeadlineExceeded": "the Job ran too long: check its work and activeDeadlineSeconds.",
+    "FailedCreate": "the controller cannot create pods: check ResourceQuota, admission webhooks and the pod spec.",
+    "ProvisioningFailed": "the PVC cannot be provisioned: check the StorageClass and capacity.",
+    "FailedGetResourceMetric": "the autoscaler has no metrics: check metrics-server.",
+    "FailedComputeMetricsReplicas": "the autoscaler has no metrics: check metrics-server.",
+    "BackOff": "a container keeps restarting or an image keeps failing to pull: read the pod events and logs.",
+    "Unhealthy": "a probe keeps failing: check the probe path/port and the application's health.",
+    "FailedScheduling": "the pod cannot be scheduled: check requests, taints and node capacity.",
+}
+
+
+
+class RulePlanner(PlannerPort):
+    """Maps diagnosis -> remedy steps. Mirrors the legacy remediation table,
+    with params derived from the incident instead of placeholders."""
+
+    def __init__(self, cluster: ClusterPort, min_confidence: float = 0.5):
+        self.cluster = cluster
+        self.min_confidence = min_confidence
+        self.last_reason = ""  # why the last plan() returned nothing (for the audit log)
+
+    def plan(self, incident: Incident, diagnosis: Diagnosis, catalog: Sequence[str]) -> List[RemedyPlan]:
+        self.last_reason = ""
+        # True when the plan is a reasonable first try, not a proven fix (a restart for a service that does
+        # not answer may not help if the cause is a wrong selector or probe). The LLM investigator then looks.
+        self.last_guess = False
+        if diagnosis.confidence < self.min_confidence:
+            self.last_reason = f"confidence {diagnosis.confidence:.2f} below {self.min_confidence}"
+            return []  # unsure: escalate to a human instead of guessing
+        steps = [s for s in self._steps(incident, diagnosis) if s.remedy in catalog]
+        if not steps and not self.last_reason:
+            self.last_reason = f"no catalogue remedy fits {diagnosis.category}/{diagnosis.attack_type}"
+        return steps
+
+    def _steps(self, inc: Incident, d: Diagnosis) -> List[RemedyPlan]:
+        subj = inc.subject
+        base = {"incident_id": inc.id}
+        pod = self.cluster.get("Pod", subj.name, subj.namespace) if subj.kind is SubjectKind.POD else None
+        workload = _workload_of(inc)
+
+        if d.category == "network_attack":
+            if _role(inc) == "unknown":
+                self.last_reason = (f"{d.attack_type} around {subj.key()}, but the sender is not known (both ends "
+                                    "surge and no flow record says who started): a person decides")
+                return []
+            if d.attack_type in VICTIM_SIDE or _role(inc) == "victim":
+                return self._protect_victim(inc, d, base, pod)
+            if d.attack_type in ATTACKER_SIDE:
+                if pod is not None:  # attacker is inside the cluster
+                    return [_p("isolate_pod", inc, {**base, "pod": subj.name, "namespace": subj.namespace}, d)]
+                victim = _victim(self.cluster, inc)
+                if victim is None:
+                    self.last_reason = (f"{d.attack_type} from {subj.name}, which is outside the cluster, and no "
+                                        "attacked pod is known to block it at: a person decides")
+                    return []
+                return [_p("block_source_ip", inc, {**base, "source_ip": subj.name, "namespace": victim.namespace,
+                                                    "target_labels": victim.labels}, d)]
+            return []
+
+        if d.category in ("service_unreachable", "network_latency", "service_disruption"):
+            # Detected from Kubernetes facts; the right fix depends on a cause Kavach cannot see from
+            # outside (a wrong port, a bad deploy, a missing Secret). A person gets the cause and the
+            # next check instead of a guessed restart.
+            labels = sorted({s.label for s in inc.signals if s.is_anomaly and s.label})
+            hints = [h for lbl in labels for h in [_SERVICE_HINTS.get(lbl.split(":")[-1] if lbl.startswith("Event:") else lbl)] if h]
+            next_check = " ".join(dict.fromkeys(hints)) or "kubectl describe the object and read its events"
+            steps = self._service_steps(inc, d, base, pod, set(labels))
+            self.last_guess = bool(steps)
+            if not steps:
+                self.last_reason = f"{d.rationale}. Next check: {next_check}" + self._service_note
+            return steps
+        if d.category == "node_failure":
+            others = [n for n in self.cluster.nodes() if n["metadata"]["name"] != subj.name and _node_ready(n)
+                      and not (n.get("spec") or {}).get("unschedulable")]
+            if subj.kind is SubjectKind.NODE and set(inc.anomalous_labels) & CORDON_ON and others:
+                return [_p("cordon_node", inc, {**base, "node": subj.name}, d)]
+            if self.cluster.nodes() and not others:
+                self.last_reason = (f"node problem ({d.rationale}): no other ready node can take new pods, so a cordon "
+                                    "would stop all scheduling; a person decides")
+            else:
+                self.last_reason = (f"node problem ({d.rationale}): cordon/drain moves every pod on the node, so a "
+                                    "person decides")
+            return []
+        if d.category == "dependency_unreachable":
+            policies = _policies_selecting(self.cluster, subj.namespace, subj.name)
+            hint = (f"; NetworkPolicies that select {subj.name}: {policies} (check them with `kavach whatif`)"
+                    if policies else f"; no NetworkPolicy selects {subj.name}: check its pods and endpoints")
+            self.last_reason = f"root cause: {d.rationale}{hint}. A person decides the fix"
+            return []
+        if d.category == "connectivity_loss":
+            managed = [p["metadata"]["name"] for p in self.cluster.list_network_policies(subj.namespace or None)
+                       if (p["metadata"].get("labels") or {}).get("app.kubernetes.io/managed-by") == "kavach"]
+            hint = f"; Kavach-made policies here that could be the cause: {managed}" if managed else ""
+            self.last_reason = (f"connectivity loss: {d.rationale}. Likely the backend is down or a NetworkPolicy "
+                                f"blocks real traffic - a person must check{hint}")
+            return []
+        if d.category == "disk_pressure":
+            if pod is None or not workload or not _has_storage_limit(pod):
+                self.last_reason = f"disk pressure ({d.rationale}) on a subject without a pod storage limit: a person decides"
+                return []
+            return [_p("set_resource_limits", inc, {**base, "deployment": workload, "namespace": subj.namespace,
+                                                    "resource": "ephemeral-storage", "factor": 1.5}, d)]
+        needs_human = set(inc.anomalous_labels) & NEEDS_HUMAN
+        if d.category == "pod_failure" and needs_human:
+            self.last_reason = (f"{sorted(needs_human)[0]}: the pod never starts, so a restart cannot help; "
+                                "a person must fix the image/config or add capacity")
+            return []
+        if d.category == "pod_failure" and workload:
+            reason = str(d.facts.get("failure reason", "")).lower()
+            if "oom" in reason:  # killed for memory: a restart alone would loop
+                return [_p("set_resource_limits", inc, {**base, "deployment": workload, "namespace": subj.namespace,
+                                                        "resource": "memory", "factor": 1.5}, d)]
+            self.last_guess = True  # a crash that is not an OOM kill: a restart may not help (bad config, bad code)
+            return [_p("rollout_restart", inc, {**base, "deployment": workload, "namespace": subj.namespace}, d)]
+
+        if d.category == "resource_pressure" and workload:
+            labels = set(inc.anomalous_labels)
+            steps = []
+            # forecasts (detectors/forecast.py) act BEFORE the failure, with the same steps as the models
+            if labels & {"CPULimitSoon"}:
+                labels.add("cpu_anomaly")
+            if labels & {"MemoryLimitSoon", "MemoryNearLimit"}:
+                labels.add("memory_anomaly")
+            if "cpu_anomaly" in labels and not self.cluster.serves_traffic(subj.name, subj.namespace):
+                self.last_reason = (f"CPU spike on {subj.name}, which no Service routes traffic to (a client or "
+                                    "batch job): scaling it out would multiply the load, so a person must decide")
+            elif "cpu_anomaly" in labels:
+                steps.append(_p("scale_deployment", inc, {**base, "deployment": workload, "namespace": subj.namespace, "add": 1}, d))
+            if "memory_anomaly" in labels:
+                steps.append(_p("set_resource_limits", inc, {**base, "deployment": workload, "namespace": subj.namespace,
+                                                             "resource": "memory", "factor": 1.5}, d))
+            return steps
+        return []
+
+
+    _service_note = ""
+
+    def _service_steps(self, inc: Incident, d: Diagnosis, base: Dict[str, Any], pod, labels: set) -> List[RemedyPlan]:
+        """A reversible step for a service or connection failure, when one fits; a person approves it."""
+        self._service_note = ""
+        subj = inc.subject
+        workload = _workload_of(inc) or _pod_workload(self.cluster, subj)
+        if not workload or self.cluster.get("Deployment", workload, subj.namespace) is None:
+            return []
+        params = {**base, "deployment": workload, "namespace": subj.namespace}
+        if labels & {"HighLatency", "LatencyRising"}:
+            if pod is not None and self.cluster.serves_traffic(subj.name, subj.namespace):
+                return [_p("scale_deployment", inc, {**params, "add": 1}, d)]
+            return []
+        if "LogErrorBurst" in labels and not labels & RESTART_ON:
+            if previous_template(self.cluster, workload, subj.namespace) is not None:
+                return [_p("rollout_undo", inc, params, d)]
+            self._service_note = " (no earlier version in the rollout history to go back to)"
+            return []
+        if labels & RESTART_ON:
+            return [_p("rollout_restart", inc, params, d)]
+        return []
+
+    def _protect_victim(self, inc: Incident, d: Diagnosis, base: Dict[str, Any], pod) -> List[RemedyPlan]:
+        """Many sources (or no single attacker to cut off): absorb the load and cap it at the edge."""
+        subj = inc.subject
+        if pod is None:
+            target = next((s.evidence.get("target") for s in inc.signals if s.evidence.get("target")), "")
+            info = self.cluster.resolve_ip(target) if target else None
+            if info is None:
+                self.last_reason = f"{d.attack_type} against {subj.name}, which is not a pod Kavach can protect: a person decides"
+                return []
+            subj = type(subj)(SubjectKind.POD, info.name, info.namespace)
+        workload = _pod_workload(self.cluster, subj) or _workload_of(inc)
+        steps = []
+        if workload and self.cluster.get("Deployment", workload, subj.namespace) is not None:
+            steps.append(_p("scale_deployment", inc, {**base, "deployment": workload, "namespace": subj.namespace, "add": 2}, d))
+        for svc in self.cluster.services_for_pod(subj.name, subj.namespace):
+            for ing in self.cluster.ingresses_for_service(svc, subj.namespace):
+                steps.append(_p("rate_limit_ingress", inc, {**base, "ingress": ing, "namespace": subj.namespace}, d))
+        if not steps:
+            self.last_reason = f"{d.attack_type} against {subj.key()}: no deployment to scale and no ingress to rate-limit"
+        return steps
+
+
+# Attacks with one source to cut off, and attacks where the victim must absorb many sources.
+ATTACKER_SIDE = ("PortScan", "ICMPFlood", "FailedConnectionFanout", "SynFlood", "PacketFlood", "LateralMovement",
+                 "Exfiltration")
+VICTIM_SIDE = ("DDoS",)
+# Service failures a restart can clear (the process died, hung or stopped answering its probe).
+RESTART_ON = {"ConnectionRefused", "ConnectionTimeout", "NoReadyEndpoints", "LogFatal", "Event:Unhealthy"}
+CORDON_ON = {"NodeNotReady", "MemoryPressure", "DiskPressure", "PIDPressure", "NetworkUnavailable"}
+
+
+def _role(inc: Incident) -> str:
+    return next((str(s.evidence["role"]) for s in inc.signals if s.is_anomaly and s.evidence.get("role")), "")
+
+
+def _pod_workload(cluster: ClusterPort, subj) -> str:
+    if subj.kind is SubjectKind.WORKLOAD:
+        return subj.name
+    if subj.kind is SubjectKind.POD:
+        return next((p.workload for p in cluster.pods(subj.namespace) if p.name == subj.name and p.workload), "")
+    return ""
+
+
+def _node_ready(node: Dict[str, Any]) -> bool:
+    return any(c.get("type") == "Ready" and c.get("status") == "True"
+               for c in ((node.get("status") or {}).get("conditions") or []))
+
+
+def _policies_selecting(cluster: ClusterPort, namespace: str, workload: str) -> List[str]:
+    """Names of NetworkPolicies whose podSelector selects any pod of `workload` (managed ones marked)."""
+    pods = [p for p in cluster.pods(namespace) if (p.workload or p.name) == workload]
+    out = []
+    for pol in cluster.list_network_policies(namespace):
+        sel = (pol.get("spec", {}).get("podSelector") or {}).get("matchLabels") or {}
+        if any(all(p.labels.get(k) == v for k, v in sel.items()) for p in pods):
+            managed = (pol["metadata"].get("labels") or {}).get("app.kubernetes.io/managed-by") == "kavach"
+            out.append(pol["metadata"]["name"] + (" (made by Kavach)" if managed else ""))
+    return sorted(out)
+
+
+def _has_storage_limit(pod: Dict[str, Any]) -> bool:
+    return any((c.get("resources") or {}).get("limits", {}).get("ephemeral-storage")
+               for c in pod.get("spec", {}).get("containers", []))
+
+
+NEEDS_HUMAN = {"ImagePullBackOff", "ErrImagePull", "InvalidImageName", "CreateContainerConfigError", "Unschedulable"}
+
+
+def _p(remedy: str, inc: Incident, params: Dict[str, Any], d: Diagnosis) -> RemedyPlan:
+    return RemedyPlan(remedy, inc.subject, params, f"{d.category}/{d.attack_type or '-'}: {d.rationale}")
+
+
+def _workload_of(inc: Incident) -> str:
+    for s in inc.signals:
+        w = s.evidence.get("workload")
+        if w:
+            return str(w)
+    return ""
+
+
+def _victim(cluster: ClusterPort, inc: Incident):
+    """The in-cluster pod the attacker targeted most, from the signals' evidence."""
+    targets: Dict[str, int] = {}
+    for s in inc.signals:
+        for ip in [s.evidence.get("target")] + list(s.evidence.get("dst_ips", [])):
+            if ip:
+                targets[ip] = targets.get(ip, 0) + 1
+    for ip, _ in sorted(targets.items(), key=lambda kv: -kv[1]):
+        pod = cluster.resolve_ip(ip)
+        if pod is not None:
+            return pod
+    return None
