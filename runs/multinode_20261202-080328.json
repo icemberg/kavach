@@ -1,0 +1,15 @@
+{
+ "results": [
+  {
+   "check": "D a NotReady worker is detected",
+   "pass": true,
+   "detail": "after 76 s"
+  },
+  {
+   "check": "D a NotReady worker is sent to a person",
+   "pass": true,
+   "detail": "node problem (node conditions: ['NodeNotReady']): cordon/drain moves every pod on the node, so a person decides (and a single-node cluster h"
+  }
+ ],
+ "audit": "D:\\kavach\\runs\\multinode-20261202-080205"
+}

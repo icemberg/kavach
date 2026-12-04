@@ -1,0 +1,20 @@
+{"ts": 1796058392.548969, "stage": "signals", "total": 21, "anomalous_by_detector": {}}
+{"ts": 1796058405.5082128, "stage": "signals", "total": 18, "anomalous_by_detector": {}}
+{"ts": 1796058420.7367702, "stage": "signals", "total": 28, "anomalous_by_detector": {}}
+{"ts": 1796058435.6380272, "stage": "signals", "total": 30, "anomalous_by_detector": {}}
+{"ts": 1796058451.8849099, "stage": "signals", "total": 34, "anomalous_by_detector": {}}
+{"ts": 1796058466.9190645, "stage": "signals", "total": 34, "anomalous_by_detector": {}}
+{"ts": 1796058482.4130998, "stage": "signals", "total": 34, "anomalous_by_detector": {}}
+{"ts": 1796058497.0072234, "stage": "signals", "total": 36, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058498.127323, "stage": "incident", "incident": "d367ec760c0a", "subject": "pod:shop/burst-74fcbbdffb-785x8", "confidence": 0.5, "detectors": ["resource_anomaly:cpu"], "diagnosis": {"incident_id": "d367ec760c0a", "category": "resource_pressure", "attack_type": null, "confidence": 0.5, "rationale": "resource model flagged ['cpu_anomaly']", "runbook": "cpu-spike", "facts": {}}}
+{"ts": 1796058498.1412945, "stage": "escalate", "incident": "d367ec760c0a", "subject": "pod:shop/burst-74fcbbdffb-785x8", "reason": "CPU spike on burst-74fcbbdffb-785x8, which no Service routes traffic to (a client or batch job): scaling it out would multiply the load, so a person must decide"}
+{"ts": 1796058512.1378906, "stage": "signals", "total": 36, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058527.0895493, "stage": "signals", "total": 36, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058542.1604235, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058557.2061408, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058572.2386253, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058587.467832, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058602.2692704, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058617.2351012, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058632.337972, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}
+{"ts": 1796058647.3967834, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-74fcbbdffb-785x8"]}}

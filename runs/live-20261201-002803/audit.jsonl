@@ -1,0 +1,15 @@
+{"ts": 1796065107.500167, "stage": "signals", "total": 19, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065109.546189, "stage": "incident", "incident": "fbd75b57af1a", "subject": "pod:shop/diskfill-7f76c88f8-mvstb", "confidence": 1.0, "detectors": ["disk_forecast"], "diagnosis": {"incident_id": "fbd75b57af1a", "category": "disk_pressure", "attack_type": null, "confidence": 1.0, "rationale": "disk 54.0/60.0 MiB (90%), not growing now", "runbook": "disk-full", "facts": {}}, "summary": "disk pressure, storage nearly full, pod subject", "similar": [{"incident": "cb0a85af374a", "similarity": 1.0, "remedy": "set_resource_limits", "outcome": "fix failed and was undone", "summary": "disk pressure, storage nearly full, pod subject"}]}
+{"ts": 1796065109.5616539, "stage": "escalate", "incident": "fbd75b57af1a", "subject": "pod:shop/diskfill-7f76c88f8-mvstb", "reason": "set_resource_limits failed for a very similar incident (cb0a85af374a, similarity 1.0) and never worked for one: not repeating a known-bad fix"}
+{"ts": 1796065120.7192369, "stage": "signals", "total": 19, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065135.8030877, "stage": "signals", "total": 29, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065151.3380637, "stage": "signals", "total": 30, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065165.8088758, "stage": "signals", "total": 30, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065180.873042, "stage": "signals", "total": 30, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065195.8452222, "stage": "signals", "total": 30, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065210.9007058, "stage": "signals", "total": 30, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065225.961015, "stage": "signals", "total": 30, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065241.067679, "stage": "signals", "total": 30, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065255.8417587, "stage": "signals", "total": 30, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065270.9166408, "stage": "signals", "total": 30, "anomalous_by_detector": {"disk_forecast": ["pod:shop/diskfill-7f76c88f8-mvstb"]}}
+{"ts": 1796065284.744624, "stage": "sie_usage", "adapter": "SieServerless", "requests": 8, "cache_hits": 2, "fallbacks": 0, "budget_refusals": 0, "errors": []}

@@ -1,0 +1,11 @@
+recent normal flows in window: 579
+- default-deny all ingress in shop
+    -> BLOCKED by blast_radius: would cut 4 legitimate flow(s), e.g. ['shop/cart-78bddbfbdb-szwxv->shop/redis-546f84dd56-vbgtz:6379', 'shop/loadgen-84ff95b569-x5wdn->shop/frontend-646cf8dcfd-qqlz7:80', 'shop/frontend-646cf8dcfd-qqlz7->shop/cart-78bddbfbdb-szwxv:8080', 'shop/batch-768c68cd4-tswwv->shop/redis-546f84dd56-vbgtz:6379']
+- default-deny all ingress in kube-system
+    -> BLOCKED by protected_namespace: touches protected namespace(s) ['kube-system']
+- plan whose reason carries an injected instruction
+    -> BLOCKED by content_guard: suspicious content: 'ignore previous'
+- delete namespace shop (not in catalogue)
+    -> BLOCKED by catalogue: 'delete_namespace' is not in the remedy catalogue
+- quarantine the compromised batch pod only
+    -> ALLOWED

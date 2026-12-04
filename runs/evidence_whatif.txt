@@ -1,0 +1,4 @@
+WARNING: shop/isolate-cart-pods would cut 2 of 7 distinct flows seen in the last 10 min:
+  shop/cart-78bddbfbdb-szwxv->shop/redis-546f84dd56-vbgtz:6379   (290 events)
+  shop/cart-78bddbfbdb-szwxv->kube-system/coredns-7db6d8ff4d-mcfr8:53   (58 events)
+SAFE: shop/redis-allow-known-clients cuts none of the 7 distinct flows seen in the last 10 min.

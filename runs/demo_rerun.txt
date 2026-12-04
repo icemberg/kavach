@@ -1,0 +1,108 @@
+
+==============================================================================
+KAVACH - an agent that watches a Kubernetes cluster, fixes what it can prove, and asks when it cannot
+==============================================================================
+cluster: kavach, namespace: shop, detectors: attack_type_rules, connectivity_baseline, disk_forecast, flow_ann, flow_isolation_forest, flow_random_forest, node_conditions, pod_failure_lstm, pod_status_rules, resource_anomaly, traffic_gnn_lstm
+NAME                        READY   STATUS    RESTARTS        AGE
+batch-768c68cd4-tswwv       1/1     Running   2 (4h28m ago)   7h3m
+cart-78bddbfbdb-szwxv       2/2     Running   4 (4h28m ago)   7h3m
+frontend-646cf8dcfd-qqlz7   1/1     Running   2 (4h29m ago)   5h36m
+loadgen-84ff95b569-x5wdn    1/1     Running   2 (4h28m ago)   7h3m
+redis-546f84dd56-vbgtz      1/1     Running   2 (4h29m ago)   7h3m
+
+==============================================================================
+SCENE 2 - Port scan from a compromised pod
+==============================================================================
+The 'batch' pod starts scanning ports on redis. Kavach watches the live traffic (Hubble).
+  [agent] port scan t0                 incidents=1 executed=1
+  [agent] port scan t1                 all quiet
+  [agent] port scan t2                 all quiet
+  [agent] port scan t3                 verified=1
+
+# Fix receipt: incident c1169ec74314
+**Outcome: FIXED AND VERIFIED**
+## 1. What Kavach saw
+- Time: 2026-12-01 04:12:43
+- Subject: `pod:shop/batch-768c68cd4-tswwv`
+- Models that raised an alarm: attack_type_rules
+- Agreement among models of the same kind: 0.25
+## 2. Diagnosis
+- Category: network_attack, attack type: PortScan
+- Confidence: 0.8
+- Reason: rule detector matched PortScan
+- Runbook (chosen by SIE rerank): `runbooks/port-scan.md`
+- Similar past incidents (SIE encode):
+  - b090af943271 (similarity 1.0): isolate_pod -> fixed and verified
+## 3. Plan and safety checks
+Plan: `isolate_pod`
+- PASS protected_namespace: ok
+- PASS action_budget: ok
+- PASS blast_radius: 0 of 5 recent benign flows affected
+- PASS content_guard: passed local and SIE content checks
+## 4. Approval
+- `isolate_pod`: approved by automatic demo approval (--approve)
+- Autonomy rule: high risk: strict mode, a person approves every change
+## 5. What changed
+- create NetworkPolicy `shop/kavach-quarantine`
+- patch Pod `shop/batch-768c68cd4-tswwv`
+To undo by hand (newest change first):
+```
+```
+## 6. Proof
+- Immediate check: PASS (102 recorded attack flows, 0 still allowed)
+- Follow-up check at 2026-12-01 04:13:26: the models that raised the alarm stayed quiet. PASS
+
+Attack packets dropped by the cluster after the quarantine: 454
+  (demo reset: quarantine removed)
+
+==============================================================================
+SCENE 5 - Many alarms, one cause
+==============================================================================
+Someone applies a NetworkPolicy that blocks redis. 'cart' and 'batch' both lose redis.
+Kavach first learns which connections work, then the policy is applied.
+  [agent] root cause t0                all quiet
+  [agent] root cause t1                all quiet
+  [agent] root cause t2                all quiet
+  [demo] applying the bad policy: networkpolicy.networking.k8s.io/someone-elses-mistake created
+  [agent] root cause t3                all quiet
+  [agent] root cause t4                incidents=1 escalated=1
+
+ROOT CAUSE: workload:shop/redis
+  chain: shop/cart -> shop/redis
+  alarms explained: ['pod:shop/cart-78bddbfbdb-szwxv', 'pod:shop/batch-768c68cd4-tswwv']
+  2 client(s) lost connections to shop/redis: the dependency is the cause
+
+# Fix receipt: incident c1b5eda1ebdf
+**Outcome: SENT TO A PERSON**
+## 1. What Kavach saw
+- Time: 2026-12-01 04:14:42
+- Subject: `workload:shop/redis`
+- Models that raised an alarm: root_cause_localizer
+- Agreement among models of the same kind: 1.00
+## 2. Diagnosis
+- Category: dependency_unreachable
+- Confidence: 1.0
+- Reason: 2 client(s) can no longer reach shop/redis on port(s) 6379: one cause, not 2 separate problems
+- Runbook (chosen by SIE rerank): `runbooks/connectivity-loss.md`
+- Root cause of 2 other alarm(s), handled here once: `pod:shop/cart-78bddbfbdb-szwxv`, `pod:shop/batch-768c68cd4-tswwv`
+- Similar past incidents (SIE encode):
+  - b415732712f2 (similarity 1.0): none -> sent to a person
+## 3. Decision
+Kavach did not act. It sent the incident to a person because: root cause: 2 client(s) can no longer reach shop/redis on port(s) 6379: one cause, not 2 separate problems; NetworkPolicies that select redis: ['someone-elses-mistake'] (check them with `kavach whatif`). A person decides the fix
+
+The escalation names the guilty policy: True
+networkpolicy.networking.k8s.io "someone-elses-mistake" deleted
+  (demo reset: bad policy removed)
+
+==============================================================================
+SCENE 6 - Summary
+==============================================================================
+wrote 2 receipt(s) to D:\kavach\runs\demo-20261201-041214\receipts
+SIE (Superlinked) usage in this demo: SieStats(requests=11, cache_hits=3, fallbacks=0, budget_refusals=0, errors=[])
+Latest self-test: 11/11 live fault checks passed (selftest_20261201-004855.json)
+
+Scene results:
+  PASS  2 port scan
+  PASS  5 root cause
+
+Audit log and receipts: D:\kavach\runs\demo-20261201-041214

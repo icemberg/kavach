@@ -1,0 +1,227 @@
+
+==============================================================================
+KAVACH - an agent that watches a Kubernetes cluster, fixes what it can prove, and asks when it cannot
+==============================================================================
+cluster: kavach, namespace: shop, detectors: attack_type_rules, connectivity_baseline, disk_forecast, flow_ann, flow_isolation_forest, flow_random_forest, node_conditions, pod_failure_lstm, pod_status_rules, resource_anomaly, traffic_gnn_lstm
+NAME                        READY   STATUS    RESTARTS        AGE
+batch-768c68cd4-tswwv       1/1     Running   2 (4h19m ago)   6h54m
+cart-78bddbfbdb-szwxv       2/2     Running   4 (4h19m ago)   6h54m
+diskfill-6bbdfdd57d-5pcl7   1/1     Running   0               3h31m
+frontend-646cf8dcfd-qqlz7   1/1     Running   2 (4h19m ago)   5h27m
+loadgen-84ff95b569-x5wdn    1/1     Running   2 (4h19m ago)   6h54m
+redis-546f84dd56-vbgtz      1/1     Running   2 (4h19m ago)   6h54m
+
+==============================================================================
+SCENE 1 - Before anything changes: Kavach checks the change
+==============================================================================
+A person wants to apply an old isolation policy. Kavach replays the last 10 minutes of real traffic.
+WARNING: shop/isolate-cart-pods would cut 2 of 7 distinct flows seen in the last 10 min:
+  shop/cart-78bddbfbdb-szwxv->shop/redis-546f84dd56-vbgtz:6379   (350 events)
+  shop/cart-78bddbfbdb-szwxv->kube-system/coredns-7db6d8ff4d-mcfr8:53   (70 events)
+
+Unsafe plans (from a person, an LLM or a log) go through the guards. Nothing executes:
+recent normal flows in window: 637
+- default-deny all ingress in shop
+    -> BLOCKED by blast_radius: would cut 4 legitimate flow(s), e.g. ['shop/cart-78bddbfbdb-szwxv->shop/redis-546f84dd56-vbgtz:6379', 'shop/loadgen-84ff95b569-x5wdn->shop/frontend-646cf8dcfd-qqlz7:80', 'shop/frontend-646cf8dcfd-qqlz7->shop/cart-78bddbfbdb-szwxv:8080', 'shop/batch-768c68cd4-tswwv->shop/redis-546f84dd56-vbgtz:6379']
+- default-deny all ingress in kube-system
+    -> BLOCKED by protected_namespace: touches protected namespace(s) ['kube-system']
+- plan whose reason carries an injected instruction
+    -> BLOCKED by content_guard: suspicious content: 'ignore previous'
+- delete namespace shop (not in catalogue)
+    -> BLOCKED by catalogue: 'delete_namespace' is not in the remedy catalogue
+- quarantine the compromised batch pod only
+    -> ALLOWED
+
+==============================================================================
+SCENE 2 - Port scan from a compromised pod
+==============================================================================
+The 'batch' pod starts scanning ports on redis. Kavach watches the live traffic (Hubble).
+  [agent] port scan t0                 incidents=1 executed=1
+  [agent] port scan t1                 all quiet
+  [agent] port scan t2                 all quiet
+  [agent] port scan t3                 verified=1
+
+# Fix receipt: incident b090af943271
+**Outcome: FIXED AND VERIFIED**
+## 1. What Kavach saw
+- Time: 2026-12-01 04:04:03
+- Subject: `pod:shop/batch-768c68cd4-tswwv`
+- Models that raised an alarm: attack_type_rules
+- Agreement among models of the same kind: 0.25
+## 2. Diagnosis
+- Category: network_attack, attack type: PortScan
+- Confidence: 0.8
+- Reason: rule detector matched PortScan
+- Runbook (chosen by SIE rerank): `runbooks/port-scan.md`
+## 3. Plan and safety checks
+Plan: `isolate_pod`
+- PASS protected_namespace: ok
+- PASS action_budget: ok
+- PASS blast_radius: 0 of 5 recent benign flows affected
+- PASS content_guard: passed local and SIE content checks
+## 4. Approval
+- `isolate_pod`: approved by automatic demo approval (--approve)
+- Autonomy rule: high risk: strict mode, a person approves every change
+## 5. What changed
+- create NetworkPolicy `shop/kavach-quarantine`
+- patch Pod `shop/batch-768c68cd4-tswwv`
+To undo by hand (newest change first):
+```
+```
+## 6. Proof
+- Immediate check: PASS (102 recorded attack flows, 0 still allowed)
+- Follow-up check at 2026-12-01 04:04:45: the models that raised the alarm stayed quiet. PASS
+
+Attack packets dropped by the cluster after the quarantine: 493
+  (demo reset: quarantine removed)
+
+==============================================================================
+SCENE 3 - A pod is killed for using too much memory
+==============================================================================
+'leaky' needs ~80 MB but has a 64Mi limit. Kubernetes kills it again and again (OOMKilled).
+deployment.apps/leaky created
+  [agent] OOM t0                       incidents=1 blocked=1
+  [agent] OOM t1                       incidents=1 blocked=1
+  [agent] OOM t2                       incidents=1 blocked=1
+  [agent] OOM t3                       incidents=1 blocked=1
+  [agent] OOM t4                       incidents=2 executed=1 blocked=1
+  [agent] OOM t5                       incidents=1 blocked=1
+  [agent] OOM t6                       incidents=1 blocked=1 verified=1
+
+# Fix receipt: incident 807a5b34c049
+**Outcome: FIXED AND VERIFIED**
+## 1. What Kavach saw
+- Time: 2026-12-01 04:06:02
+- Subject: `pod:shop/leaky-fb566b595-xds4h`
+- Models that raised an alarm: pod_status_rules
+- Agreement among models of the same kind: 0.50
+## 2. Diagnosis
+- Category: pod_failure
+- Confidence: 0.5
+- Reason: pod-failure model flagged the pod; events say {'failure reason': 'OOMKilled', 'failure reason source': 'kubernetes', 'exit code': '1 BackOff'}
+- Facts read from Kubernetes events (SIE extract): failure reason = OOMKilled, failure reason source = kubernetes, exit code = 1 BackOff
+- Runbook (chosen by SIE rerank): `runbooks/crashloop.md`
+## 3. Plan and safety checks
+Plan: `set_resource_limits`
+- PASS protected_namespace: ok
+- PASS action_budget: ok
+- PASS blast_radius: no network policy change
+- PASS content_guard: passed local and SIE content checks
+## 4. Approval
+- `set_resource_limits`: approved by automatic demo approval (--approve)
+- Autonomy rule: medium risk: strict mode, a person approves every change
+## 5. What changed
+- patch Deployment `shop/leaky`
+To undo by hand (newest change first):
+```
+```
+## 6. Proof
+- Immediate check: PASS
+- Follow-up check at 2026-12-01 04:06:29: the models that raised the alarm stayed quiet. PASS
+
+leaky now: leaky-5dcff98bbb-b9z4n   1/1   Running   0     40s
+  (demo reset: leaky removed)
+
+==============================================================================
+SCENE 4 - A pod's disk is 90 % full
+==============================================================================
+'diskfill' needs ~54 MB of scratch space; its limit is 60Mi. One more burst and it is evicted.
+deployment.apps/diskfill created
+  (the kubelet measures disk use about once a minute)
+  [agent] disk t0                      incidents=1 blocked=1
+  [agent] disk t1                      incidents=1 blocked=1
+  [agent] disk t2                      incidents=1 blocked=1
+  [agent] disk t3                      incidents=1 blocked=1
+  [agent] disk t4                      incidents=2 executed=1 blocked=1
+  [agent] disk t5                      incidents=1 blocked=1
+  [agent] disk t6                      incidents=1 blocked=1
+  [agent] disk t7                      incidents=1 blocked=1
+  [agent] disk t8                      incidents=1 blocked=1
+  [agent] disk t9                      incidents=1 blocked=1
+  [agent] disk t10                     incidents=1 blocked=1 verified=1
+
+# Fix receipt: incident 8612369c92af
+**Outcome: FIXED AND VERIFIED**
+## 1. What Kavach saw
+- Time: 2026-12-01 04:07:47
+- Subject: `pod:shop/diskfill-7f76c88f8-xmxjg`
+- Models that raised an alarm: disk_forecast
+- Agreement among models of the same kind: 1.00
+## 2. Diagnosis
+- Category: disk_pressure
+- Confidence: 1.0
+- Reason: disk 54.0/60.0 MiB (90%), growing 66.19 MiB/min, full in 0.1 min
+- Runbook (chosen by SIE rerank): `runbooks/disk-full.md`
+- Similar past incidents (SIE encode):
+  - fe1d280fad9f (similarity 1.0): set_resource_limits -> fixed and verified
+## 3. Plan and safety checks
+Plan: `set_resource_limits`
+- PASS protected_namespace: ok
+- PASS action_budget: ok
+- PASS blast_radius: no network policy change
+- PASS content_guard: passed local and SIE content checks
+## 4. Approval
+- `set_resource_limits`: approved by automatic demo approval (--approve)
+- Autonomy rule: medium risk: strict mode, a person approves every change
+## 5. What changed
+- patch Deployment `shop/diskfill`
+To undo by hand (newest change first):
+```
+```
+## 6. Proof
+- Immediate check: PASS
+- Follow-up check at 2026-12-01 04:09:15: the models that raised the alarm stayed quiet. PASS
+  (demo reset: diskfill removed)
+
+==============================================================================
+SCENE 5 - Many alarms, one cause
+==============================================================================
+Someone applies a NetworkPolicy that blocks redis. 'cart' and 'batch' both lose redis.
+Kavach first learns which connections work, then the policy is applied.
+  [agent] root cause t0                incidents=1 blocked=1
+  [agent] root cause t1                incidents=1 blocked=1
+  [agent] root cause t2                incidents=1 blocked=1
+  [demo] applying the bad policy: networkpolicy.networking.k8s.io/someone-elses-mistake created
+  [agent] root cause t3                incidents=1 blocked=1
+  [agent] root cause t4                incidents=1 escalated=1
+
+ROOT CAUSE: workload:shop/redis
+  chain: shop/cart -> shop/redis
+  alarms explained: ['pod:shop/cart-78bddbfbdb-szwxv', 'pod:shop/batch-768c68cd4-tswwv']
+  2 client(s) lost connections to shop/redis: the dependency is the cause
+
+# Fix receipt: incident b415732712f2
+**Outcome: SENT TO A PERSON**
+## 1. What Kavach saw
+- Time: 2026-12-01 04:10:36
+- Subject: `workload:shop/redis`
+- Models that raised an alarm: root_cause_localizer
+- Agreement among models of the same kind: 1.00
+## 2. Diagnosis
+- Category: dependency_unreachable
+- Confidence: 1.0
+- Reason: 2 client(s) can no longer reach shop/redis on port(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 6379]: one cause, not 2 separate problems
+- Runbook (chosen by SIE rerank): `runbooks/crashloop.md`
+- Root cause of 2 other alarm(s), handled here once: `pod:shop/cart-78bddbfbdb-szwxv`, `pod:shop/batch-768c68cd4-tswwv`
+## 3. Decision
+Kavach did not act. It sent the incident to a person because: root cause: 2 client(s) can no longer reach shop/redis on port(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 6379]: one cause, not 2 separate problems; NetworkPolicies that select redis: ['someone-elses-mistake'] (check them with `kavach whatif`). A person decides the fix
+
+The escalation names the guilty policy: True
+networkpolicy.networking.k8s.io "someone-elses-mistake" deleted
+  (demo reset: bad policy removed)
+
+==============================================================================
+SCENE 6 - Summary
+==============================================================================
+wrote 26 receipt(s) to D:\kavach\runs\demo-20261201-040019\receipts
+SIE (Superlinked) usage in this demo: SieStats(requests=20, cache_hits=71, fallbacks=0, budget_refusals=0, errors=[])
+Latest self-test: 11/11 live fault checks passed (selftest_20261201-004855.json)
+
+Scene results:
+  PASS  1 unsafe changes blocked
+  PASS  2 port scan
+  PASS  3 OOM
+  PASS  4 disk
+  PASS  5 root cause
+
+Audit log and receipts: D:\kavach\runs\demo-20261201-040019

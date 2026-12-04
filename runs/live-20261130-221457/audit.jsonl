@@ -1,0 +1,20 @@
+{"ts": 1796057119.8854764, "stage": "signals", "total": 19, "anomalous_by_detector": {"pod_failure_lstm": ["pod:shop/leaky-fb566b595-4x4sr"]}}
+{"ts": 1796057121.7172792, "stage": "incident", "incident": "09ff7f379d06", "subject": "pod:shop/leaky-fb566b595-4x4sr", "confidence": 1.0, "detectors": ["pod_failure_lstm"], "diagnosis": {"incident_id": "09ff7f379d06", "category": "pod_failure", "attack_type": null, "confidence": 1.0, "rationale": "pod-failure model flagged the pod; events say {'failure reason': 'OOMKilled', 'exit code': '1 BackOff'}", "runbook": "crashloop", "facts": {"failure reason": "OOMKilled", "exit code": "1 BackOff"}}}
+{"ts": 1796057122.5872197, "stage": "guards", "incident": "09ff7f379d06", "remedy": "set_resource_limits", "verdicts": [{"allowed": true, "guard": "protected_namespace", "reason": "ok"}, {"allowed": true, "guard": "action_budget", "reason": "ok"}, {"allowed": true, "guard": "blast_radius", "reason": "no network policy change"}, {"allowed": true, "guard": "content_guard", "reason": "passed local and SIE content checks"}]}
+{"ts": 1796057122.5872197, "stage": "approval", "incident": "09ff7f379d06", "remedy": "set_resource_limits", "approved": true}
+{"ts": 1796057122.6050067, "stage": "execute", "incident": "09ff7f379d06", "remedy": "set_resource_limits", "dry_run": false, "changes": [{"kind": "Deployment", "name": "leaky", "namespace": "shop", "action": "patch", "spec": {"spec": {"template": {"spec": {"containers": [{"name": "leaky", "image": "polinux/stress:1.0.4", "command": ["stress", "--vm", "1", "--vm-bytes", "80M", "--vm-hang", "0"], "resources": {"limits": {"cpu": "100m", "memory": "96Mi"}, "requests": {"cpu": "10m", "memory": "32Mi"}}, "terminationMessagePath": "/dev/termination-log", "terminationMessagePolicy": "File", "imagePullPolicy": "IfNotPresent"}]}}}}}]}
+{"ts": 1796057122.6203904, "stage": "verify_immediate", "incident": "09ff7f379d06", "passed": true, "checks": {"applied:Deployment/leaky": true}}
+{"ts": 1796057133.1131265, "stage": "signals", "total": 19, "anomalous_by_detector": {}}
+{"ts": 1796057148.2987852, "stage": "signals", "total": 29, "anomalous_by_detector": {}}
+{"ts": 1796057148.4070892, "stage": "verify_eventual", "incident": "09ff7f379d06", "passed": true}
+{"ts": 1796057163.1656244, "stage": "signals", "total": 29, "anomalous_by_detector": {}}
+{"ts": 1796057178.2041135, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057193.18718, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057208.1546202, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057223.5398016, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057238.2171183, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057253.2586277, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057268.3931112, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057283.2561755, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057298.2093556, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057313.2454302, "stage": "signals", "total": 31, "anomalous_by_detector": {}}

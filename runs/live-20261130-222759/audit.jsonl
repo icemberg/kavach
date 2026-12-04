@@ -1,0 +1,32 @@
+{"ts": 1796057902.0865319, "stage": "signals", "total": 19, "anomalous_by_detector": {}}
+{"ts": 1796057915.157276, "stage": "signals", "total": 19, "anomalous_by_detector": {}}
+{"ts": 1796057930.243512, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057945.1437511, "stage": "signals", "total": 31, "anomalous_by_detector": {}}
+{"ts": 1796057961.3112338, "stage": "signals", "total": 35, "anomalous_by_detector": {}}
+{"ts": 1796057976.4724822, "stage": "signals", "total": 35, "anomalous_by_detector": {}}
+{"ts": 1796057991.3661938, "stage": "signals", "total": 35, "anomalous_by_detector": {}}
+{"ts": 1796058006.5925488, "stage": "signals", "total": 35, "anomalous_by_detector": {}}
+{"ts": 1796058021.4360785, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-67f699695-d5dpk"]}}
+{"ts": 1796058022.566683, "stage": "incident", "incident": "4774352d88c8", "subject": "pod:shop/burst-67f699695-d5dpk", "confidence": 0.14285714285714285, "detectors": ["resource_anomaly:cpu"], "diagnosis": {"incident_id": "4774352d88c8", "category": "resource_pressure", "attack_type": null, "confidence": 0.143, "rationale": "resource model flagged ['cpu_anomaly']", "runbook": "lateral-movement", "facts": {}}}
+{"ts": 1796058022.5672116, "stage": "escalate", "incident": "4774352d88c8", "reason": "no confident automatic remedy"}
+{"ts": 1796058036.512682, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-67f699695-d5dpk"]}}
+{"ts": 1796058036.721246, "stage": "incident", "incident": "2f1879c5a138", "subject": "pod:shop/burst-67f699695-d5dpk", "confidence": 0.14285714285714285, "detectors": ["resource_anomaly:cpu"], "diagnosis": {"incident_id": "2f1879c5a138", "category": "resource_pressure", "attack_type": null, "confidence": 0.143, "rationale": "resource model flagged ['cpu_anomaly']", "runbook": "lateral-movement", "facts": {}}}
+{"ts": 1796058036.721246, "stage": "escalate", "incident": "2f1879c5a138", "reason": "no confident automatic remedy"}
+{"ts": 1796058051.512745, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-67f699695-d5dpk"]}}
+{"ts": 1796058051.717077, "stage": "incident", "incident": "acc356c9b254", "subject": "pod:shop/burst-67f699695-d5dpk", "confidence": 0.14285714285714285, "detectors": ["resource_anomaly:cpu"], "diagnosis": {"incident_id": "acc356c9b254", "category": "resource_pressure", "attack_type": null, "confidence": 0.143, "rationale": "resource model flagged ['cpu_anomaly']", "runbook": "lateral-movement", "facts": {}}}
+{"ts": 1796058051.717077, "stage": "escalate", "incident": "acc356c9b254", "reason": "no confident automatic remedy"}
+{"ts": 1796058066.57851, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-67f699695-d5dpk"]}}
+{"ts": 1796058066.8068957, "stage": "incident", "incident": "1f5faf9ef4d2", "subject": "pod:shop/burst-67f699695-d5dpk", "confidence": 0.14285714285714285, "detectors": ["resource_anomaly:cpu"], "diagnosis": {"incident_id": "1f5faf9ef4d2", "category": "resource_pressure", "attack_type": null, "confidence": 0.143, "rationale": "resource model flagged ['cpu_anomaly']", "runbook": "lateral-movement", "facts": {}}}
+{"ts": 1796058066.8074305, "stage": "escalate", "incident": "1f5faf9ef4d2", "reason": "no confident automatic remedy"}
+{"ts": 1796058081.6237686, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-67f699695-d5dpk"]}}
+{"ts": 1796058081.8244119, "stage": "incident", "incident": "f7e172d16898", "subject": "pod:shop/burst-67f699695-d5dpk", "confidence": 0.14285714285714285, "detectors": ["resource_anomaly:cpu"], "diagnosis": {"incident_id": "f7e172d16898", "category": "resource_pressure", "attack_type": null, "confidence": 0.143, "rationale": "resource model flagged ['cpu_anomaly']", "runbook": "lateral-movement", "facts": {}}}
+{"ts": 1796058081.8244119, "stage": "escalate", "incident": "f7e172d16898", "reason": "no confident automatic remedy"}
+{"ts": 1796058096.5668576, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-67f699695-d5dpk"]}}
+{"ts": 1796058096.773575, "stage": "incident", "incident": "e74cd193e2a5", "subject": "pod:shop/burst-67f699695-d5dpk", "confidence": 0.14285714285714285, "detectors": ["resource_anomaly:cpu"], "diagnosis": {"incident_id": "e74cd193e2a5", "category": "resource_pressure", "attack_type": null, "confidence": 0.143, "rationale": "resource model flagged ['cpu_anomaly']", "runbook": "lateral-movement", "facts": {}}}
+{"ts": 1796058096.773575, "stage": "escalate", "incident": "e74cd193e2a5", "reason": "no confident automatic remedy"}
+{"ts": 1796058111.5372896, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-67f699695-d5dpk"]}}
+{"ts": 1796058111.746142, "stage": "incident", "incident": "68bc3de399b9", "subject": "pod:shop/burst-67f699695-d5dpk", "confidence": 0.14285714285714285, "detectors": ["resource_anomaly:cpu"], "diagnosis": {"incident_id": "68bc3de399b9", "category": "resource_pressure", "attack_type": null, "confidence": 0.143, "rationale": "resource model flagged ['cpu_anomaly']", "runbook": "lateral-movement", "facts": {}}}
+{"ts": 1796058111.746142, "stage": "escalate", "incident": "68bc3de399b9", "reason": "no confident automatic remedy"}
+{"ts": 1796058126.9462664, "stage": "signals", "total": 37, "anomalous_by_detector": {"resource_anomaly:cpu": ["pod:shop/burst-67f699695-d5dpk"]}}
+{"ts": 1796058127.1661296, "stage": "incident", "incident": "30f92ad462f2", "subject": "pod:shop/burst-67f699695-d5dpk", "confidence": 0.14285714285714285, "detectors": ["resource_anomaly:cpu"], "diagnosis": {"incident_id": "30f92ad462f2", "category": "resource_pressure", "attack_type": null, "confidence": 0.143, "rationale": "resource model flagged ['cpu_anomaly']", "runbook": "lateral-movement", "facts": {}}}
+{"ts": 1796058127.1661296, "stage": "escalate", "incident": "30f92ad462f2", "reason": "no confident automatic remedy"}

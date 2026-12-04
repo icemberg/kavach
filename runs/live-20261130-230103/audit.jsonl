@@ -1,0 +1,13 @@
+{"ts": 1796059890.180782, "stage": "signals", "total": 19, "anomalous_by_detector": {"attack_type_rules": ["ip:/10.244.0.142"]}}
+{"ts": 1796059891.2085798, "stage": "incident", "incident": "12868415f9b5", "subject": "pod:shop/batch-768c68cd4-tswwv", "confidence": 0.25, "detectors": ["attack_type_rules"], "diagnosis": {"incident_id": "12868415f9b5", "category": "network_attack", "attack_type": "PortScan", "confidence": 0.8, "rationale": "rule detector matched PortScan", "runbook": "port-scan", "facts": {}}}
+{"ts": 1796059892.163968, "stage": "guards", "incident": "12868415f9b5", "remedy": "isolate_pod", "verdicts": [{"allowed": true, "guard": "protected_namespace", "reason": "ok"}, {"allowed": true, "guard": "action_budget", "reason": "ok"}, {"allowed": true, "guard": "blast_radius", "reason": "0 of 5 recent benign flows affected"}, {"allowed": true, "guard": "content_guard", "reason": "passed local and SIE content checks"}]}
+{"ts": 1796059892.1702535, "stage": "approval", "incident": "12868415f9b5", "remedy": "isolate_pod", "approved": true}
+{"ts": 1796059892.2193515, "stage": "execute", "incident": "12868415f9b5", "remedy": "isolate_pod", "dry_run": false, "changes": [{"kind": "NetworkPolicy", "name": "kavach-quarantine", "namespace": "shop", "action": "create", "spec": {"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy", "metadata": {"name": "kavach-quarantine", "namespace": "shop", "labels": {"app.kubernetes.io/managed-by": "kavach"}, "annotations": {"kavach.io/incident": "12868415f9b5"}}, "spec": {"podSelector": {"matchLabels": {"kavach.io/quarantine": "true"}}, "policyTypes": ["Ingress", "Egress"]}}}, {"kind": "Pod", "name": "batch-768c68cd4-tswwv", "namespace": "shop", "action": "patch", "spec": {"metadata": {"labels": {"kavach.io/quarantine": "true"}}}}]}
+{"ts": 1796059892.2819717, "stage": "verify_immediate", "incident": "12868415f9b5", "passed": true, "checks": {"applied:NetworkPolicy/kavach-quarantine": true, "applied:Pod/batch-768c68cd4-tswwv": true, "attack_flows_denied": true}, "attack_flows": 102, "still_allowed": 0}
+{"ts": 1796059902.866218, "stage": "signals", "total": 19, "anomalous_by_detector": {"attack_type_rules": ["ip:/10.244.0.142"]}}
+{"ts": 1796059917.7985988, "stage": "signals", "total": 27, "anomalous_by_detector": {}}
+{"ts": 1796059932.9552517, "stage": "signals", "total": 28, "anomalous_by_detector": {}}
+{"ts": 1796059933.0594885, "stage": "verify_eventual", "incident": "12868415f9b5", "passed": true}
+{"ts": 1796059947.9262192, "stage": "signals", "total": 28, "anomalous_by_detector": {}}
+{"ts": 1796059962.8075285, "stage": "signals", "total": 28, "anomalous_by_detector": {}}
+{"ts": 1796059977.7181063, "stage": "signals", "total": 28, "anomalous_by_detector": {}}

@@ -1,0 +1,8 @@
+{"ts": 1796178732.6381166, "stage": "signals", "total": 0, "anomalous_by_detector": {}}
+{"ts": 1796178747.6185036, "stage": "signals", "total": 0, "anomalous_by_detector": {}}
+{"ts": 1796178762.6124547, "stage": "signals", "total": 0, "anomalous_by_detector": {}}
+{"ts": 1796178778.252708, "stage": "signals", "total": 0, "anomalous_by_detector": {}}
+{"ts": 1796178792.626064, "stage": "signals", "total": 0, "anomalous_by_detector": {}}
+{"ts": 1796178807.6278749, "stage": "signals", "total": 1, "anomalous_by_detector": {"node_conditions": ["node:/kavach-m02"]}}
+{"ts": 1796178807.6283998, "stage": "incident", "incident": "8beb7dd96a1c", "subject": "node:/kavach-m02", "confidence": 1.0, "detectors": ["node_conditions"], "diagnosis": {"incident_id": "8beb7dd96a1c", "category": "node_failure", "attack_type": null, "confidence": 1.0, "rationale": "node conditions: ['NodeNotReady']", "runbook": "node-failure", "facts": {}}, "summary": "node failure, node not ready, node subject", "symptoms": [], "similar": []}
+{"ts": 1796178807.6294487, "stage": "escalate", "incident": "8beb7dd96a1c", "subject": "node:/kavach-m02", "reason": "node problem (node conditions: ['NodeNotReady']): cordon/drain moves every pod on the node, so a person decides (and a single-node cluster has nowhere to move them)"}
