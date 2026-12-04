@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset='utf-8'><style>
+@font-face{font-family:"Plex Sans";src:url("file:///D:/kavach/kavach/console/static/fonts/ibm-plex-sans-latin-400-normal.woff2")}
+@font-face{font-family:"Plex Sans";font-weight:600;src:url("file:///D:/kavach/kavach/console/static/fonts/ibm-plex-sans-latin-600-normal.woff2")}
+@font-face{font-family:"Plex Cond";font-weight:700;src:url("file:///D:/kavach/kavach/console/static/fonts/ibm-plex-sans-condensed-latin-700-normal.woff2")}
+@font-face{font-family:"Plex Mono";src:url("file:///D:/kavach/kavach/console/static/fonts/ibm-plex-mono-latin-400-normal.woff2")}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;background:#0e1216;color:#e8ecf0;font-family:"Plex Sans",sans-serif;padding:96px 120px;
+     display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+.kicker{font-family:"Plex Mono";color:#d99c55;font-size:30px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:28px}
+h1{font-family:"Plex Cond";font-weight:700;font-size:112px;line-height:1.02;letter-spacing:-.01em}
+h2{font-family:"Plex Cond";font-weight:700;font-size:76px;line-height:1.08;margin-bottom:40px}
+p,li{font-size:40px;line-height:1.45;color:#bcc5cf}
+b{color:#e8ecf0} .ok{color:#52c48f} .bronze{color:#d99c55} .bad{color:#f07a6e}
+ul{padding-left:44px} li{margin:10px 0}
+.grid{display:grid;gap:22px} .row{display:flex;gap:22px;align-items:stretch}
+.card{background:#161b21;border:2px solid #2a323c;border-radius:16px;padding:28px 32px;flex:1}
+.card h3{font-family:"Plex Cond";font-size:40px;margin-bottom:10px;color:#e8ecf0}
+.card p{font-size:30px;line-height:1.35}
+.arrow{font-size:56px;color:#d99c55;align-self:center}
+.big{font-family:"Plex Cond";font-weight:700;font-size:96px;color:#52c48f;line-height:1}
+table{border-collapse:collapse;font-size:32px;width:100%} td,th{padding:14px 18px;border-bottom:2px solid #2a323c;text-align:left}
+th{color:#8d98a5;font-weight:400;font-size:26px;text-transform:uppercase;letter-spacing:.05em}
+.foot{position:absolute;bottom:56px;left:120px;font-family:"Plex Mono";font-size:24px;color:#8d98a5}
+</style></head><body><div class='kicker'>Kavach</div><h2>An on-call agent that proves its fixes</h2><div class='grid'><p><span class='bronze'>Workflow</span> &nbsp;the on-call job: find, fix, prove</p><p><span class='bronze'>Input</span> &nbsp;flows, kernel packet counters, events, logs, metrics</p><p><span class='bronze'>Action</span> &nbsp;root cause, a reversible fix, a person approves</p><p><span class='bronze'>Proof</span> &nbsp;checked on the live cluster, undone if it does not hold</p></div><div class='foot'>kavach · infer-a-thon track 2</div></body></html>

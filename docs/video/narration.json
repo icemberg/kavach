@@ -1,0 +1,46 @@
+{
+  "title": "Kavach: an on-call agent for Kubernetes that proves its fixes",
+  "voice": "the author's own voice, cloned with OpenMOSS-Team/MOSS-TTS-Local-Transformer from a short reference recording",
+  "scenes": [
+    {
+      "id": "01_problem",
+      "visual": "title card, then a pager alert at 2 a.m. and a wall of cluster alerts",
+      "text": "It is two in the morning, and the pager rings. A Kubernetes cluster can break in many ways: an attack, a pod that crashes, a full disk, a service that stops answering. Today an engineer finds the cause by hand, applies a fix, and hopes that it worked."
+    },
+    {
+      "id": "02_why",
+      "visual": "Kavach logo and the four lines: workflow, input, action, proof",
+      "text": "Kavach does this on-call job from start to end. It finds the problem, finds the root cause, picks a fix that can be undone, and asks a person to approve it. Then it proves on the live cluster that the fix worked, and it undoes the fix if it did not."
+    },
+    {
+      "id": "03_how",
+      "visual": "architecture diagram: detectors, SIE models, LLM investigator, guards, approval, verify and undo",
+      "text": "Eighteen detectors read network flows, kernel packet counters, events, logs and metrics. Small Superlinked SIE models classify, extract and rank. When the rules are not sure, an open-weight model on SIE investigates with read-only tools. Every fix comes from a fixed catalogue and passes the guards, a dry run and a person."
+    },
+    {
+      "id": "04_attack",
+      "visual": "console: port scan from a compromised pod, quarantine plan, approval, replay 102 of 102 attack flows denied",
+      "text": "Here a compromised pod scans the shop. Kavach catches it in eight seconds, plans to isolate that pod, and waits for a person. After the fix, it replays the recorded attack against the new policy: one hundred and two of one hundred and two attack flows are now blocked."
+    },
+    {
+      "id": "05_investigator",
+      "visual": "console: a Service that stops answering, the investigator's tool calls, the exact cause, the edit for a person",
+      "text": "Now a Service stops answering after someone changed it, and a restart would not help. Inside the cluster, the investigator reads the Service, the pods and the deployment. It finds the exact cause: the selector has a typo, catalgo instead of catalog. It drops the restart and gives a person the exact edit."
+    },
+    {
+      "id": "06_predict",
+      "visual": "live: memory rising toward the limit, MemoryLimitSoon, a rising share of failed connections, FailuresRising",
+      "text": "Kavach also predicts. This pod leaks memory. About forty-five seconds before the kernel would kill it, Kavach sees the trend and plans a higher memory limit. When a growing share of connections starts to fail, Kavach warns at twenty-six percent, before the outage."
+    },
+    {
+      "id": "07_safety",
+      "visual": "an unsafe command denied by Kavach Guard; the red-team report and the autonomy kill switch",
+      "text": "Kavach never deletes, and it refuses destructive actions. It also attacks its own guards every few hours with new injection tricks hidden in logs and events. Its own red team found four holes, and we fixed them. If a guard ever gets weaker, every fix waits for a person again."
+    },
+    {
+      "id": "08_results",
+      "visual": "results table and the GitHub link",
+      "text": "On the live cluster, Kavach detected or predicted all seventeen faults we caused, with zero false alarms in one hundred and sixty normal checks. Kavach: it fixes what it can prove, and it asks a person when it cannot."
+    }
+  ]
+}
