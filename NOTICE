@@ -1,0 +1,9 @@
+Kavach
+Copyright 2026 icemberg (https://github.com/icemberg/kavach)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party files in this repository keep their own licences:
+  - IBM Plex fonts (kavach/console/static/fonts/): SIL Open Font License 1.1, see OFL-LICENSE.txt there
+  - axe-core (tests/e2e/vendor/axe.min.js): Mozilla Public License 2.0, see axe-core-LICENSE.txt there
+  - public datasets in data/external/: the licence of each source, see SOURCE.txt in each folder

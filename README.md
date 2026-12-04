@@ -18,6 +18,7 @@
   <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-minikube%20%2B%20Cilium-326ce5?logo=kubernetes&logoColor=white">
   <img alt="Python 3.8" src="https://img.shields.io/badge/python-3.8-3776ab?logo=python&logoColor=white">
   <img alt="tests" src="https://img.shields.io/badge/tests-346%20passing-2ea44f">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
@@ -385,3 +386,8 @@ runs/                     evidence: audit logs, receipts, evaluation output
 - [`docs/DESIGN.md`](docs/DESIGN.md): HLD, LLD and design patterns
 - [`docs/SIE_NOTES.md`](docs/SIE_NOTES.md): how SIE works and how Kavach uses it
 - [`docs/model_audit/REPORT.md`](docs/model_audit/REPORT.md): the audit of the original models
+
+## License
+
+Apache License 2.0: see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). Third-party fonts, the axe-core test library and
+the public datasets in `data/external/` keep their own licences (listed in `NOTICE`).
