@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" role="img" aria-label="Kavach architecture: sense, detect, reason, act safely, prove">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#7f95b5"/>
+    </marker>
+    <marker id="arrg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#3fb68b"/>
+    </marker>
+    <marker id="arrr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#e06c6c"/>
+    </marker>
+    <style>
+      .t  { font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #e6edf6; }
+      .h  { font-size: 13px; font-weight: 700; letter-spacing: 2px; fill: #7f95b5; }
+      .bt { font-size: 15px; font-weight: 700; }
+      .b  { font-size: 13px; fill: #c9d6e8; }
+      .m  { font-family: ui-monospace, SFMono-Regular, Consolas, Menlo, monospace; font-size: 12px; fill: #9fb3cf; }
+      .box  { fill: #15243a; stroke: #2f4a70; stroke-width: 1.5; }
+      .boxs { fill: #241d3a; stroke: #7a5cc8; stroke-width: 1.5; }
+      .boxp { fill: #3a2f12; stroke: #a07a1f; stroke-width: 1.5; }
+      .boxg { fill: #123a2c; stroke: #3fb68b; stroke-width: 1.5; }
+      .boxr { fill: #3a1717; stroke: #e06c6c; stroke-width: 1.5; }
+      .flow { stroke: #7f95b5; stroke-width: 2; fill: none; }
+    </style>
+  </defs>
+  <rect width="1200" height="640" rx="16" fill="#0b1220"/>
+
+  <!-- column headers -->
+  <g class="t h">
+    <text x="30" y="44">1 · SENSE</text>
+    <text x="258" y="44">2 · DETECT</text>
+    <text x="500" y="44">3 · REASON</text>
+    <text x="738" y="44">4 · ACT SAFELY</text>
+    <text x="978" y="44">5 · PROVE</text>
+  </g>
+
+  <!-- 1 SENSE -->
+  <g class="t">
+    <rect class="box" x="20" y="64" width="200" height="58" rx="10"/>
+    <text class="bt" x="34" y="88">Hubble flows</text>
+    <text class="b" x="34" y="108">Cilium, forwarded + dropped</text>
+    <rect class="box" x="20" y="134" width="200" height="58" rx="10"/>
+    <text class="bt" x="34" y="158">Pod status + events</text>
+    <text class="b" x="34" y="178">restarts, exit codes, reasons</text>
+    <rect class="box" x="20" y="204" width="200" height="58" rx="10"/>
+    <text class="bt" x="34" y="228">metrics-server</text>
+    <text class="b" x="34" y="248">CPU and memory per pod</text>
+    <rect class="box" x="20" y="274" width="200" height="58" rx="10"/>
+    <text class="bt" x="34" y="298">kubelet stats</text>
+    <text class="b" x="34" y="318">disk use per pod</text>
+    <rect class="box" x="20" y="344" width="200" height="58" rx="10"/>
+    <text class="bt" x="34" y="368">Node conditions</text>
+    <text class="b" x="34" y="388">Ready, pressure, cordon</text>
+  </g>
+
+  <!-- 2 DETECT -->
+  <g class="t">
+    <rect class="box" x="250" y="64" width="220" height="140" rx="10"/>
+    <text class="bt" x="264" y="88">Network · 5</text>
+    <text class="m" x="264" y="110">flow ANN</text>
+    <text class="m" x="264" y="128">flow RandomForest</text>
+    <text class="m" x="264" y="146">flow IsolationForest</text>
+    <text class="m" x="264" y="164">traffic GNN + LSTM</text>
+    <text class="m" x="264" y="182">attack-type rules</text>
+
+    <rect class="box" x="250" y="216" width="220" height="92" rx="10"/>
+    <text class="bt" x="264" y="240">Workload · 3</text>
+    <text class="m" x="264" y="262">pod-failure LSTM</text>
+    <text class="m" x="264" y="280">pod status rules</text>
+    <text class="m" x="264" y="298">resource anomaly (cpu, mem)</text>
+
+    <rect class="box" x="250" y="320" width="220" height="82" rx="10"/>
+    <text class="bt" x="264" y="344">Infrastructure · 3</text>
+    <text class="m" x="264" y="364">node conditions</text>
+    <text class="m" x="264" y="380">disk forecast</text>
+    <text class="m" x="264" y="396">connectivity baseline</text>
+  </g>
+
+  <!-- 3 REASON -->
+  <g class="t">
+    <rect class="box" x="492" y="64" width="216" height="92" rx="10"/>
+    <text class="bt" x="506" y="88">Correlate</text>
+    <text class="b" x="506" y="110">≥ 2 models agree, or one</text>
+    <text class="b" x="506" y="128">"sufficient alone" rule;</text>
+    <text class="b" x="506" y="146">site-calibrated thresholds</text>
+
+    <rect class="box" x="492" y="168" width="216" height="92" rx="10"/>
+    <text class="bt" x="506" y="192">Root cause</text>
+    <text class="b" x="506" y="214">service graph from real</text>
+    <text class="b" x="506" y="232">traffic: many alarms,</text>
+    <text class="b" x="506" y="250">one dependency</text>
+
+    <rect class="boxs" x="492" y="272" width="216" height="130" rx="10"/>
+    <text class="bt" x="506" y="296">Diagnose  ◆ SIE</text>
+    <text class="b" x="506" y="318">attack type (classify)</text>
+    <text class="b" x="506" y="336">failure reason (decide)</text>
+    <text class="b" x="506" y="354">event facts (extract)</text>
+    <text class="b" x="506" y="372">runbook (score / rerank)</text>
+    <text class="b" x="506" y="390">past incidents (encode)</text>
+  </g>
+
+  <!-- 4 ACT SAFELY -->
+  <g class="t">
+    <rect class="box" x="730" y="64" width="216" height="74" rx="10"/>
+    <text class="bt" x="744" y="88">Plan</text>
+    <text class="b" x="744" y="110">7 reversible remedies;</text>
+    <text class="b" x="744" y="128">no delete, no shell</text>
+
+    <rect class="boxs" x="730" y="150" width="216" height="128" rx="10"/>
+    <text class="bt" x="744" y="174">Guard chain  ◆ SIE</text>
+    <text class="b" x="744" y="196">protected namespaces</text>
+    <text class="b" x="744" y="214">action budget + cooldown</text>
+    <text class="b" x="744" y="232">blast radius: replay real</text>
+    <text class="b" x="744" y="250">flows through the policy</text>
+    <text class="b" x="744" y="268">content check (local + guard)</text>
+
+    <rect class="boxp" x="730" y="290" width="216" height="52" rx="10"/>
+    <text class="bt" x="744" y="314" style="fill:#f3d27a">Person approves</text>
+    <text class="b" x="744" y="332">strict mode is the default</text>
+
+    <rect class="box" x="730" y="354" width="216" height="48" rx="10"/>
+    <text class="bt" x="744" y="376">Apply</text>
+    <text class="b" x="744" y="394">snapshot first, then change</text>
+  </g>
+
+  <!-- 5 PROVE -->
+  <g class="t">
+    <rect class="box" x="968" y="64" width="212" height="128" rx="10"/>
+    <text class="bt" x="982" y="88">Verify on the cluster</text>
+    <text class="b" x="982" y="110">now: replay the attack</text>
+    <text class="b" x="982" y="128">flows, all must be denied</text>
+    <text class="b" x="982" y="150">later: the models that</text>
+    <text class="b" x="982" y="168">alarmed must stay quiet</text>
+
+    <rect class="boxg" x="968" y="216" width="212" height="76" rx="10"/>
+    <text class="bt" x="982" y="240" style="fill:#8fe3c0">Pass → fix receipt</text>
+    <text class="b" x="982" y="262">evidence, guards, approver,</text>
+    <text class="b" x="982" y="280">changes, undo commands</text>
+
+    <rect class="boxr" x="968" y="316" width="212" height="86" rx="10"/>
+    <text class="bt" x="982" y="340" style="fill:#f2a0a0">Fail → undo itself</text>
+    <text class="b" x="982" y="362">restore the snapshot,</text>
+    <text class="b" x="982" y="380">remember the bad fix,</text>
+    <text class="b" x="982" y="398">send it to a person</text>
+  </g>
+
+  <!-- flow arrows between columns -->
+  <path class="flow" d="M222 233 H246" marker-end="url(#arr)"/>
+  <path class="flow" d="M472 233 H488" marker-end="url(#arr)"/>
+  <path class="flow" d="M600 158 V166" marker-end="url(#arr)"/>
+  <path class="flow" d="M600 262 V270" marker-end="url(#arr)"/>
+  <path class="flow" d="M710 337 C720 337 718 101 726 101" marker-end="url(#arr)"/>
+  <path class="flow" d="M838 140 V148" marker-end="url(#arr)"/>
+  <path class="flow" d="M838 280 V288" marker-end="url(#arr)"/>
+  <path class="flow" d="M838 344 V352" marker-end="url(#arr)"/>
+  <path class="flow" d="M948 378 C958 378 956 128 964 128" marker-end="url(#arr)"/>
+  <path d="M1074 194 V212" stroke="#3fb68b" stroke-width="2" fill="none" marker-end="url(#arrg)"/>
+  <path d="M1176 160 C1196 160 1196 359 1182 359" stroke="#e06c6c" stroke-width="2" fill="none" marker-end="url(#arrr)"/>
+
+  <!-- SIE band -->
+  <g class="t">
+    <rect x="20" y="440" width="1160" height="96" rx="12" fill="#1a1530" stroke="#7a5cc8" stroke-width="1.5"/>
+    <text class="bt" x="40" y="468" style="fill:#c9b6ff">◆ Superlinked Inference Engine (SIE Serverless) · 6 functions · 6 models</text>
+    <g class="m" style="fill:#d9ccff">
+      <text x="40" y="496">classify  gliclass-instruct-large</text>
+      <text x="420" y="496">extract  gliner_multi-v2.1</text>
+      <text x="780" y="496">decide  GLiNER2.5-Decide</text>
+      <text x="40" y="520">score     Qwen3-Reranker-0.6B</text>
+      <text x="420" y="520">encode   bge-m3</text>
+      <text x="780" y="520">guard   gliguard-LLMGuardrails-300M</text>
+    </g>
+  </g>
+  <path d="M600 404 V436" stroke="#7a5cc8" stroke-width="2" stroke-dasharray="5 4" fill="none"/>
+  <path d="M838 404 V436" stroke="#7a5cc8" stroke-width="2" stroke-dasharray="5 4" fill="none"/>
+
+  <!-- footer -->
+  <text class="t b" x="20" y="572">Every step writes to an append-only audit log. Modes: observe · suggest · enforce (the kill switch). Cache, hourly budget and a local fallback keep SIE use small.</text>
+  <text class="t b" x="20" y="596" style="fill:#7f95b5">Ports-and-adapters core: the same loop runs on the live cluster, on recorded datasets, and in the test suite (237 tests, no cluster needed).</text>
+</svg>

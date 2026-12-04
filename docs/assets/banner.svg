@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="Kavach: an agent that watches a Kubernetes cluster, fixes what it can prove, and asks a person when it cannot">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#132238"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3fb68b"/>
+      <stop offset="1" stop-color="#1f7a5c"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.04" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="300" rx="16" fill="url(#bg)"/>
+  <rect width="1200" height="300" rx="16" fill="url(#grid)"/>
+
+  <!-- shield -->
+  <g transform="translate(70 58)">
+    <path d="M90 0 L176 30 V96 C176 150 138 186 90 204 C42 186 4 150 4 96 V30 Z" fill="url(#shield)"/>
+    <path d="M90 16 L160 40 V96 C160 140 130 170 90 186 C50 170 20 140 20 96 V40 Z" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+    <!-- helm wheel (Kubernetes-like, generic) -->
+    <g transform="translate(90 100)" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round">
+      <circle r="30"/>
+      <circle r="8" fill="#ffffff"/>
+      <path d="M0 -30V-46 M0 30V46 M-30 0H-46 M30 0H46 M-21 -21L-32 -32 M21 21L32 32 M-21 21L-32 32 M21 -21L32 -32"/>
+    </g>
+  </g>
+
+  <text x="290" y="128" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="72" font-weight="700" fill="#ffffff" letter-spacing="1">Kavach</text>
+  <text x="294" y="168" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#c9d6e8">An agent that watches a Kubernetes cluster, fixes what it can prove,</text>
+  <text x="294" y="200" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" fill="#c9d6e8">and asks a person when it cannot.</text>
+
+  <!-- loop chips -->
+  <g font-family="ui-monospace, SFMono-Regular, Consolas, Menlo, monospace" font-size="15" fill="#e6edf6">
+    <g transform="translate(294 228)">
+      <rect width="78" height="30" rx="15" fill="#1d3354" stroke="#3b5b86"/>
+      <text x="39" y="20" text-anchor="middle">detect</text>
+    </g>
+    <text x="380" y="248" fill="#5d7aa3">›</text>
+    <g transform="translate(394 228)">
+      <rect width="96" height="30" rx="15" fill="#1d3354" stroke="#3b5b86"/>
+      <text x="48" y="20" text-anchor="middle">root cause</text>
+    </g>
+    <text x="498" y="248" fill="#5d7aa3">›</text>
+    <g transform="translate(512 228)">
+      <rect width="72" height="30" rx="15" fill="#1d3354" stroke="#3b5b86"/>
+      <text x="36" y="20" text-anchor="middle">guard</text>
+    </g>
+    <text x="592" y="248" fill="#5d7aa3">›</text>
+    <g transform="translate(606 228)">
+      <rect width="132" height="30" rx="15" fill="#3a2f12" stroke="#a07a1f"/>
+      <text x="66" y="20" text-anchor="middle" fill="#f3d27a">person approves</text>
+    </g>
+    <text x="746" y="248" fill="#5d7aa3">›</text>
+    <g transform="translate(760 228)">
+      <rect width="56" height="30" rx="15" fill="#1d3354" stroke="#3b5b86"/>
+      <text x="28" y="20" text-anchor="middle">fix</text>
+    </g>
+    <text x="824" y="248" fill="#5d7aa3">›</text>
+    <g transform="translate(838 228)">
+      <rect width="72" height="30" rx="15" fill="#123a2c" stroke="#3fb68b"/>
+      <text x="36" y="20" text-anchor="middle" fill="#8fe3c0">prove</text>
+    </g>
+    <text x="918" y="248" fill="#5d7aa3">›</text>
+    <g transform="translate(932 228)">
+      <rect width="148" height="30" rx="15" fill="#1d3354" stroke="#3b5b86"/>
+      <text x="74" y="20" text-anchor="middle">or undo itself</text>
+    </g>
+  </g>
+
+  <text x="1130" y="44" text-anchor="end" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" fill="#7f95b5">Infer-a-Thon · Track 2 · built on Superlinked SIE</text>
+</svg>
