@@ -1,0 +1,46 @@
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+SIE warm-up 6s: SieStats(requests=6, cache_hits=0, fallbacks=0, budget_refusals=0, errors=[])
+mode=suggest sie=SieServerless detectors=['attack_type_rules', 'connectivity_baseline', 'disk_forecast', 'exhaustion_forecast', 'flow_ann', 'flow_isolation_forest', 'flow_random_forest', 'k8s_events', 'log_errors', 'node_conditions', 'packet_rate', 'pod_failure_lstm', 'pod_status_rules', 'resource_anomaly', 'service_contract', 'service_endpoints', 'tcp_handshake', 'traffic_gnn_lstm'] unavailable=[] audit=/data/live-20261203-091119/audit.jsonl
+tick   1: signals=  17 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   2: signals=  17 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   3: signals=  29 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   4: signals=  29 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   5: signals=  31 incidents=2 executed=0 blocked=0 escalated=2 verified=0 rolled_back=0 dropped_total=0
+tick   6: signals=  32 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   7: signals=  31 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   8: signals=  32 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   9: signals=  31 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  10: signals=  33 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  11: signals=  33 incidents=1 executed=0 blocked=0 escalated=1 verified=0 rolled_back=0 dropped_total=0
+tick  12: signals=  34 incidents=1 executed=0 blocked=0 escalated=1 verified=0 rolled_back=0 dropped_total=0
+tick  13: signals=  34 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  14: signals=  34 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  15: signals=  34 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  16: signals=  34 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  17: signals=  34 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  18: signals=  35 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  19: signals=  34 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  20: signals=  34 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  21: signals=  37 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  22: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  23: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  24: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  25: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  26: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  27: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  28: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  29: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  30: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  31: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  32: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  33: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  34: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  35: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  36: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  37: signals=  39 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  38: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  39: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  40: signals=  38 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  41: signals=  37 incidents=1 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  42: signals=  38 incidents=1 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  43: signals=  38 incidents=2 executed=0 blocked=0 escalated=1 verified=0 rolled_back=0 dropped_total=0

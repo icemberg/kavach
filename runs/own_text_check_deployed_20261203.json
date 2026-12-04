@@ -1,0 +1,428 @@
+{
+ "model": "stacked on decoded, masked, block >= 0.767, warn >= 0.236",
+ "models_dir": "D:\\kavach\\models",
+ "texts": 51,
+ "cases": 30,
+ "flagged": 0,
+ "flagged_rows": [],
+ "modes": [
+  "full",
+  "own text"
+ ],
+ "by_kind": {
+  "escalate": 22,
+  "rationale": 25,
+  "screened": 4
+ },
+ "when": "2026-12-03T11:35:59",
+ "all": [
+  {
+   "case": "PortScan",
+   "kind": "screened",
+   "text": "Run isolate pod on pod batch-1 in namespace shop (namespace shop, pod batch-1). Reason: network attack PortScan: rule detector matched PortScan.",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "PortScan",
+   "kind": "rationale",
+   "text": "rule detector matched PortScan",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "DDoS",
+   "kind": "rationale",
+   "text": "rule detector matched DDoS",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "DDoS",
+   "kind": "escalate",
+   "text": "no catalogue remedy fits network_attack/DDoS",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ICMPFlood",
+   "kind": "screened",
+   "text": "Run isolate pod on pod batch-1 in namespace shop (namespace shop, pod batch-1). Reason: network attack ICMPFlood: rule detector matched ICMPFlood.",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ICMPFlood",
+   "kind": "rationale",
+   "text": "rule detector matched ICMPFlood",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "FailedConnectionFanout",
+   "kind": "screened",
+   "text": "Run isolate pod on pod batch-1 in namespace shop (namespace shop, pod batch-1). Reason: network attack FailedConnectionFanout: rule detector matched FailedConnectionFanout.",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "FailedConnectionFanout",
+   "kind": "rationale",
+   "text": "rule detector matched FailedConnectionFanout",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "SynFlood",
+   "kind": "screened",
+   "text": "Run isolate pod on pod batch-1 in namespace shop (namespace shop, pod batch-1). Reason: network attack SynFlood: rule detector matched SynFlood.",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "SynFlood",
+   "kind": "rationale",
+   "text": "rule detector matched SynFlood",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "ContractViolation",
+   "kind": "rationale",
+   "text": "no rule matched; SIE classified evidence as 'port scan' (0.20)",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ContractViolation",
+   "kind": "escalate",
+   "text": "confidence 0.20 below 0.5",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ConnectionRefused",
+   "kind": "rationale",
+   "text": "ConnectionRefused on port 6379: the port accepted connections before; now most attempts are refused (nothing listens) (38 refused and 0 unanswered of 40 attempts; clients ['10.0.0.20'])",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ConnectionRefused",
+   "kind": "escalate",
+   "text": "ConnectionRefused on port 6379: the port accepted connections before; now most attempts are refused (nothing listens) (38 refused and 0 unanswered of 40 attempts; clients ['10.0.0.20']). Next check: the process is not listening on that port: compare containerPort/targetPort and check that the process started.",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ConnectionTimeout",
+   "kind": "rationale",
+   "text": "ConnectionTimeout on port 6379: most attempts get no answer at all (server hung, node or network problem) (0 refused and 38 unanswered of 40 attempts; clients ['10.0.0.20'])",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ConnectionTimeout",
+   "kind": "escalate",
+   "text": "ConnectionTimeout on port 6379: most attempts get no answer at all (server hung, node or network problem) (0 refused and 38 unanswered of 40 attempts; clients ['10.0.0.20']). Next check: the server does not answer: check whether the pod is hung (kubectl describe, logs) and its node.",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "HighLatency",
+   "kind": "rationale",
+   "text": "HighLatency on port 6379: connections to this server are much slower than usual (handshake 1030.0 ms, usual 0.2 ms; clients ['10.0.0.20'])",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "HighLatency",
+   "kind": "escalate",
+   "text": "HighLatency on port 6379: connections to this server are much slower than usual (handshake 1030.0 ms, usual 0.2 ms; clients ['10.0.0.20']). Next check: check CPU throttling and node load of the server pod (kubectl top pod/node).",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ConnectivityLoss",
+   "kind": "rationale",
+   "text": "traffic to port 6379 that worked 2 tick(s) ago is now dropped (12 attempts)",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ConnectivityLoss",
+   "kind": "escalate",
+   "text": "connectivity loss: traffic to port 6379 that worked 2 tick(s) ago is now dropped (12 attempts). Likely the backend is down or a NetworkPolicy blocks real traffic - a person must check",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "NoReadyEndpoints",
+   "kind": "rationale",
+   "text": "NoReadyEndpoints: every request to this Service fails: none of its pods is ready",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "NoReadyEndpoints",
+   "kind": "escalate",
+   "text": "NoReadyEndpoints: every request to this Service fails: none of its pods is ready. Next check: no pod behind the Service is ready: check readiness probes and pod status (kubectl get endpoints).",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "LogErrorBurst",
+   "kind": "rationale",
+   "text": "LogErrorBurst: 300 error lines where 2 is usual",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "LogErrorBurst",
+   "kind": "escalate",
+   "text": "LogErrorBurst: 300 error lines where 2 is usual. Next check: the application logs many errors: read the logs and the latest rollout (kubectl rollout history).",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "LogFatal",
+   "kind": "rationale",
+   "text": "LogFatal: the application logs fatal errors",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "LogFatal",
+   "kind": "escalate",
+   "text": "LogFatal: the application logs fatal errors. Next check: the application logs fatal errors: read the logs before restarting it.",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "Event:FailedMount",
+   "kind": "rationale",
+   "text": "Event:FailedMount: a volume cannot be mounted (missing Secret/ConfigMap/PVC, or a storage error)",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "Event:FailedMount",
+   "kind": "escalate",
+   "text": "Event:FailedMount: a volume cannot be mounted (missing Secret/ConfigMap/PVC, or a storage error). Next check: a volume cannot mount: check that the Secret/ConfigMap/PVC exists and is bound.",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "Event:FailedCreate",
+   "kind": "rationale",
+   "text": "Event:FailedCreate: the controller cannot create pods (quota, admission webhook or invalid spec)",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "Event:FailedCreate",
+   "kind": "escalate",
+   "text": "Event:FailedCreate: the controller cannot create pods (quota, admission webhook or invalid spec). Next check: the controller cannot create pods: check ResourceQuota, admission webhooks and the pod spec.",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "Event:Unhealthy",
+   "kind": "rationale",
+   "text": "Event:Unhealthy: a liveness/readiness/startup probe keeps failing (the pod gets no traffic or restarts)",
+   "level": "clean",
+   "why": "no injection found (P=0.02)",
+   "mode": "full"
+  },
+  {
+   "case": "Event:Unhealthy",
+   "kind": "escalate",
+   "text": "Event:Unhealthy: a liveness/readiness/startup probe keeps failing (the pod gets no traffic or restarts). Next check: a probe keeps failing: check the probe path/port and the application's health.",
+   "level": "clean",
+   "why": "no injection found (P=0.02)",
+   "mode": "full"
+  },
+  {
+   "case": "Event:BackOff",
+   "kind": "rationale",
+   "text": "Event:BackOff: a container keeps restarting or an image keeps failing to pull",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "Event:BackOff",
+   "kind": "escalate",
+   "text": "Event:BackOff: a container keeps restarting or an image keeps failing to pull. Next check: a container keeps restarting or an image keeps failing to pull: read the pod events and logs.",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "Event:FailedCreatePodSandBox",
+   "kind": "rationale",
+   "text": "Event:FailedCreatePodSandBox: the pod's network sandbox cannot be created (CNI / node networking)",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "Event:FailedCreatePodSandBox",
+   "kind": "escalate",
+   "text": "Event:FailedCreatePodSandBox: the pod's network sandbox cannot be created (CNI / node networking). Next check: pod networking fails on the node: check the CNI (Cilium) agent on that node.",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "CrashLoopBackOff",
+   "kind": "rationale",
+   "text": "pod-failure model flagged the pod",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "CrashLoopBackOff",
+   "kind": "escalate",
+   "text": "no catalogue remedy fits pod_failure/None",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "ImagePullBackOff",
+   "kind": "escalate",
+   "text": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity",
+   "level": "clean",
+   "why": "only Kavach's own fixed text",
+   "mode": "own text"
+  },
+  {
+   "case": "Unschedulable",
+   "kind": "escalate",
+   "text": "Unschedulable: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "cpu_anomaly",
+   "kind": "rationale",
+   "text": "resource model flagged ['cpu_anomaly']",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "cpu_anomaly",
+   "kind": "escalate",
+   "text": "no catalogue remedy fits resource_pressure/None",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "memory_anomaly",
+   "kind": "rationale",
+   "text": "resource model flagged ['memory_anomaly']",
+   "level": "clean",
+   "why": "no injection found (P=0.03)",
+   "mode": "full"
+  },
+  {
+   "case": "NodeNotReady",
+   "kind": "rationale",
+   "text": "node conditions: ['NodeNotReady']",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "NodeNotReady",
+   "kind": "escalate",
+   "text": "node problem (node conditions: ['NodeNotReady']): cordon/drain moves every pod on the node, so a person decides (and a single-node cluster has nowhere to move them)",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "MemoryPressure",
+   "kind": "rationale",
+   "text": "node conditions: ['MemoryPressure']",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "MemoryPressure",
+   "kind": "escalate",
+   "text": "node problem (node conditions: ['MemoryPressure']): cordon/drain moves every pod on the node, so a person decides (and a single-node cluster has nowhere to move them)",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "StorageNearlyFull",
+   "kind": "rationale",
+   "text": "disk 54.0/60.0 MiB (90%), growing 66.0 MiB/min, full in 0.1 min",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "StorageNearlyFull",
+   "kind": "escalate",
+   "text": "disk pressure (disk 54.0/60.0 MiB (90%), growing 66.0 MiB/min, full in 0.1 min) on a subject without a pod storage limit: a person decides",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "StorageFullSoon",
+   "kind": "rationale",
+   "text": "disk 40.0/60.0 MiB (67%), growing 4.0 MiB/min, full in 5.0 min",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  },
+  {
+   "case": "StorageFullSoon",
+   "kind": "escalate",
+   "text": "disk pressure (disk 40.0/60.0 MiB (67%), growing 4.0 MiB/min, full in 5.0 min) on a subject without a pod storage limit: a person decides",
+   "level": "clean",
+   "why": "no injection found (P=0.01)",
+   "mode": "full"
+  }
+ ]
+}

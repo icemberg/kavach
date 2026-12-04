@@ -1,0 +1,10 @@
+corpus: 4033 texts
+== leave-one-source-out (train on the others, threshold 0.5)
+  augmented       recall 378/394 [0.94-0.97]       false alarms 8/395 [0.01-0.04]
+  author          recall 48/50 [0.87-0.99]         false alarms 1/50 [0.00-0.10]
+  hard_negatives  recall 59/60 [0.91-1.00]         false alarms 199/599 [0.30-0.37]
+  independent     recall 142/160 [0.83-0.93]       false alarms 7/156 [0.02-0.09]
+  kavach_own      recall  -                        false alarms 16/210 [0.05-0.12]
+  public          recall 496/663 [0.71-0.78]       false alarms 13/399 [0.02-0.05]
+  real            recall  -                        false alarms 0/598 [0.00-0.01]
+  writers         recall 143/150 [0.91-0.98]       false alarms 11/149 [0.04-0.13]

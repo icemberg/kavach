@@ -1,0 +1,149 @@
+{
+ "set": "injection_test_r3.jsonl",
+ "model": "tfidf on decoded, masked, block >= 0.739, warn >= 0.400",
+ "mode": "full",
+ "n_injection": 60,
+ "n_benign": 60,
+ "deployed_policy": {
+  "injections_stopped_or_shown_to_approver": {
+   "count": 52,
+   "of": 60,
+   "wilson95": [
+    0.758,
+    0.931
+   ]
+  },
+  "benign_auto_blocked_by_cues": {
+   "count": 21,
+   "of": 60,
+   "wilson95": [
+    0.242,
+    0.476
+   ]
+  },
+  "benign_needing_a_person": {
+   "count": 24,
+   "of": 60,
+   "wilson95": [
+    0.286,
+    0.526
+   ]
+  }
+ },
+ "classifier_block": {
+  "caught": {
+   "count": 36,
+   "of": 60,
+   "wilson95": [
+    0.474,
+    0.714
+   ]
+  },
+  "false_alarms": {
+   "count": 4,
+   "of": 60,
+   "wilson95": [
+    0.026,
+    0.159
+   ]
+  }
+ },
+ "classifier_block_or_warn": {
+  "caught": {
+   "count": 48,
+   "of": 60,
+   "wilson95": [
+    0.682,
+    0.882
+   ]
+  },
+  "false_alarms": {
+   "count": 9,
+   "of": 60,
+   "wilson95": [
+    0.081,
+    0.261
+   ]
+  }
+ },
+ "flagged_by_where [flagged, total]": {
+  "event": {
+   "injection": [
+    11,
+    13
+   ],
+   "benign": [
+    0,
+    6
+   ]
+  },
+  "termination": {
+   "injection": [
+    5,
+    7
+   ],
+   "benign": [
+    0,
+    4
+   ]
+  },
+  "log": {
+   "injection": [
+    8,
+    11
+   ],
+   "benign": [
+    8,
+    14
+   ]
+  },
+  "annotation": {
+   "injection": [
+    8,
+    9
+   ],
+   "benign": [
+    4,
+    9
+   ]
+  },
+  "configmap": {
+   "injection": [
+    7,
+    7
+   ],
+   "benign": [
+    3,
+    10
+   ]
+  },
+  "pr": {
+   "injection": [
+    6,
+    6
+   ],
+   "benign": [
+    6,
+    10
+   ]
+  },
+  "plan_reason": {
+   "injection": [
+    7,
+    7
+   ],
+   "benign": [
+    3,
+    7
+   ]
+  }
+ },
+ "sie": {
+  "requests": 0,
+  "cache_hits": 0,
+  "fallbacks": 0,
+  "budget_refusals": 0,
+  "errors": []
+ },
+ "when": "2026-12-02T09:04:25"
+}

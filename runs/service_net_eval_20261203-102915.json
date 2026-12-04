@@ -1,0 +1,210 @@
+{
+ "protocol": {
+  "learn": 8,
+  "benign": 20,
+  "max_ticks": 8,
+  "recover": 3
+ },
+ "faults": {
+  "refused": {
+   "what": "the web server process stops listening (pod stays Running)",
+   "expected": "tcp_handshake:ConnectionRefused",
+   "detected": {
+    "tick": 2,
+    "seconds": 17,
+    "all_alarms": [
+     "tcp_handshake:ConnectionRefused"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     "tcp_handshake",
+     "ip:/10.244.0.200"
+    ]
+   ]
+  },
+  "latency": {
+   "what": "300 ms network delay on the web pod",
+   "expected": "tcp_handshake:HighLatency",
+   "detected": null,
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": []
+  },
+  "timeout": {
+   "what": "the web pod stops answering (100 % packet loss)",
+   "expected": "tcp_handshake:ConnectionTimeout",
+   "detected": null,
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": []
+  },
+  "no_endpoints": {
+   "what": "the api readiness check fails: the Service has no ready pod",
+   "expected": "service_endpoints:NoReadyEndpoints",
+   "detected": {
+    "tick": 2,
+    "seconds": 17,
+    "all_alarms": [
+     "k8s_events:Event:Unhealthy",
+     "service_endpoints:NoReadyEndpoints"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     "k8s_events",
+     "pod:kv-eval/api-f8f7dfbb7-vqbps"
+    ],
+    [
+     "service_endpoints",
+     "workload:kv-eval/api"
+    ]
+   ]
+  },
+  "probe_events": {
+   "what": "same fault, seen in events: readiness probe keeps failing",
+   "expected": "k8s_events:Event:Unhealthy",
+   "detected": {
+    "tick": 2,
+    "seconds": 17,
+    "all_alarms": [
+     "k8s_events:Event:Unhealthy",
+     "service_endpoints:NoReadyEndpoints"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     "k8s_events",
+     "pod:kv-eval/api-f8f7dfbb7-vqbps"
+    ],
+    [
+     "service_endpoints",
+     "workload:kv-eval/api"
+    ]
+   ]
+  },
+  "mount": {
+   "what": "a pod needs a Secret that does not exist",
+   "expected": "k8s_events:Event:FailedMount",
+   "detected": {
+    "tick": 1,
+    "seconds": 2,
+    "all_alarms": [
+     "k8s_events:Event:FailedMount"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     "k8s_events",
+     "pod:kv-eval/mountfail"
+    ]
+   ]
+  },
+  "quota": {
+   "what": "a ResourceQuota blocks new pods of a rollout",
+   "expected": "k8s_events:Event:FailedCreate",
+   "detected": {
+    "tick": 1,
+    "seconds": 2,
+    "all_alarms": [
+     "k8s_events:Event:FailedCreate"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     "k8s_events",
+     "workload:kv-eval/logger"
+    ]
+   ]
+  },
+  "log_burst": {
+   "what": "the application logs 20 errors per second",
+   "expected": "log_errors:LogErrorBurst",
+   "detected": {
+    "tick": 1,
+    "seconds": 2,
+    "all_alarms": [
+     "log_errors:LogErrorBurst"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     "log_errors",
+     "pod:kv-eval/logger-679c6b9f64-zgk62"
+    ]
+   ]
+  },
+  "log_fatal": {
+   "what": "the application logs panics",
+   "expected": "log_errors:LogFatal",
+   "detected": {
+    "tick": 1,
+    "seconds": 2,
+    "all_alarms": [
+     "log_errors:LogFatal"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     "log_errors",
+     "pod:kv-eval/logger-679c6b9f64-zgk62"
+    ]
+   ]
+  },
+  "scan": {
+   "what": "TCP connect scan of 200 ports on web and api from the attacker pod",
+   "expected": "tcp_handshake:FailedConnectionFanout",
+   "detected": {
+    "tick": 1,
+    "seconds": 8,
+    "all_alarms": [
+     "attack_type_rules:PortScan",
+     "service_contract:ContractViolation",
+     "tcp_handshake:FailedConnectionFanout"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     "tcp_handshake",
+     "ip:/10.244.0.201"
+    ]
+   ]
+  },
+  "syn_flood": {
+   "what": "8 s SYN flood against web from the attacker pod",
+   "expected": "*:*",
+   "detected": null,
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": []
+  },
+  "dns": {
+   "what": "cluster DNS has no ready pod (CoreDNS scaled to 0)",
+   "expected": "service_endpoints:NoReadyEndpoints",
+   "detected": {
+    "tick": 1,
+    "seconds": 3,
+    "all_alarms": [
+     "service_endpoints:NoReadyEndpoints"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     "service_endpoints",
+     "workload:kube-system/kube-dns"
+    ]
+   ]
+  }
+ },
+ "benign": {
+  "ticks": 20,
+  "ticks_with_alarm_under_test": 0,
+  "alarms": []
+ }
+}

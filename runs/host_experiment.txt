@@ -1,0 +1,32 @@
+{
+  "A_train_may21": {
+    "feb22_auc": 0.382,
+    "may22_auc": 0.809,
+    "threshold": 0.00020204616789005377,
+    "may22": {
+      "attackers_caught": "2/2",
+      "minutes_to_detect": [
+        0.0,
+        0.0
+      ],
+      "attack_minute_recall": 1.0,
+      "false_hosts": 52,
+      "false_host_minutes_per_hour": 1591.3
+    }
+  },
+  "B_train_may21_feb22": {
+    "oof_auc": 0.355,
+    "may22_auc": 0.738,
+    "threshold": 0.00600920110846269,
+    "may22": {
+      "attackers_caught": "2/2",
+      "minutes_to_detect": [
+        0.0,
+        0.0
+      ],
+      "attack_minute_recall": 0.906,
+      "false_hosts": 54,
+      "false_host_minutes_per_hour": 1538.0
+    }
+  }
+}

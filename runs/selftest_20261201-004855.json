@@ -1,0 +1,140 @@
+[
+  {
+    "fault": "oom",
+    "detected": [
+      "pod_status_rules",
+      58
+    ],
+    "decision": "set_resource_limits",
+    "expected": [
+      "set_resource_limits"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "crash",
+    "detected": [
+      "pod_status_rules",
+      88
+    ],
+    "decision": "rollout_restart",
+    "expected": [
+      "rollout_restart"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "badimage",
+    "detected": [
+      "pod_status_rules",
+      13
+    ],
+    "decision": "escalate",
+    "expected": [
+      "escalate"
+    ],
+    "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity",
+    "pass": true
+  },
+  {
+    "fault": "probe",
+    "detected": [
+      "pod_status_rules",
+      28
+    ],
+    "decision": "rollout_restart",
+    "expected": [
+      "escalate",
+      "rollout_restart"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "pending",
+    "detected": [
+      "pod_status_rules",
+      58
+    ],
+    "decision": "escalate",
+    "expected": [
+      "escalate"
+    ],
+    "reason": "Unschedulable: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity",
+    "pass": true
+  },
+  {
+    "fault": "cpuhog",
+    "detected": [
+      "resource_anomaly:cpu",
+      88
+    ],
+    "decision": "escalate",
+    "expected": [
+      "escalate"
+    ],
+    "reason": "CPU spike on cpuhog-6974575fcc-xk2pv, which no Service routes traffic to (a client or batch job): scaling it out would multiply the load, so a person must decide",
+    "pass": true
+  },
+  {
+    "fault": "memhigh",
+    "detected": [
+      "resource_anomaly:memory",
+      88
+    ],
+    "decision": "set_resource_limits",
+    "expected": [
+      "set_resource_limits"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "healthy",
+    "detected": null,
+    "decision": "nothing",
+    "expected": [
+      "nothing"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "diskfill",
+    "detected": [
+      "disk_forecast",
+      58
+    ],
+    "decision": "set_resource_limits",
+    "expected": [
+      "set_resource_limits"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "connserver",
+    "detected": null,
+    "decision": "nothing",
+    "expected": [
+      "nothing"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "connclient",
+    "detected": [
+      "connectivity_baseline",
+      133
+    ],
+    "decision": "escalate",
+    "expected": [
+      "escalate"
+    ],
+    "reason": "connectivity loss: traffic to port 80 that worked 1 tick(s) ago is now dropped (21 attempts). Likely the backend is down or a NetworkPolicy blocks real traffic - a person must check",
+    "pass": true
+  }
+]

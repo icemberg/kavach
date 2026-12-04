@@ -1,0 +1,627 @@
+{
+ "batch_ip": "10.244.0.31",
+ "table": {
+  "flow_ann": {
+   "caught": {
+    "port_scan": null,
+    "lateral_ssh": null,
+    "new_service": null,
+    "c2_beacon": null,
+    "dns_tunnel": null
+   },
+   "innocent_hosts": [],
+   "benign_ticks_with_alarm": 0
+  },
+  "flow_random_forest": {
+   "caught": {
+    "port_scan": null,
+    "lateral_ssh": null,
+    "new_service": null,
+    "c2_beacon": 2,
+    "dns_tunnel": null
+   },
+   "innocent_hosts": [],
+   "benign_ticks_with_alarm": 0
+  },
+  "flow_isolation_forest": {
+   "caught": {
+    "port_scan": null,
+    "lateral_ssh": null,
+    "new_service": null,
+    "c2_beacon": null,
+    "dns_tunnel": null
+   },
+   "innocent_hosts": [],
+   "benign_ticks_with_alarm": 0
+  },
+  "attack_type_rules": {
+   "caught": {
+    "port_scan": 2,
+    "lateral_ssh": null,
+    "new_service": null,
+    "c2_beacon": null,
+    "dns_tunnel": null
+   },
+   "innocent_hosts": [],
+   "benign_ticks_with_alarm": 0
+  },
+  "service_contract": {
+   "caught": {
+    "port_scan": 2,
+    "lateral_ssh": 1,
+    "new_service": 2,
+    "c2_beacon": 2,
+    "dns_tunnel": null
+   },
+   "innocent_hosts": [],
+   "benign_ticks_with_alarm": 0
+  },
+  "agreement (existing 4)": {
+   "caught": {
+    "port_scan": 2,
+    "lateral_ssh": null,
+    "new_service": null,
+    "c2_beacon": null,
+    "dns_tunnel": null
+   },
+   "innocent_hosts": [],
+   "benign_ticks_with_alarm": 0
+  },
+  "agreement + contract": {
+   "caught": {
+    "port_scan": 2,
+    "lateral_ssh": null,
+    "new_service": null,
+    "c2_beacon": 2,
+    "dns_tunnel": null
+   },
+   "innocent_hosts": [],
+   "benign_ticks_with_alarm": 0
+  }
+ },
+ "log": [
+  {
+   "phase": "learn",
+   "ts": 1796152943.4044302,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796152958.4192476,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796152973.4344594,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796152988.4498127,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153003.4562693,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153018.4609003,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153033.4656777,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153048.4773374,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153063.47864,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153078.4906802,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153093.5001538,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153108.5007632,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153123.5141833,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153138.5223982,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153153.5322611,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153168.5354958,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153183.5360692,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153198.5372522,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153213.5484984,
+   "hits": {}
+  },
+  {
+   "phase": "learn",
+   "ts": 1796153228.5585916,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153243.5615077,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153258.5710583,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153273.5813272,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153288.589369,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153303.604872,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153318.6150446,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153333.6216576,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153348.629318,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153363.6343503,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153378.6491864,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153393.6630864,
+   "hits": {}
+  },
+  {
+   "phase": "benign",
+   "ts": 1796153408.678985,
+   "hits": {}
+  },
+  {
+   "phase": "port_scan",
+   "ts": 1796153423.6956787,
+   "hits": {}
+  },
+  {
+   "phase": "port_scan",
+   "ts": 1796153438.7090015,
+   "hits": {
+    "attack_type_rules": [
+     "10.244.0.31"
+    ],
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "port_scan",
+   "ts": 1796153453.7121882,
+   "hits": {
+    "attack_type_rules": [
+     "10.244.0.31"
+    ],
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "port_scan",
+   "ts": 1796153468.7158103,
+   "hits": {
+    "attack_type_rules": [
+     "10.244.0.31"
+    ],
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "port_scan",
+   "ts": 1796153483.7273834,
+   "hits": {
+    "attack_type_rules": [
+     "10.244.0.31"
+    ],
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "port_scan",
+   "ts": 1796153498.803711,
+   "hits": {
+    "attack_type_rules": [
+     "10.244.0.31"
+    ],
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153516.0187123,
+   "hits": {
+    "attack_type_rules": [
+     "10.244.0.31"
+    ],
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153531.0267112,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153546.033088,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153561.036132,
+   "hits": {}
+  },
+  {
+   "phase": "lateral_ssh",
+   "ts": 1796153576.0533314,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "lateral_ssh",
+   "ts": 1796153591.057111,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "lateral_ssh",
+   "ts": 1796153606.0679808,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "lateral_ssh",
+   "ts": 1796153621.075923,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "lateral_ssh",
+   "ts": 1796153636.0810275,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "lateral_ssh",
+   "ts": 1796153651.0957062,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153666.5286686,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153681.534703,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153696.5405538,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153711.5495691,
+   "hits": {}
+  },
+  {
+   "phase": "new_service",
+   "ts": 1796153726.5691917,
+   "hits": {}
+  },
+  {
+   "phase": "new_service",
+   "ts": 1796153741.5763915,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "new_service",
+   "ts": 1796153756.5900824,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "new_service",
+   "ts": 1796153771.6054323,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "new_service",
+   "ts": 1796153786.6117983,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "new_service",
+   "ts": 1796153801.6173403,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153816.810751,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153831.814152,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153846.826894,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153861.8334124,
+   "hits": {}
+  },
+  {
+   "phase": "c2_beacon",
+   "ts": 1796153876.849379,
+   "hits": {}
+  },
+  {
+   "phase": "c2_beacon",
+   "ts": 1796153891.8659933,
+   "hits": {
+    "flow_random_forest": [
+     "10.244.0.31"
+    ],
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "c2_beacon",
+   "ts": 1796153906.8776717,
+   "hits": {
+    "flow_random_forest": [
+     "10.244.0.31"
+    ],
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "c2_beacon",
+   "ts": 1796153921.8921485,
+   "hits": {
+    "flow_random_forest": [
+     "10.244.0.31"
+    ],
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "c2_beacon",
+   "ts": 1796153936.895235,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "c2_beacon",
+   "ts": 1796153951.9048913,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153967.1553652,
+   "hits": {
+    "service_contract": [
+     "10.244.0.31"
+    ]
+   }
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153982.1629875,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796153997.1785765,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796154012.1828642,
+   "hits": {}
+  },
+  {
+   "phase": "dns_tunnel",
+   "ts": 1796154027.1963959,
+   "hits": {}
+  },
+  {
+   "phase": "dns_tunnel",
+   "ts": 1796154042.197714,
+   "hits": {}
+  },
+  {
+   "phase": "dns_tunnel",
+   "ts": 1796154057.2084758,
+   "hits": {}
+  },
+  {
+   "phase": "dns_tunnel",
+   "ts": 1796154072.2244997,
+   "hits": {}
+  },
+  {
+   "phase": "dns_tunnel",
+   "ts": 1796154087.2390835,
+   "hits": {}
+  },
+  {
+   "phase": "dns_tunnel",
+   "ts": 1796154102.2522187,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796154117.477156,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796154132.4908762,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796154147.4972737,
+   "hits": {}
+  },
+  {
+   "phase": "gap",
+   "ts": 1796154162.5056891,
+   "hits": {}
+  }
+ ],
+ "protocol": {
+  "learn_ticks": 20,
+  "attack_ticks": 6,
+  "tick_s": 15.0,
+  "development_type": "port_scan"
+ }
+}

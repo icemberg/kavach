@@ -1,0 +1,70 @@
+{
+ "protocol": {
+  "learn": 8,
+  "benign": 20,
+  "max_ticks": 8,
+  "recover": 3
+ },
+ "faults": {
+  "latency": {
+   "what": "slow connects: every 2nd SYN to web is lost, so most connects wait ~1 s for the SYN retransmit",
+   "expected": "tcp_handshake:HighLatency",
+   "detected": {
+    "tick": 2,
+    "seconds": 16,
+    "all_alarms": [
+     "tcp_handshake:HighLatency"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     [
+      "tcp_handshake",
+      "ip:/10.244.0.29"
+     ]
+    ],
+    [],
+    []
+   ]
+  },
+  "timeout": {
+   "what": "the web pod stops answering: every SYN to port 8080 is dropped inside the pod",
+   "expected": "tcp_handshake:ConnectionTimeout",
+   "detected": {
+    "tick": 2,
+    "seconds": 16,
+    "all_alarms": [
+     "tcp_handshake:ConnectionTimeout"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     [
+      "tcp_handshake",
+      "ip:/10.244.0.29"
+     ]
+    ],
+    [],
+    []
+   ]
+  },
+  "syn_flood": {
+   "what": "8 s SYN flood against web from the attacker pod",
+   "expected": "*:*",
+   "detected": null,
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [],
+    [],
+    []
+   ]
+  }
+ },
+ "benign": {
+  "ticks": 20,
+  "ticks_with_alarm_under_test": 0,
+  "alarms": []
+ }
+}

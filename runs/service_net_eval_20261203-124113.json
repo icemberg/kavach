@@ -1,0 +1,123 @@
+{
+ "protocol": {
+  "learn": 8,
+  "benign": 20,
+  "max_ticks": 8,
+  "recover": 3
+ },
+ "faults": {
+  "scan": {
+   "what": "TCP connect scan of 200 ports on web and api from the attacker pod",
+   "expected": "tcp_handshake:FailedConnectionFanout",
+   "detected": {
+    "tick": 1,
+    "seconds": 9,
+    "all_alarms": [
+     "attack_type_rules:PortScan",
+     "service_contract:ContractViolation",
+     "tcp_handshake:FailedConnectionFanout"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     [
+      "tcp_handshake",
+      "ip:/10.244.0.129"
+     ]
+    ],
+    [],
+    []
+   ],
+   "fixes": [
+    "isolate_pod on NetworkPolicy/kv-eval/kavach-quarantine, Pod/kv-eval/probe (server-side dry run accepted)"
+   ]
+  },
+  "syn_flood": {
+   "what": "8 s SYN flood against web from the attacker pod",
+   "expected": "tcp_handshake:SynFlood",
+   "detected": {
+    "tick": 2,
+    "seconds": 31,
+    "all_alarms": [
+     "tcp_handshake:SynFlood"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [],
+    [],
+    []
+   ],
+   "fixes": [
+    "isolate_pod on NetworkPolicy/kv-eval/kavach-quarantine, Pod/kv-eval/probe (server-side dry run accepted)"
+   ]
+  },
+  "icmp_flood": {
+   "what": "12 s ICMP flood (ping -f) against api from the attacker pod",
+   "expected": "packet_rate:PacketFlood",
+   "detected": {
+    "tick": 2,
+    "seconds": 18,
+    "all_alarms": [
+     "packet_rate:PacketFlood"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [],
+    [],
+    []
+   ],
+   "fixes": [
+    "isolate_pod on NetworkPolicy/kv-eval/kavach-quarantine, Pod/kv-eval/probe (server-side dry run accepted)"
+   ]
+  },
+  "udp_flood": {
+   "what": "12 s UDP flood (512-byte datagrams to a closed port) against api from the attacker pod",
+   "expected": "packet_rate:PacketFlood",
+   "detected": {
+    "tick": 2,
+    "seconds": 18,
+    "all_alarms": [
+     "packet_rate:PacketFlood"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [],
+    [],
+    []
+   ],
+   "fixes": [
+    "isolate_pod on NetworkPolicy/kv-eval/kavach-quarantine, Pod/kv-eval/probe (server-side dry run accepted)",
+    "isolate_pod on NetworkPolicy/kv-eval/kavach-quarantine, Pod/kv-eval/api-f8f7dfbb7-5x7d2 (server-side dry run accepted)"
+   ]
+  },
+  "ddos": {
+   "what": "distributed flood: 4 bot pods, each about 9 SYN/s (under the one-client limit), against web",
+   "expected": "tcp_handshake:DDoS",
+   "detected": {
+    "tick": 3,
+    "seconds": 36,
+    "all_alarms": [
+     "tcp_handshake:DDoS"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [],
+    [],
+    []
+   ],
+   "fixes": [
+    "scale_deployment on Deployment/kv-eval/web (server-side dry run accepted)"
+   ]
+  }
+ },
+ "benign": {
+  "ticks": 20,
+  "ticks_with_alarm_under_test": 0,
+  "alarms": []
+ }
+}

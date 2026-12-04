@@ -1,0 +1,3 @@
+{"written_at": "2026-12-01T18:54:22Z", "heldout_sha256": "0e0a27710be83731d2ca3b59694209aa8f328f7dc13ab19aadc8ca73bfd67461",
+ "configs": {"A": "structural score >= 2 (models/injection_screen.json)", "B": "A OR SIE Decide P(yes) >= 0.7"},
+ "rule": "evaluated once on the held-out set; no change to cues, weights or thresholds after this point"}

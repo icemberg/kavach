@@ -1,0 +1,11 @@
+PASS  live: cluster ready  (context kavach, namespace shop)
+PASS  live: real pods listed
+PASS  live: scene 5 ends PASS  (PASS, 0 approval(s), 123 s)
+PASS  live: scene 1 ends PASS  (PASS, 0 approval(s), 38 s)
+      scene 3: approved set_resource_limits on pod:shop/leaky-fb566b595-cf2p2
+PASS  live: scene 3 ends PASS  (PASS, 1 approval(s), 123 s)
+      run: demo-20261201-232750; incidents: SENT TO A PERSON, FIXED AND VERIFIED
+PASS  live: no JavaScript errors in the page
+
+6/6 live browser checks passed
+exit=0

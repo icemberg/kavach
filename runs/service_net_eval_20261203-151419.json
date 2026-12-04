@@ -1,0 +1,47 @@
+{
+ "protocol": {
+  "learn": 8,
+  "benign": 20,
+  "max_ticks": 8,
+  "recover": 3
+ },
+ "faults": {
+  "failures_rising": {
+   "what": "slow degradation: 10 %, then 25 %, then 40 % of new connections to web are refused",
+   "expected": "tcp_handshake:FailuresRising",
+   "detected": null,
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [],
+    [],
+    []
+   ],
+   "fixes": []
+  },
+  "memory_leak": {
+   "what": "a pod leaks 2 MB every 5 s toward its 64Mi limit: predict the OOM kill before it happens",
+   "expected": "exhaustion_forecast:MemoryLimitSoon",
+   "detected": {
+    "tick": 8,
+    "seconds": 108,
+    "all_alarms": [
+     "exhaustion_forecast:MemoryLimitSoon"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [],
+    [],
+    []
+   ],
+   "fixes": [
+    "set_resource_limits on Deployment/kv-eval/leaky (server-side dry run accepted)"
+   ]
+  }
+ },
+ "benign": {
+  "ticks": 20,
+  "ticks_with_alarm_under_test": 0,
+  "alarms": []
+ }
+}

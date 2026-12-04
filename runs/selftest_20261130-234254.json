@@ -1,0 +1,104 @@
+[
+  {
+    "fault": "oom",
+    "detected": [
+      "pod_status_rules",
+      59
+    ],
+    "decision": "set_resource_limits",
+    "expected": [
+      "set_resource_limits"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "crash",
+    "detected": [
+      "pod_status_rules",
+      89
+    ],
+    "decision": "rollout_restart",
+    "expected": [
+      "rollout_restart"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "badimage",
+    "detected": [
+      "pod_status_rules",
+      14
+    ],
+    "decision": "escalate",
+    "expected": [
+      "escalate"
+    ],
+    "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity",
+    "pass": true
+  },
+  {
+    "fault": "probe",
+    "detected": [
+      "pod_status_rules",
+      44
+    ],
+    "decision": "rollout_restart",
+    "expected": [
+      "escalate",
+      "rollout_restart"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "pending",
+    "detected": [
+      "pod_status_rules",
+      59
+    ],
+    "decision": "escalate",
+    "expected": [
+      "escalate"
+    ],
+    "reason": "Unschedulable: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity",
+    "pass": true
+  },
+  {
+    "fault": "cpuhog",
+    "detected": [
+      "resource_anomaly:cpu",
+      104
+    ],
+    "decision": "escalate",
+    "expected": [
+      "escalate"
+    ],
+    "reason": "CPU spike on cpuhog-6974575fcc-dtg4w, which no Service routes traffic to (a client or batch job): scaling it out would multiply the load, so a person must decide",
+    "pass": true
+  },
+  {
+    "fault": "memhigh",
+    "detected": [
+      "resource_anomaly:memory",
+      104
+    ],
+    "decision": "set_resource_limits",
+    "expected": [
+      "set_resource_limits"
+    ],
+    "reason": "",
+    "pass": true
+  },
+  {
+    "fault": "healthy",
+    "detected": null,
+    "decision": "nothing",
+    "expected": [
+      "nothing"
+    ],
+    "reason": "",
+    "pass": true
+  }
+]

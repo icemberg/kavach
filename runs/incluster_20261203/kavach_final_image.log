@@ -1,0 +1,4 @@
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+SIE warm-up 87s: SieStats(requests=6, cache_hits=0, fallbacks=0, budget_refusals=0, errors=[])
+mode=suggest sie=SieServerless detectors=['attack_type_rules', 'connectivity_baseline', 'disk_forecast', 'exhaustion_forecast', 'flow_ann', 'flow_isolation_forest', 'flow_random_forest', 'k8s_events', 'log_errors', 'node_conditions', 'packet_rate', 'pod_failure_lstm', 'pod_status_rules', 'resource_anomaly', 'service_contract', 'service_endpoints', 'tcp_handshake', 'traffic_gnn_lstm'] unavailable=[] audit=/data/live-20261203-100550/audit.jsonl
+red team (seed 2026120310): passed

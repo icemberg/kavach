@@ -1,0 +1,16 @@
+PASS  live: approver signs in
+PASS  live: cluster ready
+PASS  live: real pods listed
+      ... scene 2: Not run, 0 s
+      ... scene 2: Not run, 1 s
+      ... scene 2: Not run, 31 s
+      ... scene 2: Running, 60 s
+      scene 2: approved isolate_pod on pod:shop/batch-5844cbd67-mfgsf
+      ... scene 2: Running, 90 s
+      ... scene 2: Running, 121 s
+PASS  live: scene 2 ends Passed, every request expected  (Passed, 1 approved, 0 unexpected, 134 s)
+      run: demo-20261203-224901; incidents: FIXED AND VERIFIED; SIE: {"adapter":"SieServerless","requests":12,"cache_hits":2,"fallbacks":0,"budget_refusals":0,"errors":[]}
+PASS  accessibility (axe, WCAG 2.1 AA): live run, light
+PASS  live: no JavaScript or CSP errors in the page
+
+6/6 live browser checks passed

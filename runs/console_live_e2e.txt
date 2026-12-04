@@ -1,0 +1,18 @@
+PASS  live: cluster ready  (context kavach, namespace shop)
+PASS  live: real pods listed
+PASS  live: scene 1 ends PASS  (PASS, 0 approval(s), 97 s)
+      scene 2: approved isolate_pod on pod:shop/batch-768c68cd4-tswwv
+      scene 2: approved rollout_restart on pod:shop/cart-78bddbfbdb-szwxv
+PASS  live: scene 2 ends PASS  (PASS, 2 approval(s), 62 s)
+      scene 3: approved set_resource_limits on pod:shop/leaky-fb566b595-vgdtt
+PASS  live: scene 3 ends PASS  (PASS, 1 approval(s), 108 s)
+      scene 4: approved set_resource_limits on pod:shop/diskfill-7f76c88f8-4vcct
+PASS  live: scene 4 ends PASS  (PASS, 1 approval(s), 153 s)
+PASS  live: scene 5 ends PASS  (PASS, 0 approval(s), 78 s)
+PASS  live: scene 6 ends done  (done, 0 approval(s), 3 s)
+      run: demo-20261201-225430; incidents: FIXED AND VERIFIED, FIXED AND VERIFIED, SENT TO A PERSON, FIXED AND VERIFIED, FIXED AND VERIFIED, SENT TO A PERSON
+PASS  live: no JavaScript errors in the page
+
+9/9 live browser checks passed
+Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\win\async.c, line 76
+exit=127

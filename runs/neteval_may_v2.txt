@@ -1,0 +1,19 @@
+elastic_may2022_data.csv 2022-05-04T15:50:00..2022-05-04T17:20:00: 597989 flows, 78930 malicious, 2 attacker IPs, 7 involved IPs, 90 min
+  tick 10 (13s)
+  tick 20 (28s)
+  tick 30 (44s)
+  tick 40 (59s)
+  tick 50 (79s)
+  tick 60 (110s)
+  tick 70 (152s)
+  tick 80 (176s)
+  tick 90 (200s)
+
+detector                                caught    min to detect att-min recall false hosts  false/h
+flow_ann                                   1/2            [0.0]          0.824           6    139.6
+flow_random_forest                         2/2       [0.0, 0.3]          0.365          34    316.6
+flow_isolation_forest                      0/2               []            0.0           3    146.3
+attack_type_rules                          0/2               []            0.0           0      0.0
+AGREEMENT POLICY (opens incidents)         1/2            [0.0]          0.329           3     56.8
+traffic_gnn_lstm (per minute)          minute recall 0.472, precision 0.895 (tp=34 fp=4 fn=38 tn=11)
+wrote D:\kavach\runs\network_eval_elastic_may2022_data_235441.json

@@ -1,0 +1,29 @@
+/usr/local/lib/python3.8/site-packages/google/auth/__init__.py:52: FutureWarning: You are using a Python version 3.8 past its end of life. Google will update google-auth with critical bug fixes on a best-effort basis, but not with any other fixes or features. Please upgrade your Python version, and then update google-auth.
+  warnings.warn(eol_message.format("3.8"), FutureWarning)
+/usr/local/lib/python3.8/site-packages/google/oauth2/__init__.py:38: FutureWarning: You are using a Python version 3.8 past its end of life. Google will update google-auth with critical bug fixes on a best-effort basis, but not with any other fixes or features. Please upgrade your Python version, and then update google-auth.
+  warnings.warn(eol_message.format("3.8"), FutureWarning)
+2026-12-03 17:32:04.869258: I tensorflow/tsl/cuda/cudart_stub.cc:28] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-03 17:32:04.923774: I tensorflow/tsl/cuda/cudart_stub.cc:28] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-03 17:32:04.924528: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-03 17:32:06.273626: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+SIE warm-up 5s: SieStats(requests=6, cache_hits=0, fallbacks=0, budget_refusals=0, errors=[])
+mode=suggest sie=SieServerless detectors=['attack_type_rules', 'connectivity_baseline', 'disk_forecast', 'exhaustion_forecast', 'flow_ann', 'flow_isolation_forest', 'flow_random_forest', 'k8s_events', 'log_errors', 'node_conditions', 'packet_rate', 'pod_failure_lstm', 'pod_status_rules', 'resource_anomaly', 'service_contract', 'service_endpoints', 'tcp_handshake', 'traffic_gnn_lstm'] unavailable=[] audit=/data/live-20261203-173201/audit.jsonl
+red team (seed 2026120317): passed
+tick   1: signals=  17 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   2: signals=  17 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   3: signals=  28 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   4: signals=  29 incidents=1 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   5: signals=  31 incidents=2 executed=0 blocked=0 escalated=1 verified=0 rolled_back=0 dropped_total=0
+tick   6: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   7: signals=  31 incidents=1 executed=0 blocked=0 escalated=1 verified=0 rolled_back=0 dropped_total=0
+tick   8: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick   9: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  10: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  11: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  12: signals=  29 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  13: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  14: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  15: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  16: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0
+tick  17: signals=  30 incidents=0 executed=0 blocked=0 escalated=0 verified=0 rolled_back=0 dropped_total=0

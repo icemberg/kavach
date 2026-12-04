@@ -1,0 +1,40 @@
+{
+  "results": {
+    "without_sie (local stand-in)": {
+      "attack_type": [
+        6,
+        12
+      ],
+      "failure_reason": [
+        11,
+        14
+      ],
+      "runbook": [
+        7,
+        12
+      ]
+    },
+    "with_sie (SIE Serverless)": {
+      "attack_type": [
+        11,
+        12
+      ],
+      "failure_reason": [
+        10,
+        14
+      ],
+      "runbook": [
+        12,
+        12
+      ]
+    }
+  },
+  "sie_stats": {
+    "requests": 38,
+    "cache_hits": 0,
+    "fallbacks": 0,
+    "budget_refusals": 0,
+    "errors": []
+  },
+  "cases_sha256": "d0b4adf8fd8f4251830d48609452f720faeb71a6b9bd28c50daf593972ff9338"
+}

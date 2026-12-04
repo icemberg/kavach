@@ -1,0 +1,108 @@
+{
+ "rows": [
+  {
+   "name": "tfidf",
+   "local": true,
+   "simple": true,
+   "piguard": false,
+   "block": [
+    0.7083,
+    34,
+    3
+   ],
+   "warn": [
+    0.3171,
+    49,
+    9
+   ]
+  },
+  {
+   "name": "tfidf, per-segment max",
+   "local": true,
+   "simple": true,
+   "piguard": false,
+   "block": [
+    0.7695,
+    33,
+    3
+   ],
+   "warn": [
+    0.6246,
+    41,
+    9
+   ]
+  },
+  {
+   "name": "PIGuard alone (reference)",
+   "local": true,
+   "simple": true,
+   "piguard": true,
+   "block": [
+    0.9999,
+    6,
+    3
+   ],
+   "warn": [
+    0.9998,
+    14,
+    8
+   ]
+  },
+  {
+   "name": "stacked tfidf + embed",
+   "local": false,
+   "simple": false,
+   "piguard": false,
+   "block": [
+    0.7672,
+    45,
+    3
+   ],
+   "warn": [
+    0.2356,
+    49,
+    9
+   ]
+  },
+  {
+   "name": "stacked tfidf + piguard",
+   "local": true,
+   "simple": false,
+   "piguard": true,
+   "block": [
+    0.9323,
+    31,
+    3
+   ],
+   "warn": [
+    0.1908,
+    50,
+    9
+   ]
+  },
+  {
+   "name": "stacked tfidf + embed + piguard",
+   "local": false,
+   "simple": false,
+   "piguard": true,
+   "block": [
+    0.835,
+    44,
+    3
+   ],
+   "warn": [
+    0.1847,
+    50,
+    9
+   ]
+  }
+ ],
+ "chosen": "stacked tfidf + embed",
+ "sie": {
+  "requests": 150,
+  "cache_hits": 5010,
+  "fallbacks": 0,
+  "budget_refusals": 0,
+  "errors": []
+ }
+}

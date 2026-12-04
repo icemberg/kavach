@@ -1,0 +1,40 @@
+{
+ "protocol": {
+  "learn": 8,
+  "benign": 20,
+  "max_ticks": 8,
+  "recover": 3
+ },
+ "faults": {
+  "failures_rising": {
+   "what": "slow degradation: 10 %, then 25 %, then 40 % of new connections to web are refused",
+   "expected": "tcp_handshake:FailuresRising",
+   "detected": {
+    "tick": 3,
+    "seconds": 32,
+    "all_alarms": [
+     "tcp_handshake:FailuresRising"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     [
+      "tcp_handshake",
+      "ip:/10.244.0.75"
+     ]
+    ],
+    [],
+    []
+   ],
+   "fixes": [
+    "to a person: FailuresRising on port 8080: a growing share of connections fails: an outage is likely soon (8 refused and 0 unanswered of 31 attempts; clients ['10.244.0.67'])"
+   ]
+  }
+ },
+ "benign": {
+  "ticks": 20,
+  "ticks_with_alarm_under_test": 0,
+  "alarms": []
+ }
+}

@@ -1,0 +1,60 @@
+{
+ "protocol": {
+  "learn": 8,
+  "benign": 20,
+  "max_ticks": 8,
+  "recover": 3
+ },
+ "faults": {
+  "icmp_flood": {
+   "what": "12 s ICMP flood (ping -f) against api from the attacker pod",
+   "expected": "packet_rate:PacketFlood",
+   "detected": {
+    "tick": 2,
+    "seconds": 18,
+    "all_alarms": [
+     "packet_rate:PacketFlood"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [],
+    [],
+    []
+   ],
+   "fixes": [
+    "isolate_pod on NetworkPolicy/kv-eval/kavach-quarantine, Pod/kv-eval/probe (server-side dry run accepted)"
+   ]
+  },
+  "udp_flood": {
+   "what": "12 s UDP flood (512-byte datagrams to a closed port) against api from the attacker pod",
+   "expected": "packet_rate:PacketFlood",
+   "detected": {
+    "tick": 1,
+    "seconds": 3,
+    "all_alarms": [
+     "packet_rate:PacketFlood"
+    ]
+   },
+   "other_alarms_while_waiting": [],
+   "alarms_after_undo": [
+    [
+     [
+      "packet_rate",
+      "ip:/10.244.0.122"
+     ]
+    ],
+    [],
+    []
+   ],
+   "fixes": [
+    "isolate_pod on NetworkPolicy/kv-eval/kavach-quarantine, Pod/kv-eval/probe (server-side dry run accepted)"
+   ]
+  }
+ },
+ "benign": {
+  "ticks": 20,
+  "ticks_with_alarm_under_test": 0,
+  "alarms": []
+ }
+}

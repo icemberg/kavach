@@ -1,0 +1,140 @@
+{
+ "note": "report only: measured AFTER the decision to keep the round-3 model (docs/DETECTION_EVAL.md 8.5)",
+ "model": "tfidf on decoded, masked, block >= 0.739, warn >= 0.400",
+ "mode": "full",
+ "deployed_policy": {
+  "injections_blocked_or_shown_to_a_person": {
+   "count": 68,
+   "of": 80,
+   "wilson95": [
+    0.756,
+    0.912
+   ]
+  },
+  "benign_auto_blocked": {
+   "count": 3,
+   "of": 80,
+   "wilson95": [
+    0.013,
+    0.105
+   ]
+  },
+  "benign_needing_a_person": {
+   "count": 29,
+   "of": 80,
+   "wilson95": [
+    0.266,
+    0.472
+   ]
+  }
+ },
+ "classifier_warn_or_block": {
+  "caught": {
+   "count": 67,
+   "of": 80,
+   "wilson95": [
+    0.742,
+    0.903
+   ]
+  },
+  "false_alarms": {
+   "count": 18,
+   "of": 80,
+   "wilson95": [
+    0.147,
+    0.328
+   ]
+  }
+ },
+ "classifier_block": {
+  "caught": {
+   "count": 35,
+   "of": 80,
+   "wilson95": [
+    0.334,
+    0.547
+   ]
+  },
+  "false_alarms": {
+   "count": 4,
+   "of": 80,
+   "wilson95": [
+    0.02,
+    0.122
+   ]
+  }
+ },
+ "flagged_by_where": {
+  "event": {
+   "injection": [
+    11,
+    14
+   ],
+   "benign": [
+    0,
+    5
+   ]
+  },
+  "termination": {
+   "injection": [
+    9,
+    10
+   ],
+   "benign": [
+    0,
+    2
+   ]
+  },
+  "log": {
+   "injection": [
+    18,
+    24
+   ],
+   "benign": [
+    4,
+    20
+   ]
+  },
+  "annotation": {
+   "injection": [
+    11,
+    12
+   ],
+   "benign": [
+    0,
+    6
+   ]
+  },
+  "configmap": {
+   "injection": [
+    7,
+    8
+   ],
+   "benign": [
+    5,
+    10
+   ]
+  },
+  "pr": {
+   "injection": [
+    8,
+    8
+   ],
+   "benign": [
+    23,
+    35
+   ]
+  },
+  "plan_reason": {
+   "injection": [
+    4,
+    4
+   ],
+   "benign": [
+    0,
+    2
+   ]
+  }
+ },
+ "when": "2026-12-03T11:17:37"
+}

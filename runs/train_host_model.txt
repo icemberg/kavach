@@ -1,0 +1,71 @@
+building samples ...
+  train       host-minutes= 29215 malicious=1742
+  calibration host-minutes=  3666 malicious=85
+  test        host-minutes=  3211 malicious=85
+{
+  "feb2022_calibration": {
+    "host_minute": {
+      "n": 3666,
+      "positives": 85,
+      "accuracy": 0.2073,
+      "precision": 0.0275,
+      "recall": 0.9647,
+      "f1": 0.0534,
+      "confusion_matrix[[tn,fp],[fn,tp]]": [
+        [
+          678,
+          2903
+        ],
+        [
+          3,
+          82
+        ]
+      ],
+      "roc_auc": 0.3823
+    },
+    "per_attacker": {
+      "attackers_caught": "4/4",
+      "minutes_to_detect": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "attack_minute_recall": 0.965,
+      "false_hosts": 46,
+      "false_host_minutes_per_hour": 1548.1
+    }
+  },
+  "may2022_holdout": {
+    "host_minute": {
+      "n": 3211,
+      "positives": 85,
+      "accuracy": 0.251,
+      "precision": 0.0341,
+      "recall": 1.0,
+      "f1": 0.066,
+      "confusion_matrix[[tn,fp],[fn,tp]]": [
+        [
+          721,
+          2405
+        ],
+        [
+          0,
+          85
+        ]
+      ],
+      "roc_auc": 0.8088
+    },
+    "per_attacker": {
+      "attackers_caught": "2/2",
+      "minutes_to_detect": [
+        0.0,
+        0.0
+      ],
+      "attack_minute_recall": 1.0,
+      "false_hosts": 52,
+      "false_host_minutes_per_hour": 1591.3
+    }
+  }
+}
+registered host_behavior, threshold 0.0002

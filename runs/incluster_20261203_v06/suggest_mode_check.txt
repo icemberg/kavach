@@ -1,0 +1,9 @@
+agent pod kavach-5d6f7bb44f-4ncqm Running restarts=0
+    0s incident    ['k8s_events']
+   25s execute   set_resource_limits (dry run) 
+   66s incident    ['k8s_events', 'pod_status_rules']
+   69s execute   set_resource_limits (dry run) 
+dry runs: 2 | ticks after the first incident: 12, with leaky still alarming: 11 | 222 s
+leaky-fb566b595-zvsnw CrashLoopBackOff restarts=5
+
+[exited with code 0]

@@ -1,0 +1,74 @@
+[
+  {
+    "fault": "oom",
+    "class": "pod failure: OOMKilled",
+    "final_status": "Running restarts=6",
+    "detected_by": {
+      "pod_status_rules": 45,
+      "pod_failure_lstm": 345
+    },
+    "detected": true
+  },
+  {
+    "fault": "crash",
+    "class": "pod failure: app exits with error",
+    "final_status": "CrashLoopBackOff restarts=5",
+    "detected_by": {
+      "pod_status_rules": 90
+    },
+    "detected": true
+  },
+  {
+    "fault": "badimage",
+    "class": "pod failure: image cannot be pulled",
+    "final_status": "ImagePullBackOff restarts=0",
+    "detected_by": {
+      "pod_status_rules": 15
+    },
+    "detected": true
+  },
+  {
+    "fault": "probe",
+    "class": "pod failure: liveness probe fails",
+    "final_status": "CrashLoopBackOff restarts=6",
+    "detected_by": {
+      "pod_status_rules": 30,
+      "pod_failure_lstm": 195
+    },
+    "detected": true
+  },
+  {
+    "fault": "pending",
+    "class": "node/scheduling: pod cannot be scheduled",
+    "final_status": "Pending restarts=0",
+    "detected_by": {
+      "pod_status_rules": 60
+    },
+    "detected": true
+  },
+  {
+    "fault": "cpuhog",
+    "class": "resource exhaustion: CPU",
+    "final_status": "Running restarts=0",
+    "detected_by": {
+      "resource_anomaly:cpu": 105
+    },
+    "detected": true
+  },
+  {
+    "fault": "memhigh",
+    "class": "resource exhaustion: memory near limit",
+    "final_status": "Running restarts=0",
+    "detected_by": {
+      "resource_anomaly:memory": 105
+    },
+    "detected": true
+  },
+  {
+    "fault": "healthy",
+    "class": "control: must NOT be flagged",
+    "final_status": "Running restarts=0",
+    "detected_by": {},
+    "detected": false
+  }
+]

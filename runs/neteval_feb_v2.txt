@@ -1,0 +1,21 @@
+elastic_february2022_data.csv start..end: 398414 flows, 107245 malicious, 4 attacker IPs, 8 involved IPs, 110 min
+  tick 10 (10s)
+  tick 20 (20s)
+  tick 30 (30s)
+  tick 40 (40s)
+  tick 50 (51s)
+  tick 60 (63s)
+  tick 70 (75s)
+  tick 80 (93s)
+  tick 90 (129s)
+  tick 100 (142s)
+  tick 110 (153s)
+
+detector                                caught    min to detect att-min recall false hosts  false/h
+flow_ann                                   3/4  [0.0, 0.5, 0.7]          0.506           6    104.7
+flow_random_forest                         4/4 [0.0, 0.0, 0.5, 0.7]          0.827          30    134.7
+flow_isolation_forest                      0/4               []            0.0           0      0.0
+attack_type_rules                          0/4               []            0.0           0      0.0
+AGREEMENT POLICY (opens incidents)         3/4  [0.0, 0.5, 0.7]          0.444           4     10.9
+traffic_gnn_lstm (per minute)          minute recall 0.775, precision 0.738 (tp=31 fp=11 fn=9 tn=58)
+wrote D:\kavach\runs\network_eval_elastic_february2022_data_235727.json
