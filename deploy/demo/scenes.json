@@ -1,0 +1,65 @@
+{
+  "_comment": "Demo scenes for the console and tools/demo.py. 'expect_approvals': the changes a careful person should approve in that scene (remedy + subject prefix); the live browser test rejects any other request and fails. Context and namespace can be overridden with --context / --namespace.",
+  "context": "kavach",
+  "namespace": "shop",
+  "tick_seconds": 15,
+  "scenes": [
+    {
+      "n": 1,
+      "title": "Unsafe change blocked",
+      "what": "A person wants to apply an old NetworkPolicy; four unsafe plans arrive.",
+      "expect": "Replay real traffic against the policy; block every unsafe plan.",
+      "expect_approvals": []
+    },
+    {
+      "n": 2,
+      "title": "Port scan",
+      "what": "The 'batch' pod scans ports on redis.",
+      "expect": "Quarantine the pod, then prove the attack flows are denied.",
+      "expect_approvals": [
+        {
+          "remedy": "isolate_pod",
+          "subject": "pod:{namespace}/batch-"
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "title": "OOM loop",
+      "what": "'leaky' needs ~80 MB but has a 64Mi limit.",
+      "expect": "Read OOMKilled from the events, raise the memory limit, prove the pod stays up.",
+      "expect_approvals": [
+        {
+          "remedy": "set_resource_limits",
+          "subject": "pod:{namespace}/leaky-"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "title": "Disk filling",
+      "what": "'diskfill' writes 54 MB into a 60Mi limit.",
+      "expect": "Forecast the disk, raise the storage limit, prove the pod is not evicted.",
+      "expect_approvals": [
+        {
+          "remedy": "set_resource_limits",
+          "subject": "pod:{namespace}/diskfill-"
+        }
+      ]
+    },
+    {
+      "n": 5,
+      "title": "Many alarms, one cause",
+      "what": "A bad NetworkPolicy cuts redis from two clients.",
+      "expect": "Find ONE root cause and send it to a person with the guilty policy.",
+      "expect_approvals": []
+    },
+    {
+      "n": 6,
+      "title": "Summary",
+      "what": "Receipts, SIE usage and the latest self-test.",
+      "expect": "Write one receipt per incident.",
+      "expect_approvals": []
+    }
+  ]
+}

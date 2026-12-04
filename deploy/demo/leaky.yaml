@@ -1,0 +1,20 @@
+# Case 2: a workload that needs ~80 MB but is limited to 64Mi -> OOMKilled, CrashLoopBackOff.
+# Raising the limit by 1.5x (to 96Mi) is the correct fix, so the remedy's effect is measurable.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: leaky
+  namespace: shop
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: leaky}}
+  template:
+    metadata: {labels: {app: leaky}}
+    spec:
+      containers:
+        - name: leaky
+          image: polinux/stress:1.0.4
+          command: ["stress", "--vm", "1", "--vm-bytes", "80M", "--vm-hang", "0"]
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}

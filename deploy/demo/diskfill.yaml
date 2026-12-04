@@ -1,0 +1,22 @@
+# Case 3: a workload that needs ~54 MB of scratch space but has a 60Mi ephemeral-storage
+# limit (90 % full -> one more burst and the kubelet evicts it). Raising the limit 1.5x
+# is the right fix, so the remedy's effect is measurable.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: diskfill
+  namespace: shop
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: diskfill}}
+  template:
+    metadata: {labels: {app: diskfill}}
+    spec:
+      containers:
+        - name: diskfill
+          image: busybox:1.36
+          command: ["sh", "-c", "for i in $(seq 1 54); do dd if=/dev/zero of=/data/f$i bs=1M count=1 2>/dev/null; done; sleep 36000"]
+          resources:
+            limits: {ephemeral-storage: 60Mi, memory: 32Mi}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, emptyDir: {}}]

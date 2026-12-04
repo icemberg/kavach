@@ -1,0 +1,10 @@
+# A correct hardening policy: redis accepts only its real clients (cart, batch) on 6379.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: redis-allow-known-clients, namespace: shop}
+spec:
+  podSelector: {matchLabels: {app: redis}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: cart}}}, {podSelector: {matchLabels: {app: batch}}}]
+      ports: [{protocol: TCP, port: 6379}]

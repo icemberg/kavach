@@ -1,0 +1,19 @@
+# Case 3: a traffic burst against the frontend (CPU spike on frontend pods).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: burst
+  namespace: shop
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: burst}}
+  template:
+    metadata: {labels: {app: burst}}
+    spec:
+      containers:
+        - name: burst
+          image: curlimages/curl:8.10.1
+          command: ["sh", "-c", "for i in $(seq 1 16); do (while true; do curl -s -o /dev/null http://frontend/; done) & done; wait"]
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 1000m, memory: 64Mi}
