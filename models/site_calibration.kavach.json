@@ -1,0 +1,51 @@
+{
+  "flow_ann": {
+    "threshold": 0.8812,
+    "baseline_max": 0.8312,
+    "samples": 80,
+    "saturated": false,
+    "max_subject": "ip:/10.244.0.33"
+  },
+  "flow_random_forest": {
+    "threshold": 0.8006,
+    "baseline_max": 0.7506,
+    "samples": 80,
+    "saturated": false,
+    "max_subject": "ip:/10.244.0.195"
+  },
+  "flow_isolation_forest": {
+    "threshold": 0.6452,
+    "baseline_max": 0.5952,
+    "samples": 80,
+    "saturated": false,
+    "max_subject": "ip:/10.244.0.33"
+  },
+  "pod_failure_lstm": {
+    "threshold": 0.0501,
+    "baseline_max": 0.0001,
+    "samples": 100,
+    "saturated": false,
+    "max_subject": "pod:shop/redis-546f84dd56-vbgtz"
+  },
+  "traffic_gnn_lstm": {
+    "threshold": 0.053,
+    "baseline_max": 0.003,
+    "samples": 19,
+    "saturated": false,
+    "max_subject": "cluster:/traffic"
+  },
+  "resource_anomaly:cpu": {
+    "threshold": 0.1508,
+    "baseline_max": 0.1008,
+    "samples": 90,
+    "saturated": false,
+    "max_subject": "pod:shop/batch-768c68cd4-tswwv"
+  },
+  "resource_anomaly:memory": {
+    "threshold": 0.2926,
+    "baseline_max": 0.2426,
+    "samples": 90,
+    "saturated": false,
+    "max_subject": "pod:shop/batch-768c68cd4-tswwv"
+  }
+}
