@@ -12,7 +12,7 @@ $ErrorActionPreference = "Continue"   # native tools write progress to stderr; e
 Set-Location $PSScriptRoot
 
 $Profile_ = "kavach"                       # minikube profile = kubectl context = Docker network
-$Image = if ($env:KAVACH_IMAGE) { $env:KAVACH_IMAGE } else { "ghcr.io/icemberg/kavach:0.6" }
+$Image = if ($env:KAVACH_IMAGE) { $env:KAVACH_IMAGE } else { "ghcr.io/icemberg/kavach:0.7" }
 $Port = if ($env:KAVACH_PORT) { $env:KAVACH_PORT } else { "8765" }
 $Console = "kavach-console"
 $Volume = "kavach-data"

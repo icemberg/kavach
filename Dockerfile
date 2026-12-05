@@ -1,6 +1,7 @@
-# Kavach image (CPU only): the agent, the web console and its 2-minute preview. Build: docker build -t kavach:0.6 .
-# Python 3.8: the saved scikit-learn / Keras / PyTorch models were written with the pinned versions.
-FROM python:3.8-slim
+# Kavach image (CPU only, Python 3.12, about 750 MB): the agent, the web console and its 2-minute preview. The neural
+# detectors run their ONNX models (models/onnx) on onnxruntime: no TensorFlow, no torch.
+# Build: docker build -t ghcr.io/icemberg/kavach:0.7 .
+FROM python:3.12-slim
 LABEL org.opencontainers.image.source="https://github.com/icemberg/kavach" \
       org.opencontainers.image.title="Kavach" \
       org.opencontainers.image.description="On-call agent for Kubernetes: finds the cause, asks a person, proves the fix."
@@ -15,11 +16,10 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY requirements.txt .
-# CPU wheels of PyTorch (the default wheel brings CUDA: +2 GB); the rest pinned as in requirements.txt
-# (only torch from the PyTorch index; its dependencies come from PyPI: that index lacks e.g. flit_core)
-RUN pip install --no-cache-dir "torch==2.1.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu \
- && grep -v -E '^(torch==|pytest)' requirements.txt > /tmp/req.txt \
- && pip install --no-cache-dir -r /tmp/req.txt
+# pinned as in requirements.txt, without the test tools
+RUN grep -v -E '^pytest' requirements.txt > /tmp/req.txt \
+ && pip install --no-cache-dir -r /tmp/req.txt \
+ && rm /tmp/req.txt
 
 COPY kavach/ kavach/
 COPY models/ models/
@@ -32,7 +32,7 @@ RUN useradd --uid 10001 --create-home kavach && mkdir -p /data && chown kavach /
 # new named volume mounted at /data
 COPY --chown=10001 runs/ /data/
 USER 10001
-# HOME=/tmp: the root filesystem is read-only in the cluster; TensorFlow/Keras write caches under HOME
+# HOME=/tmp: the root filesystem is read-only in the cluster; libraries that write caches use HOME
 ENV PYTHONUNBUFFERED=1 KAVACH_DATA=/data HOME=/tmp
 ENTRYPOINT ["python", "-m", "kavach", "--config", "/app/deploy/config.json"]
 CMD ["live", "--in-cluster", "--mode", "suggest", "--ticks", "0", "--namespaces", "shop"]

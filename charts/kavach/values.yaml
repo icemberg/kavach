@@ -3,7 +3,7 @@
 
 image:
   repository: ghcr.io/icemberg/kavach
-  tag: "0.6"            # default: .Chart.AppVersion
+  tag: "0.7"            # default: .Chart.AppVersion
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 

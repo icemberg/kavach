@@ -15,21 +15,18 @@ concurrency:
 
 jobs:
   tests:
-    name: Tests (Python 3.8)
-    runs-on: ubuntu-22.04          # Python 3.8: the saved models were written with the pinned versions
-    timeout-minutes: 40
+    name: Tests (Python 3.12, ONNX runtime)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.8"
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements.txt
-      - name: Install (CPU-only PyTorch, the rest pinned)
-        run: |
-          pip install "torch==2.1.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
-          grep -v '^torch==' requirements.txt > /tmp/req.txt
-          pip install -r /tmp/req.txt
+      - name: Install (no TensorFlow, no torch)
+        run: pip install -r requirements.txt
       - uses: azure/setup-helm@v4    # the Helm chart tests render the chart (they skip without helm)
         with:
           version: v3.16.4
@@ -38,9 +35,9 @@ jobs:
       - name: Run the test suite
         run: python -m pytest -q -p no:cacheprovider tests
 
-  browser:
-    name: Console in a real browser (Chrome, axe-core)
-    runs-on: ubuntu-22.04
+  models:
+    name: Models (Python 3.8, ONNX = TensorFlow/torch)
+    runs-on: ubuntu-22.04          # Python 3.8: the models were trained and are converted with these versions
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -48,16 +45,32 @@ jobs:
         with:
           python-version: "3.8"
           cache: pip
+          cache-dependency-path: requirements-train-py38.txt
+      - name: Install (CPU-only PyTorch, the rest pinned)
+        run: |
+          pip install "torch==2.1.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
+          grep -v '^torch==' requirements-train-py38.txt > /tmp/req.txt
+          pip install -r /tmp/req.txt onnxruntime==1.19.2
+      - name: The ONNX models give the same scores as the original models
+        run: python -m pytest -q -p no:cacheprovider tests/test_onnx_equivalence.py tests/test_detectors.py tests/test_pod_failure_gate.py tests/test_repository.py tests/test_keras_compat.py
+
+  browser:
+    name: Console in a real browser (Chrome, axe-core)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
           cache-dependency-path: requirements.txt
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install (CPU-only PyTorch, the rest pinned)
-        run: |
-          pip install "torch==2.1.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
-          grep -v -E '^(torch==|pytest)' requirements.txt > /tmp/req.txt
-          pip install -r /tmp/req.txt
-      - name: Browser end-to-end test (sign-in, approvals, receipts, roles, accessibility)
+      - name: Install (no TensorFlow, no torch)
+        run: grep -v '^pytest' requirements.txt > /tmp/req.txt && pip install -r /tmp/req.txt
+      - name: Browser end-to-end test (sign-in, SSO button, approvals, receipts, roles, accessibility)
         run: node tests/e2e/console_e2e.mjs --python python --edge "$(command -v google-chrome)"
 
   image:

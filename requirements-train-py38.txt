@@ -1,0 +1,30 @@
+# Python 3.8 set for RETRAINING and CONVERTING the models (TensorFlow 2.13, torch 2.1.2) and for the equivalence
+# tests against them. Running Kavach needs only requirements.txt (Python 3.12, ONNX).
+# Kavach runtime (Python 3.8). Versions pinned: the saved scikit-learn / Keras / PyTorch
+# models in models/ were written with these versions and are hash-checked on load.
+numpy==1.24.3
+pandas==2.0.3
+scikit-learn==1.3.2
+imbalanced-learn==0.12.4
+joblib==1.4.2
+h5py==3.11.0
+tensorflow==2.13.0
+keras==2.13.1
+torch==2.1.2
+torch-geometric==2.6.1
+kubernetes==32.0.1
+PyYAML==6.0.2
+
+# production features (each one is off until its setting is on; see docs/PRODUCTION.md)
+protobuf==4.25.6          # TensorFlow 2.13 needs protobuf < 5
+grpcio==1.70.0            # Hubble Relay source
+pg8000==1.31.2            # Postgres state store (pure Python: no libpq)
+scramp==1.4.6             # pg8000 1.31 needs make_channel_binding, removed in scramp 1.5
+PyJWT==2.9.0              # console single sign-on (OIDC ID tokens)
+cryptography==44.0.0      # OIDC keys, Ed25519-signed proof bundles
+prometheus_client==0.21.1
+opentelemetry-sdk==1.24.0
+opentelemetry-exporter-otlp-proto-http==1.24.0
+
+# tests
+pytest==8.3.5

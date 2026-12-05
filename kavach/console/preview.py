@@ -2,7 +2,7 @@
 the recorded runs in runs/ are real.
 
     python -m kavach preview                     # http://127.0.0.1:8766, opens a browser
-    docker run --rm -p 127.0.0.1:8766:8766 kavach:0.6 preview --host 0.0.0.0
+    docker run --rm -p 127.0.0.1:8766:8766 ghcr.io/icemberg/kavach:0.7 preview --host 0.0.0.0
 
 It creates throw-away accounts in a temporary folder, one per role, and prints them:
     viewer / operator / approver / admin, all with the password "Kavach-preview-2026"

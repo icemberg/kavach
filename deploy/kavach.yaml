@@ -72,7 +72,7 @@ spec:
       securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: kavach
-          image: kavach:0.6
+          image: ghcr.io/icemberg/kavach:0.7
           imagePullPolicy: IfNotPresent
           # the image's ENTRYPOINT already loads /app/deploy/config.json (SIE, investigator, red-team gate)
           args: ["live", "--in-cluster", "--ticks", "0", "--mode", "$(MODE)", "--namespaces", "$(WATCH_NAMESPACES)"]
