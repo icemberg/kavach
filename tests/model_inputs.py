@@ -68,6 +68,31 @@ def scenario_resources() -> List[ResourceSample]:
     return out
 
 
+def run_scenario_detectors(repo) -> dict:
+    """Every model-backed detector on the scenario, end to end (features included): name -> signals."""
+    import dataclasses
+
+    from kavach.detectors.base import FlowBatch, PodBatch, ResourceBatch
+    from kavach.detectors.network import (FlowAnnDetector, FlowIsolationForestDetector, FlowRandomForestDetector,
+                                          TrafficGraphDetector)
+    from kavach.detectors.workload import PodFailureDetector, ResourceAnomalyDetector
+
+    flows, pods, res = scenario_flows(), scenario_pods(), scenario_resources()
+    later = [dataclasses.replace(p, restarts=p.restarts + 1, timestamp=p.timestamp + 15) for p in pods]
+    half = len(flows) // 2
+    runs = {FlowAnnDetector: [FlowBatch(flows)], FlowRandomForestDetector: [FlowBatch(flows)],
+            FlowIsolationForestDetector: [FlowBatch(flows)],
+            TrafficGraphDetector: [FlowBatch(flows[:half]), FlowBatch(flows[half:])],
+            PodFailureDetector: [PodBatch(pods), PodBatch(later)],
+            ResourceAnomalyDetector: [ResourceBatch([s for s in res if s.timestamp == t])
+                                      for t in sorted({s.timestamp for s in res})]}
+    out = {}
+    for cls, batches in runs.items():
+        det = cls(repo)
+        out[cls.__name__] = [s for b in batches for s in det.detect(b)]
+    return out
+
+
 # ------------------------------------------------------------------------ random, in the valid range
 def _log_uniform(rng, hi: float, n: int) -> np.ndarray:
     return np.expm1(rng.uniform(0, np.log1p(hi), n))

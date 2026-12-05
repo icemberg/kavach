@@ -175,6 +175,19 @@ def test_detectors_run_on_onnx_without_tensorflow_or_torch(repo):
     assert all(0.0 <= s.score <= 1.0 for s in out)
 
 
+@needs_ort
+def test_replay_every_model_detector_end_to_end_as_on_py38(repo, ref):
+    """Features + model + signal, on this Python / pandas / runtime, vs the original frameworks on Python 3.8."""
+    now = mi.run_scenario_detectors(repo)
+    assert set(now) == set(ref["detectors"])
+    for name, old in ref["detectors"].items():
+        new = [[s.detector, s.subject.name, s.label, s.score, s.is_anomaly] for s in now[name]]
+        assert [o[:3] + o[4:] for o in old] == [n[:3] + n[4:] for n in new], name  # who, what, decision
+        diff = max(abs(o[3] - n[3]) for o, n in zip(old, new))
+        print(f"\n  EQUIV detector replay {name}: {len(new)} signals, same decisions, max |score diff| {diff:.3g}")
+        assert diff < TOL, name
+
+
 # ------------------------------------------------------------------ live comparison (Python 3.8: TF / torch present)
 @pytest.fixture(scope="module")
 def keras_models(repo):

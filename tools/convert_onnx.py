@@ -158,7 +158,15 @@ def write_reference(seed: int = 20261205) -> None:
     embed_in = rng.normal(size=(3, inj["embed_clf"].n_features_in_)).astype(np.float32)
     embed_in /= np.linalg.norm(embed_in, axis=1, keepdims=True)
 
+    os.environ["KAVACH_ONNX"] = "0"  # the detectors on their original frameworks
+    try:
+        detectors = {name: [[s.detector, s.subject.name, s.label, s.score, s.is_anomaly] for s in sigs]
+                     for name, sigs in mi.run_scenario_detectors(repo).items()}
+    finally:
+        del os.environ["KAVACH_ONNX"]
+
     ref = {
+        "detectors": detectors,
         "made_with": {"python": platform.python_version(), "numpy": np.__version__, "sklearn": sklearn.__version__,
                       "tensorflow": tf.__version__, "torch": torch.__version__},
         "flow": {"columns": list(F.FLOW_FEATURES), "rows": L(flows.to_numpy()), "ann_scaled": L(scaled),
