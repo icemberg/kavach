@@ -33,7 +33,7 @@ from kavach.ports import (
     ApprovalPort, AuditLog, ClusterPort, EventSource, FlowSource, LogSource, NodeSource, PlannerPort, PodSource,
     ResourceSource, ServiceSource, StorageSource,
 )
-from kavach.remedies.catalog import QUARANTINE_LABEL
+from kavach.remedies.catalog import QUARANTINE_LABEL, QUARANTINE_POLICY
 from kavach.rootcause import RootCauseLocalizer
 from kavach.proof import write_bundle
 from kavach.remedies.base import RemedyError, _key as _change_key, undo_steps
@@ -182,6 +182,8 @@ class Controller:
         # this long (Cilium lag + one 15 s tick). Kept short so real outages after release still count.
         self.quarantine_grace_s = 30.0
         self._quarantined_seen: Dict[str, float] = {}  # pod IP -> last time it was seen quarantined
+        self._released_seen: Dict[str, float] = {}  # pod IP -> when Kavach first saw its quarantine lifted
+        self._contained_noted: Set[str] = set()  # quarantined pods whose further alarms were noted once
 
     # ------------------------------------------------------------------ loop
     def run_forever(self, interval_s: float = 15.0) -> None:
@@ -215,6 +217,8 @@ class Controller:
             key = _watch_key(incident.subject, incident.signals)
             if key in self._open:
                 continue  # a fix for this subject is already being verified
+            if self._contained(incident):
+                continue  # Kavach quarantined this pod: it is contained and waits for a person
             if time.time() - self._escalated.get(key, float("-inf")) < self.escalation_cooldown_s:
                 told = self._escalated_labels.get(key)
                 if told is None or _labels(incident.signals) <= told:
@@ -306,6 +310,30 @@ class Controller:
             self.audit.record("source_error", {"source": name, "error": f"{type(e).__name__}: {str(e)[:200]}"})
             return []
 
+    def _contained(self, incident: Incident) -> bool:
+        """A pod under Kavach's own quarantine is contained: what it still does (an attack that keeps running uses
+        CPU, its traffic is dropped) is the incident already fixed, not a new one. Found live (2026-12-06): the SYN
+        flood kept the quarantined pod's CPU high and Kavach opened a second incident for it. Noted once in the audit
+        log; a person lifts the quarantine, and from then on the pod is watched as usual."""
+        subj = incident.subject
+        if subj.kind is not SubjectKind.POD:
+            return False
+        try:
+            live = self.cluster.get("Pod", subj.name, subj.namespace) or {}
+        except Exception:  # noqa: BLE001 - not known: handle the incident as usual
+            return False
+        labelled = ((live.get("metadata") or {}).get("labels") or {}).get(QUARANTINE_LABEL) == "true"
+        if not labelled or self.cluster.get("NetworkPolicy", QUARANTINE_POLICY, subj.namespace) is None:
+            self._contained_noted.discard(subj.key())  # not (or no longer fully) quarantined: watched as usual
+            return False
+        if subj.key() not in self._contained_noted:
+            self._contained_noted.add(subj.key())
+            self.audit.record("contained", {"incident": incident.id, "subject": subj.key(),
+                                            "labels": sorted(_labels(incident.signals)),
+                                            "reason": "the pod is under Kavach's quarantine: further alarms are the "
+                                                      "contained problem, not a new one (a person lifts the quarantine)"})
+        return True
+
     def _not_quarantined(self, dropped, now: Optional[float] = None):
         """Traffic Kavach itself cut (quarantined pods) is a fix working, not an outage.
         That includes drops reported shortly AFTER the quarantine was lifted (found live)."""
@@ -315,8 +343,15 @@ class Controller:
             pod = self.cluster.resolve_ip(ip)
             if pod is not None and pod.labels.get(QUARANTINE_LABEL) == "true":
                 self._quarantined_seen[ip] = now
+                self._released_seen.pop(ip, None)
                 return True
-            return now - self._quarantined_seen.get(ip, float("-inf")) <= self.quarantine_grace_s
+            if ip not in self._quarantined_seen:
+                return False
+            # The grace starts when Kavach first SEES the quarantine gone, not at the last tick that saw it: ticks
+            # can be 40 s apart (an investigation), and the first poll after the release still holds the drops
+            # of the quarantine (found live, 2026-12-06: "connectivity loss" on the pod a person had just released).
+            released = self._released_seen.setdefault(ip, now)
+            return now - released <= self.quarantine_grace_s
 
         return {k: n for k, n in dropped.items() if not quarantined(k[0]) and not quarantined(k[2])}
 

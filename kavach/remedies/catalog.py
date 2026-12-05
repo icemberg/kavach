@@ -17,6 +17,7 @@ from kavach.ports import ClusterPort
 from kavach.remedies.base import Remedy, RemedyError, managed_metadata
 
 QUARANTINE_LABEL = "kavach.io/quarantine"
+QUARANTINE_POLICY = "kavach-quarantine"
 
 
 def _np(name: str, ns: str, plan: RemedyPlan, spec: Dict) -> ResourceChange:
@@ -66,7 +67,7 @@ class IsolatePod(Remedy):
             raise RemedyError(f"pod {p['namespace']}/{p['pod']} not found")
         spec = {"podSelector": {"matchLabels": {QUARANTINE_LABEL: "true"}}, "policyTypes": ["Ingress", "Egress"]}
         return [
-            _np("kavach-quarantine", p["namespace"], plan, spec),
+            _np(QUARANTINE_POLICY, p["namespace"], plan, spec),
             ResourceChange("Pod", p["pod"], p["namespace"], "patch", {"metadata": {"labels": {QUARANTINE_LABEL: "true"}}}),
         ]
 

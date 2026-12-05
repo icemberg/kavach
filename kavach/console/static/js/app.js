@@ -316,8 +316,12 @@ function appendLog(events) {
     } else if (e.kind === "tick") {
       const act = e.data && e.data.counts && Object.keys(e.data.counts).length;
       log.append(el("div", { class: "tick" + (act ? " act" : ""), text: e.text.trimStart() }));
+    } else if (e.kind === "receipt" && !(e.data && e.data.incident)) {
+      // A message without an incident (no receipt to open): a plain line, never "Fix receipt undefined" (found in
+      // the 2026-12-06 recording).
+      log.append(el("div", { class: "line", text: e.text }));
     } else if (e.kind === "receipt") {
-      const m = /Outcome:\s*([^*\n]+)/.exec((e.data && e.data.markdown) || e.text);
+      const m =/Outcome:\s*([^*\n]+)/.exec((e.data && e.data.markdown) || e.text);
       const outcome = m ? m[1].trim() : "";
       const run = S.state && S.state.run;
       log.append(el("div", { class: "receipt" }, el("span", { text: `Fix receipt ${e.data.incident}` }),

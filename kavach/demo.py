@@ -457,7 +457,7 @@ class Demo:
         finally:
             attack.kill()
             self.kubectl("-n", ns, "exec", "deploy/batch", "--", "sh", "-c", "pkill -f scapy; true")
-        outcome = self.show_receipt(f"pod:{ns}/batch")
+        outcome = self.show_receipt(f"pod:{ns}/batch", ("verify_eventual", "rollback"))  # the fixed incident
         self.result("8 SYN flood", ok and outcome == "FIXED AND VERIFIED")
         pod = next((p.name for p in self.cluster.pods(ns) if p.labels.get("app") == "batch"), None)
         self.cluster.remove_managed("NetworkPolicy", "kavach-quarantine", ns)
@@ -500,9 +500,10 @@ class Demo:
             ok = self.run_until(lambda: bool(warned_now()), "failures rising", 12, before_tick=degrade)
             warned = warned_now()
             if warned:
+                self.show_receipt(f"pod:{ns}/web-", ("escalate",))  # the receipt of this incident (it can be opened)
                 reason = warned[-1].get("reason", "")
                 rule = reason.split("| rule check: ", 1)[-1]  # the rule's warning and next check, not the LLM's guess
-                self.emit("receipt", "\nWARNED BEFORE THE OUTAGE: " + rule[:400])
+                self.line("\nWARNED BEFORE THE OUTAGE: " + rule[:400])
             self.result("9 failures rising", ok and bool(warned))
         finally:
             iptables("iptables -D INPUT -p tcp --syn --dport 8080 -j KV-RISE; iptables -F KV-RISE; iptables -X KV-RISE; true")
