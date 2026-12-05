@@ -1,0 +1,171 @@
+# Kavach Helm chart. Secret VALUES never go in this file: give the name of a Secret you created
+# (the existingSecret pattern) and the chart only references it.
+
+image:
+  repository: ghcr.io/icemberg/kavach
+  tag: "0.6"            # default: .Chart.AppVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# The kill switch. observe: detect and report only. suggest: also plan, guard and dry-run every fix, change
+# nothing. enforce: apply approved fixes (a person approves each change unless config.approval_mode says else).
+mode: suggest
+
+# Namespaces whose workloads and traffic Kavach watches (passed as --namespaces).
+watchNamespaces:
+  - shop
+
+# One replica by default: two active agents would plan the same fix twice. More than one replica needs
+# leaderElection.enabled (one leader acts, the others wait). With more than one replica each pod gets its own
+# emptyDir for /data (the heartbeat and local files must not be shared): keep durable state in Postgres.
+replicaCount: 1
+
+leaderElection:
+  enabled: false
+  leaseName: ""                # default: the release full name
+  leaseDurationSeconds: 15
+  renewDeadlineSeconds: 10
+  retryPeriodSeconds: 2
+
+# More than one shard: a StatefulSet with one pod per shard. Each pod gets KAVACH_SHARDS (the count) and
+# KAVACH_SHARD_INDEX (its ordinal, 0..shards-1, from the pod label apps.kubernetes.io/pod-index, Kubernetes
+# >= 1.28; on older clusters it is empty and the agent takes the ordinal from the end of POD_NAME).
+# Sharding and leader election are exclusive.
+sharding:
+  shards: 1
+
+# The agent's settings file (kavach/bootstrap.py Settings), mounted as /etc/kavach/config.json.
+# "mode" is set from .Values.mode; the release namespace is always added to protected_namespaces.
+# Only Settings keys are allowed: an unknown key stops the agent at start-up.
+config:
+  auto_approve_max_risk: low
+  max_actions_per_hour: 10
+  cooldown_seconds: 600
+  min_confidence: 0.5
+  protected_namespaces:
+    - kube-system
+    - kube-public
+    - kube-node-lease
+  approval_mode: strict
+  sie: serverless
+  guard_health_gate: true
+  investigator_model: "Qwen/Qwen3.8-27B-FP8,deepseek-ai/DeepSeek-V4.1-Flash-1017"
+
+# /data: audit log, incident memory, autonomy ledger, heartbeat. Used only with one replica (or per shard).
+persistence:
+  enabled: true
+  existingClaim: ""            # single replica only
+  storageClass: ""             # "" = the cluster default; "-" = no storage class
+  accessModes:
+    - ReadWriteOnce
+  size: 256Mi
+
+# Superlinked SIE API key (SIE models and the LLM investigator). Create the Secret yourself:
+#   kubectl -n kavach create secret generic kavach-sie --from-literal=SIE_API_KEY=<key>
+sie:
+  existingSecret: ""
+  secretKey: SIE_API_KEY
+
+# Postgres DSN for shared state (KAVACH_POSTGRES_DSN). Create the Secret yourself:
+#   kubectl -n kavach create secret generic kavach-postgres --from-literal=dsn='postgresql://...'
+postgres:
+  existingSecret: ""
+  secretKey: dsn
+
+# OpenID Connect sign-in for the console (KAVACH_OIDC_*). The client secret comes from existingSecret.
+oidc:
+  enabled: false
+  issuerUrl: ""
+  clientId: ""
+  existingSecret: ""
+  clientSecretKey: client-secret
+  redirectUrl: ""
+  scopes:
+    - openid
+    - profile
+    - email
+  roleClaim: groups
+
+metrics:
+  enabled: true
+  port: 9102
+  serviceMonitor:              # needs the Prometheus Operator CRDs
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    labels: {}
+  podMonitor:                  # needs the Prometheus Operator CRDs
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    labels: {}
+
+# OpenTelemetry traces over OTLP/HTTP, e.g. http://otel-collector.observability:4318 ("" = off).
+tracing:
+  endpoint: ""
+  serviceName: kavach
+
+# The web console port (Service port "console"; the Ingress points at it).
+console:
+  enabled: true
+  port: 8765
+
+service:
+  type: ClusterIP
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: kavach.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: kavach-console-tls
+  #    hosts:
+  #      - kavach.example.com
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+rbac:
+  create: true
+
+# Hubble and the packet counters are read in the Cilium agent pods: a Role that allows exec into pods of
+# that namespace only. Hubble Relay (gRPC) avoids this permission in production.
+cilium:
+  execRole: true
+  namespace: kube-system
+
+probes:
+  heartbeatMaxAgeSeconds: 180
+  startup:
+    periodSeconds: 15
+    failureThreshold: 40       # start-up (models, SIE warm-up, the first red team) may take 10 minutes
+  liveness:
+    periodSeconds: 30
+    failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 200m
+    memory: 768Mi
+  limits:
+    cpu: "1"
+    memory: 1536Mi
+
+podAnnotations: {}
+podLabels: {}
+extraEnv: []
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}

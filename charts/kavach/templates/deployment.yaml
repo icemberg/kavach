@@ -1,0 +1,26 @@
+{{- include "kavach.validate" . }}
+{{- if not (include "kavach.sharded" .) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kavach.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+spec:
+  replicas: {{ int .Values.replicaCount }}
+  strategy:
+    {{- if eq (int .Values.replicaCount) 1 }}
+    type: Recreate               # one agent at a time; the RWO data volume moves to the new pod
+    {{- else }}
+    type: RollingUpdate          # leader election: a standby takes the lease while a pod is replaced
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+    {{- end }}
+  selector:
+    matchLabels:
+      {{- include "kavach.selectorLabels" . | nindent 6 }}
+  template:
+    {{- include "kavach.podTemplate" . | nindent 4 }}
+{{- end }}

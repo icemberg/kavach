@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kavach.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+data:
+  config.json: |
+    {{- include "kavach.configJson" . | nindent 4 }}

@@ -1,0 +1,63 @@
+Kavach {{ .Chart.AppVersion }} is installed in namespace {{ .Release.Namespace }}.
+
+Mode: {{ .Values.mode }}{{ if eq .Values.mode "observe" }} (detect and report only){{ else if eq .Values.mode "suggest" }} (plan, guard and dry-run every fix; nothing in the cluster changes){{ else }} (approved fixes are APPLIED; approval_mode={{ .Values.config.approval_mode }}){{ end }}
+Watched namespaces: {{ join ", " .Values.watchNamespaces }}
+{{- if include "kavach.sharded" . }}
+Shards: {{ .Values.sharding.shards }} (StatefulSet {{ include "kavach.fullname" . }}; each pod reads KAVACH_SHARDS and KAVACH_SHARD_INDEX)
+{{- else if gt (int .Values.replicaCount) 1 }}
+Replicas: {{ .Values.replicaCount }} with leader election (Lease {{ include "kavach.leaseName" . }}): one replica acts, the others wait.
+{{- end }}
+
+Follow the agent:
+{{- if include "kavach.sharded" . }}
+  kubectl -n {{ .Release.Namespace }} logs statefulset/{{ include "kavach.fullname" . }} -f
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "kavach.fullname" . }} -f
+{{- end }}
+{{- if .Values.metrics.enabled }}
+
+Metrics (Prometheus text format):
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kavach.fullname" . }} {{ .Values.metrics.port }}:metrics
+  curl -s http://127.0.0.1:{{ .Values.metrics.port }}/metrics | grep ^kavach_
+Grafana dashboard: deploy/grafana/kavach-dashboard.json in the Kavach repository.
+{{- end }}
+{{- if .Values.console.enabled }}
+
+Console:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  {{ if $.Values.ingress.tls }}https{{ else }}http{{ end }}://{{ .host }}/
+{{- end }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kavach.fullname" . }} {{ .Values.console.port }}:console
+{{- end }}
+{{- end }}
+
+Secrets are referenced, never stored by this chart:
+{{- if .Values.sie.existingSecret }}
+  SIE_API_KEY          <- Secret {{ .Values.sie.existingSecret }} key {{ .Values.sie.secretKey }}
+{{- else }}
+  SIE_API_KEY          not set: config sie=local (offline stand-ins) and the LLM investigator is off. To set it:
+    kubectl -n {{ .Release.Namespace }} create secret generic kavach-sie --from-literal=SIE_API_KEY=<key>
+    helm upgrade {{ .Release.Name }} <chart> --reuse-values --set sie.existingSecret=kavach-sie
+{{- end }}
+{{- if .Values.postgres.existingSecret }}
+  KAVACH_POSTGRES_DSN  <- Secret {{ .Values.postgres.existingSecret }} key {{ .Values.postgres.secretKey }}
+{{- end }}
+{{- if .Values.oidc.enabled }}
+  KAVACH_OIDC_CLIENT_SECRET <- Secret {{ .Values.oidc.existingSecret }} key {{ .Values.oidc.clientSecretKey }}
+{{- end }}
+{{- if and .Values.ingress.enabled (not .Values.ingress.tls) }}
+
+WARNING: the console Ingress has no TLS. Passwords and session cookies would travel in clear text: set ingress.tls.
+{{- end }}
+{{- if and (gt (int .Values.replicaCount) 1) (not .Values.postgres.existingSecret) }}
+
+WARNING: with {{ .Values.replicaCount }} replicas each pod keeps /data in an emptyDir (lost on restart, not shared).
+Set postgres.existingSecret to keep the audit trail and incident memory across failovers.
+{{- end }}
+{{- if eq .Values.mode "enforce" }}
+
+WARNING: enforce mode. Kavach applies approved fixes. Go back to suggest at any time:
+  helm upgrade {{ .Release.Name }} <chart> --reuse-values --set mode=suggest
+{{- end }}

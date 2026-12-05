@@ -1,0 +1,19 @@
+apiVersion: v2
+name: kavach
+description: >-
+  Kavach, an on-call agent for Kubernetes: it detects, finds the cause, asks a person and proves each fix.
+  Default mode is suggest (nothing in the cluster changes without a person).
+type: application
+version: 0.6.0
+appVersion: "0.6"
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/icemberg/kavach
+sources:
+  - https://github.com/icemberg/kavach
+keywords:
+  - kubernetes
+  - remediation
+  - sre
+  - security
+annotations:
+  licenses: Apache-2.0

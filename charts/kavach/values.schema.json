@@ -1,0 +1,238 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Kavach chart values",
+  "type": "object",
+  "required": ["image", "mode", "watchNamespaces", "replicaCount", "leaderElection", "sharding", "config", "persistence", "metrics"],
+  "definitions": {
+    "secretRef": {
+      "description": "A reference to a Secret you created. The chart never takes the secret value itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {"type": "string", "description": "Name of an existing Secret in the release namespace (\"\" = not used)."},
+        "secretKey": {"type": "string", "minLength": 1}
+      }
+    },
+    "duration": {"type": "string", "pattern": "^[0-9]+(ms|s|m|h)$"},
+    "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+  },
+  "properties": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "pullPolicy"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string"},
+        "pullPolicy": {"type": "string", "enum": ["Always", "IfNotPresent", "Never"]}
+      }
+    },
+    "imagePullSecrets": {"type": "array"},
+    "nameOverride": {"type": "string"},
+    "fullnameOverride": {"type": "string"},
+    "mode": {
+      "description": "The kill switch: observe (detect, report), suggest (plan and dry-run, change nothing), enforce (apply approved fixes).",
+      "type": "string",
+      "enum": ["observe", "suggest", "enforce"]
+    },
+    "watchNamespaces": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"}
+    },
+    "replicaCount": {"type": "integer", "minimum": 1, "description": "More than 1 needs leaderElection.enabled."},
+    "leaderElection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "leaseName": {"type": "string"},
+        "leaseDurationSeconds": {"type": "integer", "minimum": 1},
+        "renewDeadlineSeconds": {"type": "integer", "minimum": 1},
+        "retryPeriodSeconds": {"type": "integer", "minimum": 1}
+      }
+    },
+    "sharding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shards": {"type": "integer", "minimum": 1, "maximum": 64, "description": "More than 1: a StatefulSet, one pod per shard (KAVACH_SHARDS, KAVACH_SHARD_INDEX)."}
+      }
+    },
+    "config": {
+      "description": "kavach/bootstrap.py Settings. Unknown keys stop the agent at start-up.",
+      "type": "object",
+      "properties": {
+        "mode": {"not": {}, "description": "Set by .Values.mode, not here."},
+        "auto_approve_max_risk": {"type": "string", "enum": ["low", "medium", "high"]},
+        "approval_mode": {"type": "string", "enum": ["strict", "risk", "earned"]},
+        "sie": {"type": "string", "enum": ["local", "serverless"]},
+        "max_actions_per_hour": {"type": "integer", "minimum": 0},
+        "cooldown_seconds": {"type": "number", "minimum": 0},
+        "min_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "protected_namespaces": {"type": "array", "items": {"type": "string"}},
+        "guard_health_gate": {"type": "boolean"},
+        "investigator_model": {"type": "string"},
+        "investigations_per_hour": {"type": "integer", "minimum": 0},
+        "sie_max_requests_per_hour": {"type": "integer", "minimum": 0},
+        "plan_review": {"type": "boolean"},
+        "earned_autonomy": {"type": "boolean"},
+        "earn_after": {"type": "integer", "minimum": 1}
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "existingClaim": {"type": "string"},
+        "storageClass": {"type": "string"},
+        "accessModes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "enum": ["ReadWriteOnce", "ReadWriteOncePod", "ReadWriteMany", "ReadOnlyMany"]}
+        },
+        "size": {"type": "string", "pattern": "^[0-9]+(Ki|Mi|Gi|Ti|K|M|G|T)?$"}
+      }
+    },
+    "sie": {"$ref": "#/definitions/secretRef"},
+    "postgres": {"$ref": "#/definitions/secretRef"},
+    "oidc": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "issuerUrl": {"type": "string"},
+        "clientId": {"type": "string"},
+        "existingSecret": {"type": "string"},
+        "clientSecretKey": {"type": "string", "minLength": 1},
+        "redirectUrl": {"type": "string"},
+        "scopes": {"type": "array", "items": {"type": "string"}},
+        "roleClaim": {"type": "string"}
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "port": {"$ref": "#/definitions/port"},
+        "serviceMonitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "interval": {"$ref": "#/definitions/duration"},
+            "scrapeTimeout": {"$ref": "#/definitions/duration"},
+            "labels": {"type": "object"}
+          }
+        },
+        "podMonitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "interval": {"$ref": "#/definitions/duration"},
+            "scrapeTimeout": {"$ref": "#/definitions/duration"},
+            "labels": {"type": "object"}
+          }
+        }
+      }
+    },
+    "tracing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {"type": "string", "description": "OTLP/HTTP base URL, e.g. http://otel-collector:4318 (\"\" = off)."},
+        "serviceName": {"type": "string", "minLength": 1}
+      }
+    },
+    "console": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "port": {"$ref": "#/definitions/port"}
+      }
+    },
+    "service": {
+      "type": "object",
+      "properties": {
+        "type": {"type": "string", "enum": ["ClusterIP", "NodePort", "LoadBalancer"]},
+        "annotations": {"type": "object"}
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "className": {"type": "string"},
+        "annotations": {"type": "object"},
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["host"],
+            "properties": {
+              "host": {"type": "string"},
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["path"],
+                  "properties": {
+                    "path": {"type": "string"},
+                    "pathType": {"type": "string", "enum": ["Prefix", "Exact", "ImplementationSpecific"]}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["secretName", "hosts"],
+            "properties": {
+              "secretName": {"type": "string", "minLength": 1},
+              "hosts": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": {"type": "boolean"},
+        "name": {"type": "string"},
+        "annotations": {"type": "object"}
+      }
+    },
+    "rbac": {"type": "object", "properties": {"create": {"type": "boolean"}}},
+    "cilium": {
+      "type": "object",
+      "properties": {
+        "execRole": {"type": "boolean"},
+        "namespace": {"type": "string"}
+      }
+    },
+    "probes": {
+      "type": "object",
+      "properties": {
+        "heartbeatMaxAgeSeconds": {"type": "integer", "minimum": 30},
+        "startup": {"type": "object"},
+        "liveness": {"type": "object"}
+      }
+    },
+    "resources": {"type": "object"},
+    "podAnnotations": {"type": "object"},
+    "podLabels": {"type": "object"},
+    "extraEnv": {"type": "array"},
+    "priorityClassName": {"type": "string"},
+    "nodeSelector": {"type": "object"},
+    "tolerations": {"type": "array"},
+    "affinity": {"type": "object"}
+  }
+}

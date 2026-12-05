@@ -1,0 +1,51 @@
+{{- if or .Values.metrics.enabled .Values.console.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kavach.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "kavach.selectorLabels" . | nindent 4 }}
+  ports:
+    {{- if .Values.metrics.enabled }}
+    - name: metrics
+      port: {{ int .Values.metrics.port }}
+      targetPort: metrics
+      protocol: TCP
+    {{- end }}
+    {{- if .Values.console.enabled }}
+    - name: console
+      port: {{ int .Values.console.port }}
+      targetPort: console
+      protocol: TCP
+    {{- end }}
+{{- end }}
+{{- if include "kavach.sharded" . }}
+---
+# Stable network identity of the shards (kavach-0, kavach-1, ...): the StatefulSet's serviceName.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kavach.fullname" . }}-headless
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "kavach.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: metrics
+      port: {{ int .Values.metrics.port }}
+      targetPort: {{ int .Values.metrics.port }}
+      protocol: TCP
+{{- end }}

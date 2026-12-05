@@ -1,0 +1,137 @@
+{{- if .Values.rbac.create }}
+# Least privilege (same rules as deploy/rbac.yaml):
+# - read pods everywhere (IP -> pod resolution); patch pod labels (quarantine)
+# - patch deployments (scale, limits, rollout restart); read replicasets (rollout history for rollout_undo)
+# - create/patch networkpolicies; delete only to undo policies Kavach created (the code refuses to delete
+#   anything without its managed-by label)
+# - patch ingress annotations (rate limit); patch nodes only to cordon/uncordon
+# - read events, endpoints and pod logs (service-disruption detectors)
+# - NO delete on pods/deployments/services, NO secrets, NO RBAC objects
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "kavach.fullname" . }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: [""]
+    resources: ["services", "events", "endpoints"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["resourcequotas", "limitranges"]   # LLM investigator - read only
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]      # log_errors detector and LLM investigator - read only
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["nodes"]         # patch only for cordon_node (spec.unschedulable), a HIGH-risk remedy
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: [""]
+    resources: ["nodes/proxy"]   # kubelet /stats/summary (disk use) - read only
+    verbs: ["get"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]   # rollout history for rollout_undo - read only
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "kavach.fullname" . }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kavach.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: ClusterRole
+  name: {{ include "kavach.fullname" . }}
+  apiGroup: rbac.authorization.k8s.io
+{{- if .Values.cilium.execRole }}
+---
+# Hubble and the packet counters are read inside the Cilium agent pods. This Role allows exec into pods of
+# that namespace ONLY; Kavach runs two fixed read commands there (`hubble observe` and a read of
+# /sys/class/net/lxc*/statistics). Hubble Relay (gRPC) avoids this permission in production.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "kavach.fullname" . }}-cilium-read
+  namespace: {{ .Values.cilium.namespace }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kavach.fullname" . }}-cilium-read
+  namespace: {{ .Values.cilium.namespace }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kavach.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ include "kavach.fullname" . }}-cilium-read
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
+{{- if .Values.leaderElection.enabled }}
+---
+# Leader election: one Lease in the release namespace. "create" cannot be limited to a name; reading and
+# renewing are limited to this release's Lease.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "kavach.fullname" . }}-leader-election
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["create"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames: [{{ include "kavach.leaseName" . | quote }}]
+    verbs: ["get", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kavach.fullname" . }}-leader-election
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "kavach.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kavach.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ include "kavach.fullname" . }}-leader-election
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
+{{- end }}
