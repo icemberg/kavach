@@ -61,24 +61,44 @@ def summarize(inc: Incident, d: Diagnosis) -> str:
     return ", ".join(dict.fromkeys(parts))  # keep order, drop repeats
 
 
+class JsonlMemoryStore:
+    """Default store: one JSON object per line, append-only."""
+
+    def __init__(self, path: Path):
+        self.path = Path(path)
+
+    def load(self) -> List[Memory]:
+        if not self.path.exists():
+            return []
+        return [Memory(**json.loads(line)) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def append(self, m: Memory) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(asdict(m)) + "\n")
+
+
 class IncidentMemory:
+    """`store`: anything with load() -> List[Memory] and append(Memory), e.g. a Postgres table shared by several
+    replicas. Without one, `path` gives the JSONL file store; with neither, memory lives in this process only."""
+
     def __init__(self, sie: SiePort, path: Optional[Path] = None, min_similarity: float = 0.8,
-                 block_similarity: float = 0.95):
+                 block_similarity: float = 0.95, store=None):
         self.sie, self.path = sie, Path(path) if path else None
         self.min_similarity, self.block_similarity = min_similarity, block_similarity
-        self.items: List[Memory] = []
-        if self.path and self.path.exists():
-            for line in self.path.read_text(encoding="utf-8").splitlines():
-                if line.strip():
-                    self.items.append(Memory(**json.loads(line)))
+        self.store = store if store is not None else (JsonlMemoryStore(self.path) if self.path else None)
+        self.items: List[Memory] = self.store.load() if self.store else []
+
+    def refresh(self) -> None:
+        """Re-read the store (a standby replica that just became leader sees what the old leader learnt)."""
+        if self.store:
+            self.items = self.store.load()
 
     def remember(self, incident_id: str, summary: str, remedy: str, outcome: str) -> None:
         m = Memory(incident_id, summary, remedy, outcome, time.time(), self.sie.encode(summary))
         self.items.append(m)
-        if self.path:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.path, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(asdict(m)) + "\n")
+        if self.store:
+            self.store.append(m)
 
     def similar(self, summary: str, k: int = 3) -> List[Match]:
         if not self.items:

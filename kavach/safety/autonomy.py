@@ -21,6 +21,22 @@ from kavach.domain.models import Risk
 _ORDER = {Risk.LOW: 0, Risk.MEDIUM: 1, Risk.HIGH: 2}
 
 
+def new_entry() -> Dict:
+    return {"verified": 0, "rolled_back": 0, "streak": 0, "events": []}
+
+
+def apply_outcome(e: Dict, verified: bool, incident: str = "") -> Dict:
+    """One verified fix or one rollback, applied to a ledger entry (shared by the file and Postgres ledgers)."""
+    if verified:
+        e["verified"] += 1
+        e["streak"] += 1
+    else:
+        e["rolled_back"] += 1
+        e["streak"] = 0
+    e["events"] = (e["events"] + [{"ts": time.time(), "verified": verified, "incident": incident}])[-20:]
+    return e
+
+
 class AutonomyLedger:
     def __init__(self, path: Optional[Path] = None):
         self.path = Path(path) if path else None
@@ -29,17 +45,10 @@ class AutonomyLedger:
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
 
     def _entry(self, remedy: str) -> Dict:
-        return self.data.setdefault(remedy, {"verified": 0, "rolled_back": 0, "streak": 0, "events": []})
+        return self.data.setdefault(remedy, new_entry())
 
     def record(self, remedy: str, verified: bool, incident: str = "") -> None:
-        e = self._entry(remedy)
-        if verified:
-            e["verified"] += 1
-            e["streak"] += 1
-        else:
-            e["rolled_back"] += 1
-            e["streak"] = 0
-        e["events"] = (e["events"] + [{"ts": time.time(), "verified": verified, "incident": incident}])[-20:]
+        apply_outcome(self._entry(remedy), verified, incident)
         self.save()
 
     def streak(self, remedy: str) -> int:
