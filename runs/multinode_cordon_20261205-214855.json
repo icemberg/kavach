@@ -1,0 +1,30 @@
+{
+ "results": [
+  {
+   "check": "E NotReady worker -> cordon_node planned, approved and applied",
+   "pass": true,
+   "detail": "after 16 s"
+  },
+  {
+   "check": "E the worker is unschedulable after the fix",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "check": "E new pods go to the healthy node, not the cordoned one",
+   "pass": true,
+   "detail": "placed on ['kavach', 'kavach']"
+  },
+  {
+   "check": "E the audit log records how to undo it",
+   "pass": true,
+   "detail": "[{'kind': 'Node', 'name': 'kavach-m02', 'namespace': '', 'action': 'patch', 'patch': {'spec': {'unschedulable': None}}}]"
+  },
+  {
+   "check": "E after the undo the worker takes pods again",
+   "pass": true,
+   "detail": ""
+  }
+ ],
+ "audit": "D:\\kavach\\runs\\multinode-20261205-214829"
+}

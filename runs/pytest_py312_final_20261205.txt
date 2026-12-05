@@ -1,0 +1,33 @@
+........................................................................ [ 13%]
+........................................................................ [ 27%]
+........................................................................ [ 40%]
+.............................................................s.......... [ 54%]
+.....................................................ssss............... [ 67%]
+........................................................................ [ 81%]
+........................................................................ [ 95%]
+..........................                                               [100%]
+============================== warnings summary ===============================
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: Type google._upb._message.MessageMapContainer uses PyType_Spec with a metaclass that has custom tp_new. This is deprecated and will no longer be allowed in Python 3.14.
+
+<frozen importlib._bootstrap>:488
+  <frozen importlib._bootstrap>:488: DeprecationWarning: Type google._upb._message.ScalarMapContainer uses PyType_Spec with a metaclass that has custom tp_new. This is deprecated and will no longer be allowed in Python 3.14.
+
+tests/test_hubble_relay.py::test_relay_and_exec_sources_give_the_same_records
+tests/test_hubble_relay.py::test_request_follows_from_now_and_filters_the_watched_namespaces
+tests/test_hubble_relay.py::test_reconnects_from_the_newest_flow_without_counting_a_replay_twice
+tests/test_hubble_relay.py::test_relay_that_refuses_the_field_mask_gets_whole_flows
+tests/test_hubble_relay.py::test_node_status_and_lost_events_are_reported
+tests/test_hubble_relay.py::test_packet_counters_come_from_the_given_callable
+  C:\Users\ASUS\kavach-py312\Lib\site-packages\google\protobuf\internal\well_known_types.py:174: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+    self.FromDatetime(datetime.datetime.utcnow())
+
+tests/test_onnx_equivalence.py::test_detectors_run_on_onnx_without_tensorflow_or_torch
+tests/test_onnx_equivalence.py::test_replay_every_model_detector_end_to_end_as_on_py38
+tests/test_onnx_equivalence.py::test_replay_every_model_detector_end_to_end_as_on_py38
+tests/test_onnx_equivalence.py::test_replay_every_model_detector_end_to_end_as_on_py38
+  D:\kavach\kavach\detectors\features.py:96: FutureWarning: Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`
+    out = out.fillna(_MISSING)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+525 passed, 5 skipped, 12 warnings in 284.39s (0:04:44)
