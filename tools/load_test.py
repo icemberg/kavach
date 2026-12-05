@@ -142,13 +142,19 @@ def measure(ticks: int) -> dict:
 
     out["list"] = run("list", KubernetesPodSource([NS]), KubernetesEventSource([NS]))
     try:
-        from kavach.adapters.watch_cache import CachedEventSource, CachedPodSource
+        from kavach.adapters.watch_cache import CachedEventSource, CachedPodSource, WatchCache
     except ImportError:
         out["watch"] = "kavach/adapters/watch_cache.py not present"
         return out
-    pod_src, ev_src = CachedPodSource([NS]), CachedEventSource([NS])
-    time.sleep(10)  # the first list + watch fills the cache
-    out["watch"] = run("watch", pod_src, ev_src)
+    t0 = time.perf_counter()
+    cache = WatchCache([NS]).start()
+    synced = cache.wait_synced(180)  # the first list + watch fills the cache
+    out["watch_first_sync_s"] = round(time.perf_counter() - t0, 1)
+    print(f"  watch cache synced={synced} after {out['watch_first_sync_s']} s", flush=True)
+    try:
+        out["watch"] = run("watch", CachedPodSource(cache), CachedEventSource(cache))
+    finally:
+        cache.stop()
     return out
 
 

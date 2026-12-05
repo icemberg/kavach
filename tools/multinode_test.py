@@ -48,7 +48,7 @@ results = []
 
 
 def sh(*cmd, timeout=300):
-    out = subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout)
+    out = subprocess.run(list(cmd), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
     return (out.stdout + out.stderr).strip()
 
 
