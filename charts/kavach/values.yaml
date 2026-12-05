@@ -53,6 +53,8 @@ config:
   sie: serverless
   guard_health_gate: true
   investigator_model: "Qwen/Qwen3.8-27B-FP8,deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  # list + watch instead of listing every tick: 3,000 pods read in 0.07 s instead of 22.8 s (tools/load_test.py)
+  watch_cache: true
 
 # /data: audit log, incident memory, autonomy ledger, heartbeat. Used only with one replica (or per shard).
 persistence:
