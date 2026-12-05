@@ -520,13 +520,26 @@ def full_console_video(rec: dict, raw: Path) -> None:
         t = b
     if end - t > 0.5:
         spans.append((t, end, fast))
+    # A caption names the scene where its span starts: split spans at each scene start, so a real-time window that
+    # runs into the next scene (scene 9's end and the short summary) gets that scene's caption.
+    starts = [tt for tt, w in m if w.startswith("scene ") and w.endswith(" start")]
+    split = []
+    for a, b, speed in spans:
+        for s in [s for s in starts if a + 0.5 < s < b - 0.5]:
+            split.append((a, s, speed))
+            a = s
+        split.append((a, b, speed))
+    spans = split
+
+    second = next((tt for tt, w in m if w == "second session"), None)  # tools/splice_recording.py
 
     def scene_at(x):
         n = None
         for tt, w in m:
             if tt <= x + 0.5 and w.endswith(" start") and w.startswith("scene "):
                 n = int(w.split()[1])
-        return f"Scene {n} · {titles.get(n, '')}" if n else "Sign in · the console of the live minikube cluster"
+        later = " · second session, after a fix" if second is not None and x + 0.5 >= second else ""
+        return f"Scene {n} · {titles.get(n, '')}{later}" if n else "Sign in · the console of the live minikube cluster"
 
     work = REC / "_full"
     shutil.rmtree(work, ignore_errors=True)

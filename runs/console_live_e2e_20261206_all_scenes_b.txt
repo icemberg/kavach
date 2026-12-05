@@ -1,0 +1,104 @@
+      [mark] sign-in page
+PASS  live: approver signs in
+PASS  live: cluster ready  (context kavach, namespace shop)
+PASS  live: real pods listed
+      [mark] console ready
+      [mark] scene 1 start
+      ... scene 1: Not run, 0 s
+      ... scene 1: Not run, 1 s
+      ... scene 1: Not run, 31 s
+      ... scene 1: Not run, 60 s
+      ... scene 1: Running, 91 s
+      [mark] scene 1 end Passed
+PASS  live: scene 1 ends Passed, every request expected  (Passed, 0 approved, 0 unexpected, 113 s)
+      [mark] scene 2 start
+      ... scene 2: Running, 0 s
+      ... scene 2: Running, 1 s
+      [mark] scene 2 request isolate_pod pod:shop/batch-79f6d7fc77-7bk4k
+      scene 2: approved isolate_pod on pod:shop/batch-79f6d7fc77-7bk4k
+      [mark] scene 2 approved
+      ... scene 2: Running, 31 s
+      ... scene 2: Running, 60 s
+      [mark] scene 2 end Passed
+PASS  live: scene 2 ends Passed, every request expected  (Passed, 1 approved, 0 unexpected, 86 s)
+      [mark] scene 3 start
+      ... scene 3: Running, 0 s
+      ... scene 3: Running, 1 s
+      ... scene 3: Running, 30 s
+      [mark] scene 3 request set_resource_limits pod:shop/leaky-fb566b595-tl6xj
+      scene 3: approved set_resource_limits on pod:shop/leaky-fb566b595-tl6xj
+      [mark] scene 3 approved
+      ... scene 3: Running, 60 s
+      ... scene 3: Running, 91 s
+      [mark] scene 3 end Passed
+PASS  live: scene 3 ends Passed, every request expected  (Passed, 1 approved, 0 unexpected, 98 s)
+      [mark] scene 4 start
+      ... scene 4: Running, 0 s
+      ... scene 4: Running, 1 s
+      [mark] scene 4 request set_resource_limits pod:shop/diskfill-7f76c88f8-wl6cv
+      scene 4: approved set_resource_limits on pod:shop/diskfill-7f76c88f8-wl6cv
+      [mark] scene 4 approved
+      ... scene 4: Running, 30 s
+      ... scene 4: Running, 60 s
+      ... scene 4: Running, 61 s
+      ... scene 4: Running, 91 s
+      ... scene 4: Running, 121 s
+      [mark] scene 4 end Passed
+PASS  live: scene 4 ends Passed, every request expected  (Passed, 1 approved, 0 unexpected, 126 s)
+      [mark] scene 5 start
+      ... scene 5: Running, 0 s
+      ... scene 5: Running, 1 s
+      ... scene 5: Running, 31 s
+      ... scene 5: Running, 61 s
+      [mark] scene 5 end Passed
+PASS  live: scene 5 ends Passed, every request expected  (Passed, 0 approved, 0 unexpected, 84 s)
+      [mark] scene 6 start
+      ... scene 6: Running, 0 s
+      ... scene 6: Running, 1 s
+      ... scene 6: Running, 30 s
+      [mark] scene 6 request rollout_undo pod:shop/payments-75dc9fb444-q77t9
+      scene 6: approved rollout_undo on pod:shop/payments-75dc9fb444-q77t9
+      [mark] scene 6 approved
+      ... scene 6: Running, 61 s
+      ... scene 6: Running, 91 s
+      [mark] scene 6 end Passed
+PASS  live: scene 6 ends Passed, every request expected  (Passed, 1 approved, 0 unexpected, 104 s)
+      [mark] scene 7 start
+      ... scene 7: Running, 0 s
+      ... scene 7: Running, 1 s
+      ... scene 7: Running, 31 s
+      [mark] scene 7 end Passed
+PASS  live: scene 7 ends Passed, every request expected  (Passed, 0 approved, 0 unexpected, 62 s)
+      [mark] scene 8 start
+      ... scene 8: Running, 0 s
+      ... scene 8: Running, 1 s
+      ... scene 8: Running, 31 s
+      ... scene 8: Running, 60 s
+      ... scene 8: Running, 90 s
+      ... scene 8: Running, 121 s
+      ... scene 8: Running, 151 s
+      ... scene 8: Running, 181 s
+      [mark] scene 8 end Failed
+FAIL  live: scene 8 ends Passed, every request expected  (Failed, 0 approved, 0 unexpected, 202 s)
+      [mark] scene 9 start
+      ... scene 9: Running, 0 s
+      ... scene 9: Running, 1 s
+      ... scene 9: Running, 31 s
+      ... scene 9: Running, 60 s
+      ... scene 9: Running, 91 s
+      ... scene 9: Running, 121 s
+      ... scene 9: Running, 151 s
+      [mark] scene 9 end Passed
+PASS  live: scene 9 ends Passed, every request expected  (Passed, 0 approved, 0 unexpected, 175 s)
+      [mark] scene 10 start
+      ... scene 10: Running, 0 s
+      ... scene 10: Running, 1 s
+      [mark] scene 10 end Done
+PASS  live: scene 10 ends Done, every request expected  (Done, 0 approved, 0 unexpected, 6 s)
+      run: demo-20261206-011449; incidents: FIXED AND VERIFIED, FIXED AND VERIFIED, FIXED AND VERIFIED, SENT TO A PERSON, FIXED AND VERIFIED, SENT TO A PERSON, SENT TO A PERSON, SENT TO A PERSON; SIE: {"adapter":"SieServerless","requests":48,"cache_hits":54,"fallbacks":0,"budget_refusals":0,"errors":[]}
+PASS  accessibility (axe, WCAG 2.1 AA): live run, light
+PASS  live: no JavaScript or CSP errors in the page
+
+14/15 live browser checks passed
+      recording: 462 frames in docs/video/_recording
+exit=1

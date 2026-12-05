@@ -687,3 +687,45 @@ verified, scene 5 sent to a person, SIE 34 requests and 0 errors. The first two 
 Kavach was right both times: the demo's attacker pod ran `nmap` in a 128Mi pod and had been OOM-killed 12 times, and
 the shop's cache sidecar had a 32Mi limit and kept crashing. Both limits were raised in `deploy/demo/shop.yaml`; the
 logs of both attempts are kept (`runs/console_live_e2e_20261205_py312_try*.txt`).
+
+## 23. Ten demo scenes on the live cluster, and nine bugs they found (2026-12-06)
+
+Four scenes were added so the demo covers the main kinds of trouble, each with its fix or its hand-over to a person:
+6 a bad rollout (an image tag that does not exist: the investigator finds it, `rollout_undo` after approval), 7 a
+Service selector typo (the exact edit goes to a person: a restart would not help), 8 a SYN flood from a compromised pod
+(`scapy`; isolated after approval, the attack flows proved denied), 9 a slow rise in refused connections (10 %, 25 %,
+40 %; a warning with the next check before the outage at 50 %).
+
+**Result** (`runs/console_live_e2e_20261206_all_scenes_b.txt` + `runs/console_live_e2e_20261206_scenes_8_10.txt`,
+runs `demo-20261206-011449` and `demo-20261206-044124`): **20/20 browser checks**, 10/10 scenes, 5 fixes approved and
+verified (port scan, OOM, disk, bad rollout, SYN flood), 3 problems sent to a person (one broken dependency behind
+two alarms, the selector typo, failures rising), SIE 0 errors and 0 refusals. Scenes 1-7 come from the first session;
+scenes 8-10 were recorded again in a second session after the fixes below (`tools/splice_recording.py`; the video
+caption says "second session, after a fix"). Kept for the record: `runs/console_live_e2e_20261206_all_scenes.txt`
+(13/15), `..._scenes_8_10_try1.txt` and `..._try2.txt`.
+
+**What the longer demo found, all fixed in the product (not only in the demo):**
+- *A long pause between flow polls looked like a traffic surge.* The Hubble source returns everything since its last
+  poll: after a 60 s pause every pod had 4 polls of traffic and the contract detector flagged all of them. Now the
+  controller tells the detectors how much time a batch covers, Hubble never reads more than 4 polls back, the contract
+  detector scales flow counts to its usual window, and the attack rules raise their per-poll packet limits for longer
+  batches.
+- *One SIE request per log line.* The investigator screened each line of a tool output with its own embedding request;
+  the hourly SIE budget (120) was used in 15 minutes (211 refusals). Lines are now embedded in batches of 32: the ten
+  scenes then needed 48 + 17 requests.
+- *The investigator could not see container commands* and guessed that a busybox web server "ran nothing". The read
+  tools now show the command (values that look like secrets are masked).
+- *Shortened quotes were called ungrounded.* A quote with "..." now counts when every part (12 characters or more) is
+  in the tool output, in order.
+- *A rejected fix was asked again every tick.* A "no" now waits for the cooldown, like an escalation.
+- *The cooldown said "the fix did not hold" when a person had removed a verified quarantine.* Kavach now checks whether
+  its last change is still in the cluster: still there and the problem is back means the fix did not hold (escalate);
+  undone outside Kavach means a person decides (a warning on the approval card; Kavach never re-applies it alone).
+- *A contained attacker opened new incidents.* The flood kept running inside the quarantined pod (traffic denied, CPU
+  high). A pod with Kavach's quarantine label and policy is now contained: further alarms are noted once
+  (`contained`) and wait until a person lifts the quarantine.
+- *Drops from a quarantine were reported as a connectivity loss after its release.* The grace period now starts when
+  Kavach first sees the release, not at the last tick that saw the quarantine (ticks can be 40 s apart).
+- *The console showed "Fix receipt undefined"* for a message without an incident; such a message is now a plain line.
+
+Tests: Python 3.12 **537 passed, 5 skipped**; the browser test 64/64.

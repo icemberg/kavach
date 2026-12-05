@@ -1,0 +1,44 @@
+      [mark] sign-in page
+PASS  live: approver signs in
+PASS  live: cluster ready  (context kavach, namespace shop)
+PASS  live: real pods listed
+      [mark] console ready
+      [mark] scene 8 start
+      ... scene 8: Not run, 0 s
+      ... scene 8: Not run, 31 s
+      ... scene 8: Not run, 60 s
+      ... scene 8: Not run, 91 s
+      ... scene 8: Not run, 120 s
+      ... scene 8: Running, 151 s
+      [mark] scene 8 request isolate_pod pod:shop/batch-79f6d7fc77-7bk4k
+      scene 8: approved isolate_pod on pod:shop/batch-79f6d7fc77-7bk4k
+      [mark] scene 8 approved
+      ... scene 8: Running, 181 s
+      ... scene 8: Running, 210 s
+      ... scene 8: Running, 241 s
+      [mark] scene 8 end Failed
+FAIL  live: scene 8 ends Passed, every request expected  (Failed, 1 approved, 0 unexpected, 252 s)
+      [mark] scene 9 start
+      ... scene 9: Running, 0 s
+      ... scene 9: Running, 1 s
+      ... scene 9: Running, 31 s
+      ... scene 9: Running, 60 s
+      ... scene 9: Running, 61 s
+      ... scene 9: Running, 91 s
+      ... scene 9: Running, 120 s
+      ... scene 9: Running, 121 s
+      ... scene 9: Running, 151 s
+      [mark] scene 9 end Passed
+PASS  live: scene 9 ends Passed, every request expected  (Passed, 0 approved, 0 unexpected, 161 s)
+      [mark] scene 10 start
+      ... scene 10: Running, 0 s
+      ... scene 10: Running, 1 s
+      [mark] scene 10 end Done
+PASS  live: scene 10 ends Done, every request expected  (Done, 0 approved, 0 unexpected, 6 s)
+      run: demo-20261206-042543; incidents: FIXED AND VERIFIED, SENT TO A PERSON, SENT TO A PERSON, SENT TO A PERSON; SIE: {"adapter":"SieServerless","requests":27,"cache_hits":149,"fallbacks":0,"budget_refusals":0,"errors":[]}
+PASS  accessibility (axe, WCAG 2.1 AA): live run, light
+PASS  live: no JavaScript or CSP errors in the page
+
+7/8 live browser checks passed
+      recording: 227 frames in docs/video/_recording
+exit=1

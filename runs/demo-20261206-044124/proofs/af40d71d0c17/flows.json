@@ -1,0 +1,190 @@
+{
+ "attack": [
+  {
+   "dst": {
+    "ip": "10.244.0.179",
+    "pod": {
+     "labels": {
+      "k8s-app": "kube-dns",
+      "pod-template-hash": "7db6d8ff4d"
+     },
+     "name": "coredns-7db6d8ff4d-md6bx",
+     "namespace": "kube-system"
+    }
+   },
+   "port": 53,
+   "protocol": "UDP",
+   "src": {
+    "ip": "10.244.0.13",
+    "pod": {
+     "labels": {
+      "app": "batch",
+      "kavach.io/quarantine": "true",
+      "pod-template-hash": "79f6d7fc77"
+     },
+     "name": "batch-79f6d7fc77-7bk4k",
+     "namespace": "shop"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.212",
+    "pod": {
+     "labels": {
+      "app": "redis",
+      "pod-template-hash": "546f84dd56"
+     },
+     "name": "redis-546f84dd56-zd9n9",
+     "namespace": "shop"
+    }
+   },
+   "port": 6379,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.13",
+    "pod": {
+     "labels": {
+      "app": "batch",
+      "kavach.io/quarantine": "true",
+      "pod-template-hash": "79f6d7fc77"
+     },
+     "name": "batch-79f6d7fc77-7bk4k",
+     "namespace": "shop"
+    }
+   }
+  }
+ ],
+ "benign": [
+  {
+   "dst": {
+    "ip": "10.244.0.179",
+    "pod": {
+     "labels": {
+      "k8s-app": "kube-dns",
+      "pod-template-hash": "7db6d8ff4d"
+     },
+     "name": "coredns-7db6d8ff4d-md6bx",
+     "namespace": "kube-system"
+    }
+   },
+   "port": 53,
+   "protocol": "UDP",
+   "src": {
+    "ip": "10.244.0.141",
+    "pod": {
+     "labels": {
+      "app": "loadgen",
+      "pod-template-hash": "84ff95b569"
+     },
+     "name": "loadgen-84ff95b569-67mkm",
+     "namespace": "shop"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.74",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "646cf8dcfd"
+     },
+     "name": "frontend-646cf8dcfd-gmkwm",
+     "namespace": "shop"
+    }
+   },
+   "port": 80,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.141",
+    "pod": {
+     "labels": {
+      "app": "loadgen",
+      "pod-template-hash": "84ff95b569"
+     },
+     "name": "loadgen-84ff95b569-67mkm",
+     "namespace": "shop"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.179",
+    "pod": {
+     "labels": {
+      "k8s-app": "kube-dns",
+      "pod-template-hash": "7db6d8ff4d"
+     },
+     "name": "coredns-7db6d8ff4d-md6bx",
+     "namespace": "kube-system"
+    }
+   },
+   "port": 53,
+   "protocol": "UDP",
+   "src": {
+    "ip": "10.244.0.171",
+    "pod": {
+     "labels": {
+      "app": "cart",
+      "pod-template-hash": "67bc96f47f"
+     },
+     "name": "cart-67bc96f47f-vvg5r",
+     "namespace": "shop"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.212",
+    "pod": {
+     "labels": {
+      "app": "redis",
+      "pod-template-hash": "546f84dd56"
+     },
+     "name": "redis-546f84dd56-zd9n9",
+     "namespace": "shop"
+    }
+   },
+   "port": 6379,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.171",
+    "pod": {
+     "labels": {
+      "app": "cart",
+      "pod-template-hash": "67bc96f47f"
+     },
+     "name": "cart-67bc96f47f-vvg5r",
+     "namespace": "shop"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.171",
+    "pod": {
+     "labels": {
+      "app": "cart",
+      "pod-template-hash": "67bc96f47f"
+     },
+     "name": "cart-67bc96f47f-vvg5r",
+     "namespace": "shop"
+    }
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.74",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "646cf8dcfd"
+     },
+     "name": "frontend-646cf8dcfd-gmkwm",
+     "namespace": "shop"
+    }
+   }
+  }
+ ]
+}
