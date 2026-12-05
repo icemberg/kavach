@@ -6,11 +6,43 @@ no access to Secrets, and env variables are listed by NAME only (values can hold
 """
 from __future__ import annotations
 
+import re
+
 from typing import Any, Dict, List, Optional
 
 
 def _age(ts) -> str:
     return ts.isoformat() if ts is not None else ""
+
+
+_SECRET_ARG = re.compile(r"(?i)((?:password|passwd|secret|token|api[_-]?key|credential)[^=:\s]*[=:]\s*)\S+")
+
+
+def _command(c) -> str:
+    """The command line of a container, with values that look like secrets masked (this text goes to the LLM)."""
+    text = " ".join(list(c.command or []) + list(c.args or []))
+    return _SECRET_ARG.sub(r"\1***", text)[:300]
+
+
+def _init_containers(p) -> List[Dict[str, Any]]:
+    """Init containers run before the app: a pod stuck in one never starts (found by the benchmark, 2026-12-05:
+    describe_pod did not show them, so the investigator could not see why the pod waited)."""
+    states = {s.name: s for s in (p.status.init_container_statuses or [])}
+    out = []
+    for c in p.spec.init_containers or []:
+        st = states.get(c.name)
+        state = "not started"
+        if st is not None and st.state:
+            if st.state.running:
+                state = "running (has not finished)"
+            elif st.state.waiting:
+                state = f"waiting: {st.state.waiting.reason}"
+            elif st.state.terminated:
+                t = st.state.terminated
+                state = f"terminated: {t.reason} exit {t.exit_code}"
+        out.append({"name": c.name, "image": c.image, "command": _command(c), "state": state,
+                    "restarts": st.restart_count if st is not None else 0})
+    return out
 
 
 def _container_spec(c) -> Dict[str, Any]:
@@ -82,6 +114,7 @@ class LiveReader:
         return {"pod": name, "namespace": namespace, "phase": p.status.phase, "node": p.spec.node_name,
                 "labels": dict(p.metadata.labels or {}),
                 "conditions": [f"{c.type}={c.status}" + (f" ({c.reason})" if c.reason else "") for c in p.status.conditions or []],
+                "init_containers": _init_containers(p),
                 "containers": [_container_spec(c) for c in p.spec.containers], "statuses": statuses,
                 "volumes": _volumes(p.spec), "events": self.get_events(namespace, name)[-8:]}
 
@@ -98,7 +131,18 @@ class LiveReader:
             return self.core.read_namespaced_pod_log(pod, namespace, container=container, previous=bool(previous),
                                                      tail_lines=40, limit_bytes=6000)
         except Exception as e:  # noqa: BLE001 - e.g. "previous terminated container not found"
-            return f"no logs: {getattr(e, 'reason', '') or str(e)[:120]}"
+            missing = f"no logs: {getattr(e, 'reason', '') or str(e)[:120]}"
+        if container is None and not previous:  # the app has not started: an init container may be the reason
+            try:
+                p = self.core.read_namespaced_pod(pod, namespace)
+                for c in _init_containers(p):
+                    if not c["state"].startswith("terminated: Completed"):
+                        logs = self.core.read_namespaced_pod_log(pod, namespace, container=c["name"], tail_lines=40,
+                                                                 limit_bytes=6000)
+                        return f"[init container {c['name']}, {c['state']}]\n{logs}"
+            except Exception:  # noqa: BLE001 - keep the first answer
+                pass
+        return missing
 
     # ------------------------------------------------------------- workloads
     def describe_deployment(self, namespace: str, name: str) -> Dict[str, Any]:

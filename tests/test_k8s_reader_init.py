@@ -1,0 +1,42 @@
+"""The investigator's read tools show init containers (found by the 25-case benchmark, 2026-12-05)."""
+from __future__ import annotations
+
+from types import SimpleNamespace as N
+
+from kavach.adapters.k8s_reader import LiveReader, _command, _init_containers
+
+
+def _pod():
+    init = N(name="wait-for-db", image="busybox:1.36", command=["sh", "-c"],
+             args=["until nslookup orders-db; do echo waiting; sleep 2; done --password=hunter2"])
+    status = N(name="wait-for-db", restart_count=0,
+               state=N(running=N(started_at=None), waiting=None, terminated=None))
+    return N(spec=N(init_containers=[init], containers=[]), status=N(init_container_statuses=[status]))
+
+
+def test_init_containers_are_described_with_their_command_and_state():
+    out = _init_containers(_pod())
+    assert out == [{"name": "wait-for-db", "image": "busybox:1.36", "restarts": 0, "state": "running (has not finished)",
+                    "command": "sh -c until nslookup orders-db; do echo waiting; sleep 2; done --password=***"}]
+
+
+def test_values_that_look_like_secrets_are_masked_in_commands():
+    c = N(command=["app"], args=["--db-password=s3cr3t", "TOKEN: abc", "--api_key=xyz", "--port=8080"])
+    text = _command(c)
+    assert "s3cr3t" not in text and "abc" not in text and "xyz" not in text and "--port=8080" in text
+
+
+def test_logs_of_a_pod_that_waits_in_an_init_container_come_from_that_container():
+    class Core:
+        def read_namespaced_pod_log(self, pod, ns, container=None, **kw):
+            if container is None:
+                raise RuntimeError("container app is waiting to start: PodInitializing")
+            return "waiting for orders-db\nwaiting for orders-db\n"
+
+        def read_namespaced_pod(self, pod, ns):
+            return _pod()
+
+    reader = LiveReader.__new__(LiveReader)
+    reader.core = Core()
+    logs = reader.get_logs("kv-inv", "api-1")
+    assert logs.startswith("[init container wait-for-db, running (has not finished)]") and "orders-db" in logs
