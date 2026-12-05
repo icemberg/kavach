@@ -16,7 +16,7 @@
   <img alt="Infer-a-Thon Track 2" src="https://img.shields.io/badge/Infer--a--Thon-Track%202%20%C2%B7%20Agentic%20Engineering-6f42c1">
   <img alt="Superlinked SIE" src="https://img.shields.io/badge/Superlinked-SIE%20Serverless-7a5cc8">
   <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-minikube%20%2B%20Cilium-326ce5?logo=kubernetes&logoColor=white">
-  <img alt="Python 3.8" src="https://img.shields.io/badge/python-3.8-3776ab?logo=python&logoColor=white">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
   <img alt="tests" src="https://img.shields.io/badge/tests-347%20passing-2ea44f">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
@@ -51,15 +51,15 @@ Pick the depth you want. None of these needs a Python install except the last.
 | Time | You need | Run | What you get |
 |---|---|---|---|
 | 30 s | any Python 3 | `python -I runs/demo-20261203-224901/proofs/fac6593c78ed/verify.py` | a recorded network fix checked again, offline and without Kavach: 102/102 attack flows denied, 0/5 benign flows cut |
-| 2 min | Docker | `docker run --rm -p 127.0.0.1:8766:8766 ghcr.io/icemberg/kavach:0.6 preview --host 0.0.0.0`, then open <http://127.0.0.1:8766> | the web console with stand-in scenes: run a scene, approve or reject the fix, read its receipt, try the Guard tools, and browse the recorded live runs. Accounts `viewer`, `operator`, `approver`, `admin`; password `Kavach-preview-2026` (preview only) |
+| 2 min | Docker | `docker run --rm -p 127.0.0.1:8766:8766 ghcr.io/icemberg/kavach:0.7 preview --host 0.0.0.0`, then open <http://127.0.0.1:8766> | the web console with stand-in scenes: run a scene, approve or reject the fix, read its receipt, try the Guard tools, and browse the recorded live runs. Accounts `viewer`, `operator`, `approver`, `admin`; password `Kavach-preview-2026` (preview only) |
 | about 15 min the first time, then 1 min | Docker with 8 GB of memory, minikube, kubectl | `./demo.sh` (Windows PowerShell: `.\demo.ps1`) | Kavach on a real cluster on your machine: it creates minikube with Cilium and Hubble, deploys the demo shop, starts the console and prints its address with a one-time password. Run the six scenes and approve each fix. `./demo.sh stop` / `./demo.sh delete` when done |
-| 20 min | Python 3.8 | see [Quickstart](#quickstart) | everything: the CLI, the tests, the evaluations, the training scripts |
+| 10 min | Python 3.12 | see [Quickstart](#quickstart) | everything: the CLI, the tests, the evaluations |
 
-The image is about 1 GB to download. To build it yourself instead: `docker build -t ghcr.io/icemberg/kavach:0.6 .` (about 10 minutes); `demo.sh` and `demo.ps1` do this on their own when they cannot download it. With `SIE_API_KEY` set in your shell, the live demo uses Superlinked SIE and the LLM investigator; without it, Kavach uses local stand-ins.
+The image is about 256 MB to download. To build it yourself instead: `docker build -t ghcr.io/icemberg/kavach:0.7 .` (a few minutes); `demo.sh` and `demo.ps1` do this on their own when they cannot download it. With `SIE_API_KEY` set in your shell, the live demo uses Superlinked SIE and the LLM investigator; without it, Kavach uses local stand-ins.
 
 ## Contents
 
-[Try it](#try-it) · [Why Kavach](#why-kavach) · [How it works](#how-it-works) · [Agentic engineering](#agentic-engineering-how-kavach-decides-and-acts) · [Detection, prediction and fixes](#detection-prediction-and-fixes) · [Measured results](#measured-results) · [What is new](#what-is-new) · [SIE](#how-kavach-uses-superlinked-sie) · [Safety](#safety-model) · [Quickstart](#quickstart) · [Run in the cluster](#run-kavach-inside-the-cluster) · [Limitations](#limitations)
+[Try it](#try-it) · [Why Kavach](#why-kavach) · [How it works](#how-it-works) · [Agentic engineering](#agentic-engineering-how-kavach-decides-and-acts) · [Detection, prediction and fixes](#detection-prediction-and-fixes) · [Measured results](#measured-results) · [What is new](#what-is-new) · [SIE](#how-kavach-uses-superlinked-sie) · [Safety](#safety-model) · [Quickstart](#quickstart) · [Run in the cluster](#run-kavach-inside-the-cluster) · [Production](#production-at-scale) · [Limitations](#limitations)
 
 ## Why Kavach
 
@@ -250,7 +250,7 @@ Least-privilege RBAC ([`deploy/rbac.yaml`](deploy/rbac.yaml): no delete on workl
 
 ## Quickstart
 
-Requirements: Docker, minikube, kubectl, Python 3.8, and an SIE API key (optional: without a key, local stand-ins are used and the investigator is off).
+Requirements: Docker, minikube, kubectl, Python 3.12, and an SIE API key (optional: without a key, local stand-ins are used and the investigator is off). The neural detectors run their ONNX models (same scores as the original TensorFlow and torch models, `tests/test_onnx_equivalence.py`); only retraining the models needs Python 3.8 (`requirements-train-py38.txt`).
 
 ```bash
 pip install -r requirements.txt
@@ -301,8 +301,8 @@ node tests/e2e/console_e2e.mjs --python python           # browser test, headles
 ## Run Kavach inside the cluster
 
 ```bash
-docker build -t kavach:0.6 .                                 # CPU-only image, non-root, read-only root filesystem
-minikube -p kavach image load kavach:0.6
+docker build -t ghcr.io/icemberg/kavach:0.7 .               # Python 3.12, CPU only, ~750 MB, non-root, read-only root fs
+minikube -p kavach image load ghcr.io/icemberg/kavach:0.7
 kubectl create namespace kavach
 kubectl apply -f deploy/rbac.yaml -f deploy/kavach.yaml
 kubectl -n kavach create secret generic kavach-sie --from-literal=SIE_API_KEY=<your key>   # optional
@@ -310,6 +310,23 @@ kubectl -n kavach logs deploy/kavach -f
 ```
 
 It runs `kavach live --in-cluster --mode suggest` with its own ServiceAccount: it detects, investigates, plans and dry-runs every fix, and writes the audit log to a volume. Nothing changes until a person applies a fix. Reading Hubble and the packet counters needs `exec` into the Cilium agent pods (a Role in `kube-system` only); Hubble Relay avoids this in production. **Checked in the cluster** (`runs/incluster_20261203/`, eval §18): all 18 detectors load; an OOM loop got a memory fix that passed the guards and the API server's dry run; a Service selector typo was found by the LLM investigator (*"app: catalgo instead of app: catalog"*), so the guessed restart was dropped; and a false alarm on the load generator was explained instead of acted on. The first in-cluster run also found three flaws that the laptop could not show (Keras files saved on Windows, the config not loaded, a crash of the injection screen during an SIE outage), all fixed.
+
+## Production at scale
+
+`helm install kavach charts/kavach` installs the hardened agent (non-root, read-only filesystem, least-privilege
+RBAC, startup and liveness probes). Each production feature is a setting, off until you switch it on
+(details, settings and how each one was tested: [`docs/PRODUCTION.md`](docs/PRODUCTION.md)):
+
+| Feature | What you get |
+|---|---|
+| Watch cache, sharding, leader election | thousands of pods without listing them every tick; namespaces split over shards; several replicas, one acts, and a **fence** checks leadership again right before every change |
+| Postgres state | one append-only audit log, incident memory and autonomy ledger for all replicas and clusters |
+| Hubble Relay, Prometheus, Loki | flows, metrics and logs from the stack you already run |
+| GitOps | a fix becomes a **pull request** (Argo CD / Flux apply it after a merge) |
+| Slack and PagerDuty | approve with ✅ in Slack; the on-call person is paged |
+| SSO | the console signs in through your OIDC provider; groups map to roles |
+| Signed proofs, signed images | Ed25519-signed proof bundles; images signed with Sigstore cosign, with an SBOM |
+| Metrics and traces | `/metrics` for Prometheus, OpenTelemetry traces, a Grafana dashboard (`deploy/grafana/kavach-dashboard.json`) |
 
 ## Kavach console and Kavach Guard
 
