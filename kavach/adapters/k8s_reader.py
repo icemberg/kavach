@@ -45,6 +45,34 @@ def _init_containers(p) -> List[Dict[str, Any]]:
     return out
 
 
+def _placement(spec) -> Dict[str, Any]:
+    """Where the pod may run, and how it runs: a pod that cannot be scheduled, or that a read-only filesystem stops,
+    is explained here (found by the 25-case benchmark, 2026-12-05: the models saw "didn't match the node selector"
+    but could not see the selector)."""
+    out: Dict[str, Any] = {}
+    if spec.node_selector:
+        out["node_selector"] = dict(spec.node_selector)
+    if spec.affinity:
+        a = spec.affinity
+        kinds = [k for k, v in (("node_affinity", a.node_affinity), ("pod_affinity", a.pod_affinity),
+                                ("pod_anti_affinity", a.pod_anti_affinity)) if v]
+        out["affinity"] = kinds
+        na = a.node_affinity
+        req = na.required_during_scheduling_ignored_during_execution if na else None
+        if req:
+            out["required_node_terms"] = [
+                [f"{e.key} {e.operator} {','.join(e.values or [])}" for e in (t.match_expressions or [])]
+                for t in req.node_selector_terms or []]
+    if spec.tolerations:
+        out["tolerations"] = [" ".join(x for x in (t.key or "*", t.operator or "Equal", t.value, t.effect) if x)
+                              for t in spec.tolerations if not (t.key or "").startswith("node.kubernetes.io/")]
+    if spec.service_account_name and spec.service_account_name != "default":
+        out["service_account"] = spec.service_account_name
+    if spec.priority_class_name:
+        out["priority_class"] = spec.priority_class_name
+    return out
+
+
 def _container_spec(c) -> Dict[str, Any]:
     def probe(p):
         if p is None:
@@ -64,7 +92,8 @@ def _container_spec(c) -> Dict[str, Any]:
             "env_names": [e.name for e in (c.env or [])],
             "env_from": [(ef.secret_ref.name if ef.secret_ref else ef.config_map_ref.name if ef.config_map_ref else "")
                          for ef in (c.env_from or [])],
-            "volume_mounts": [m.mount_path for m in (c.volume_mounts or [])]}
+            "volume_mounts": [m.mount_path for m in (c.volume_mounts or [])],
+            "read_only_root": bool(c.security_context and c.security_context.read_only_root_filesystem)}
 
 
 def _volumes(spec) -> List[str]:
@@ -116,7 +145,8 @@ class LiveReader:
                 "conditions": [f"{c.type}={c.status}" + (f" ({c.reason})" if c.reason else "") for c in p.status.conditions or []],
                 "init_containers": _init_containers(p),
                 "containers": [_container_spec(c) for c in p.spec.containers], "statuses": statuses,
-                "volumes": _volumes(p.spec), "events": self.get_events(namespace, name)[-8:]}
+                "volumes": _volumes(p.spec), "placement": _placement(p.spec),
+                "events": self.get_events(namespace, name)[-8:]}
 
     def get_events(self, namespace: str, object_name: Optional[str] = None) -> List[str]:
         evs = self.core.list_namespaced_event(namespace).items
@@ -155,7 +185,7 @@ class LiveReader:
                 "selector": dict(d.spec.selector.match_labels or {}),
                 "conditions": [f"{c.type}={c.status} {c.reason}: {(c.message or '')[:200]}" for c in st.conditions or []],
                 "containers": [_container_spec(c) for c in d.spec.template.spec.containers],
-                "volumes": _volumes(d.spec.template.spec)}
+                "volumes": _volumes(d.spec.template.spec), "placement": _placement(d.spec.template.spec)}
 
     def rollout_history(self, namespace: str, name: str) -> List[Dict[str, Any]]:
         rs = [r for r in self.apps.list_namespaced_replica_set(namespace).items

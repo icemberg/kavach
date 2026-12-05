@@ -40,3 +40,19 @@ def test_logs_of_a_pod_that_waits_in_an_init_container_come_from_that_container(
     reader.core = Core()
     logs = reader.get_logs("kv-inv", "api-1")
     assert logs.startswith("[init container wait-for-db, running (has not finished)]") and "orders-db" in logs
+
+
+def test_placement_shows_why_a_pod_cannot_be_scheduled():
+    """Found by the 25-case benchmark: both models saw "didn't match Pod's node affinity/selector" but could not
+    name the selector, because the read tools did not show it."""
+    from kavach.adapters.k8s_reader import _placement
+
+    term = N(match_expressions=[N(key="zone", operator="In", values=["eu-1"])])
+    spec = N(node_selector={"disktype": "nvme"}, service_account_name="ci-runner", priority_class_name=None,
+             tolerations=[N(key="gpu", operator="Exists", value=None, effect="NoSchedule"),
+                          N(key="node.kubernetes.io/not-ready", operator="Exists", value=None, effect="NoExecute")],
+             affinity=N(node_affinity=N(required_during_scheduling_ignored_during_execution=N(node_selector_terms=[term])),
+                        pod_affinity=None, pod_anti_affinity=None))
+    out = _placement(spec)
+    assert out["node_selector"] == {"disktype": "nvme"} and out["service_account"] == "ci-runner"
+    assert out["required_node_terms"] == [["zone In eu-1"]] and out["tolerations"] == ["gpu Exists NoSchedule"]
