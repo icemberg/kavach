@@ -30,6 +30,11 @@ jobs:
           pip install "torch==2.1.2+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
           grep -v '^torch==' requirements.txt > /tmp/req.txt
           pip install -r /tmp/req.txt
+      - uses: azure/setup-helm@v4    # the Helm chart tests render the chart (they skip without helm)
+        with:
+          version: v3.16.4
+      - name: Lint the Helm chart
+        run: helm lint charts/kavach
       - name: Run the test suite
         run: python -m pytest -q -p no:cacheprovider tests
 
