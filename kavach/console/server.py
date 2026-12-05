@@ -4,6 +4,8 @@
     python -m kavach ui                                  # http://127.0.0.1:8765
     python -m kavach ui --host 0.0.0.0 --tls-cert c.pem --tls-key k.pem   # team use, HTTPS only
 
+Single sign-on (OpenID Connect, kavach/console/oidc.py) is optional: GET /auth/login and GET /auth/callback.
+
 Standard library only (http.server, ssl). Security model:
   * every page except sign-in needs a session (HttpOnly, SameSite=Strict cookie;
     Secure when served over TLS); every state change needs the session's CSRF token;
@@ -11,14 +13,18 @@ Standard library only (http.server, ssl). Security model:
     the approver's name in a receipt comes from the signed-in account;
   * listens on 127.0.0.1 unless TLS is configured; the Host header must be one of
     the allowed names (DNS rebinding); a strict Content-Security-Policy;
-  * failed sign-ins are throttled; every console action is written to an audit log.
+  * failed sign-ins are throttled; every console action is written to an audit log;
+  * an SSO sign-in ends in the same session as a password sign-in; its state is bound to the browser
+    by a short-lived cookie (Path=/auth/, SameSite=Lax), and the role comes from the IdP's claim.
 """
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import json
 import mimetypes
 import ssl
+import threading
 import time
 import webbrowser
 from http.cookies import SimpleCookie
@@ -30,6 +36,7 @@ from urllib.parse import parse_qs, urlparse
 from kavach.console.auth import (
     AuthError, ConsoleAudit, LoginThrottle, Role, Session, Sessions, UserStore,
 )
+from kavach.console.oidc import SSO_PREFIX, OidcClient, OidcConfig, OidcError, SsoUser
 from kavach.demo import ROOT
 
 VERSION = "2.0.0"
@@ -38,6 +45,7 @@ ASSETS = ROOT / "docs" / "assets"
 MAX_BODY = 256 * 1024
 DRAIN_LIMIT = 4 * MAX_BODY  # an error answer reads and drops a body up to this size
 COOKIE = "kavach_session"
+OIDC_COOKIE = "kavach_oidc"  # binds a started SSO sign-in to the browser that started it
 # Only the console's own files run; no inline script, no other origin.
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
        "connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
@@ -60,7 +68,7 @@ class ConsoleApp:
 
     def __init__(self, session, guard_call: Callable[[str, Dict[str, Any]], str], users: UserStore,
                  audit: ConsoleAudit, sessions: Optional[Sessions] = None, throttle: Optional[LoginThrottle] = None,
-                 secure_cookie: bool = False):
+                 secure_cookie: bool = False, oidc: Optional[OidcClient] = None):
         self.session = session
         self.guard_call = guard_call
         self.users = users
@@ -68,6 +76,9 @@ class ConsoleApp:
         self.sessions = sessions or Sessions()
         self.throttle = throttle or LoginThrottle()
         self.secure_cookie = secure_cookie
+        self.oidc = oidc
+        self._sso: Dict[str, Tuple[SsoUser, float]] = {}  # sha256(session id) -> (person, signed in at); memory only
+        self._sso_lock = threading.Lock()
         self.started = time.time()
 
     # ------------------------------------------------------------ identity
@@ -75,16 +86,32 @@ class ConsoleApp:
         s = self.sessions.get(cookies.get(COOKIE, ""))
         if s is None:
             return None, None
-        u = self.users.get(s.user)
+        u = self._sso_user(s.sid) if s.user.startswith(SSO_PREFIX) else self.users.get(s.user)
         if u is None or u.disabled:
             self.sessions.destroy(s.sid)
             return None, None
         return s, u
 
+    @staticmethod
+    def _sid_key(sid: str) -> str:
+        return hashlib.sha256(sid.encode("utf-8")).hexdigest()
+
+    def _sso_user(self, sid: str) -> Optional[SsoUser]:
+        with self._sso_lock:
+            rec = self._sso.get(self._sid_key(sid))
+        return rec[0] if rec else None  # after a console restart: none, so the person signs in again
+
     def _cookie(self, value: str, max_age: Optional[int]) -> str:
         parts = [f"{COOKIE}={value}", "Path=/", "HttpOnly", "SameSite=Strict"]
         if max_age is not None:
             parts.append(f"Max-Age={max_age}")
+        if self.secure_cookie:
+            parts.append("Secure")
+        return "; ".join(parts)
+
+    def _oidc_cookie(self, value: str, max_age: int) -> str:
+        # Lax, not Strict: the IdP sends the browser back with a cross-site redirect, and the cookie must come along.
+        parts = [f"{OIDC_COOKIE}={value}", "Path=/auth/", "HttpOnly", "SameSite=Lax", f"Max-Age={max_age}"]
         if self.secure_cookie:
             parts.append("Secure")
         return "; ".join(parts)
@@ -103,6 +130,13 @@ class ConsoleApp:
             return _resp(200, {"ok": True, "version": VERSION, "uptime_s": round(time.time() - self.started)})
         if method == "POST" and path == "/api/login":
             return self.login(body, client)
+        if method == "GET" and path == "/api/login-options":
+            return _resp(200, {"password": True, "sso": self.oidc is not None,
+                               "sso_label": self.oidc.config.label if self.oidc else ""})
+        if method == "GET" and path == "/auth/login":
+            return self.sso_begin(client)
+        if method == "GET" and path == "/auth/callback":
+            return self.sso_finish(query, cookies, client)
         s, u = self.authenticate(cookies)
         if s is None:
             return _resp(401, {"error": "sign in to use the console"})
@@ -143,6 +177,40 @@ class ConsoleApp:
         self.audit.record(user.name, "login", client=client)
         return _resp(200, self.me(s, user), {"Set-Cookie": self._cookie(s.sid, int(self.sessions.absolute_s))})
 
+    # ------------------------------------------------------------- single sign-on
+    def sso_begin(self, client: str) -> Response:
+        if self.oidc is None:
+            return _resp(404, {"error": "single sign-on is not set up"})
+        try:
+            url, state = self.oidc.begin()
+        except OidcError as e:
+            self.audit.record("?", "sso_login_failed", client=client, reason=e.detail)
+            return _resp(302, {"location": "/?sso=failed"}, {"Location": "/?sso=failed"})
+        return _resp(302, {"location": url}, {"Location": url,
+                                              "Set-Cookie": self._oidc_cookie(state, int(self.oidc.config.login_ttl_s))})
+
+    def sso_finish(self, query: Dict[str, str], cookies: Dict[str, str], client: str) -> Response:
+        if self.oidc is None:
+            return _resp(404, {"error": "single sign-on is not set up"})
+        clear = self._oidc_cookie("", 0)
+        try:
+            person = self.oidc.finish(query.get("state", ""), query.get("code", ""), cookies.get(OIDC_COOKIE, ""),
+                                      query.get("error", ""))
+        except OidcError as e:
+            self.audit.record(e.user, "sso_login_failed", client=client, reason=e.detail)
+            where = f"/?sso={e.code}"
+            return _resp(302, {"location": where}, {"Location": where, "Set-Cookie": clear})
+        s = self.sessions.create(person.name)
+        now = time.time()
+        with self._sso_lock:
+            for k in [k for k, (_, t) in self._sso.items() if now - t > self.sessions.absolute_s]:
+                del self._sso[k]
+            self._sso[self._sid_key(s.sid)] = (person, now)
+        self.audit.record(person.name, "login", client=client, via="sso", role=person.role, subject=person.subject,
+                          issuer=person.issuer)
+        return _resp(302, {"location": "/"}, {"Location": "/", "Set-Cookie": [
+            self._cookie(s.sid, int(self.sessions.absolute_s)), clear]})
+
     def get(self, path: str, query: Dict[str, str]) -> Response:
         s = self.session
         if path == "/api/state":
@@ -172,6 +240,8 @@ class ConsoleApp:
         s = self.session
         if path == "/api/logout":
             self.sessions.destroy(sess.sid)
+            with self._sso_lock:
+                self._sso.pop(self._sid_key(sess.sid), None)
             self.audit.record(u.name, "logout")
             return _resp(200, {"ok": True}, {"Set-Cookie": self._cookie("", 0)})
         if path == "/api/run":
@@ -298,7 +368,8 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
             if app.secure_cookie:
                 self.send_header("Strict-Transport-Security", "max-age=31536000")
             for k, v in (extra or {}).items():
-                self.send_header(k, v)
+                for one in (v if isinstance(v, list) else [v]):  # several Set-Cookie headers
+                    self.send_header(k, one)
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
@@ -336,7 +407,7 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
                 return self._file(ASSETS, url.path[len("/assets/"):])
             if url.path == "/api/stream":
                 return self._stream()
-            if url.path.startswith("/api/") or url.path == "/healthz":
+            if url.path.startswith("/api/") or url.path in ("/healthz", "/auth/login", "/auth/callback"):
                 query = {k: v[-1] for k, v in parse_qs(url.query).items()}
                 try:
                     status, obj, extra = app.handle("GET", url.path, query, {}, _cookies(self.headers.get("Cookie")),
@@ -454,6 +525,8 @@ def make_server(app: ConsoleApp, port: int = 8765, host: str = "127.0.0.1", tls_
         raise ValueError("serving beyond this machine needs --tls-cert and --tls-key (passwords and cookies "
                          "must not travel in clear text)")
     names = {"127.0.0.1", "localhost", "::1"} | set(allowed_hosts)
+    if app.oidc is not None:  # the IdP sends the browser back to this name
+        names.add((urlparse(app.oidc.config.redirect_uri).hostname or "").lower())
     if not _is_loopback(host) and host not in ("0.0.0.0", "::"):
         names.add(host)
     httpd = ThreadingHTTPServer((host, port), make_handler(app, names))
@@ -468,22 +541,23 @@ def make_server(app: ConsoleApp, port: int = 8765, host: str = "127.0.0.1", tls_
 
 
 def build_app(config, users_path: Path, sie_mode: Optional[str] = None, approval_timeout_s: float = 300.0,
-              audit_path: Optional[Path] = None) -> ConsoleApp:
+              audit_path: Optional[Path] = None, oidc: Optional[OidcConfig] = None) -> ConsoleApp:
     """Composition root for the real console: live cluster, real demo, Kavach Guard tools."""
     from kavach.console.session import ClusterWatch, ConsoleSession
     from kavach.demo import Demo
     from kavach.mcp_server import GuardServer
 
     users = UserStore(users_path)
-    if not users.users():
-        raise SystemExit(f"No console accounts yet. Create the first admin:\n"
+    if not users.users() and oidc is None:
+        raise SystemExit(f"No console accounts yet. Create the first admin (or set up single sign-on):\n"
                          f"  python -m kavach users --file {users_path} add <name> --role admin")
     watch = ClusterWatch(context=config.context, namespace=config.namespace).start()
     session = ConsoleSession(lambda approval, emit: Demo(approval, emit, sie=sie_mode, config=config), config,
                              cluster=watch, approval_timeout_s=approval_timeout_s)
     return ConsoleApp(session, GuardServer().call, users,
                       ConsoleAudit(audit_path or _data() / "console_audit.jsonl"),
-                      sessions=Sessions(path=Path(users_path).parent / "console_sessions.json"))
+                      sessions=Sessions(path=Path(users_path).parent / "console_sessions.json"),
+                      oidc=OidcClient(oidc) if oidc is not None else None)
 
 
 def serve(httpd: ThreadingHTTPServer, open_browser: bool = True) -> None:

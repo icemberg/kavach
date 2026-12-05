@@ -148,7 +148,8 @@ class Cdp {
 }
 
 const click = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`;
-const text = (sel) => `(document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ""`;
+// In parentheses: `${text(sel)}.startsWith(x)` must call startsWith on the text, not on the "" fallback.
+const text = (sel) => `((document.querySelector(${JSON.stringify(sel)}) || {}).textContent || "")`;
 const visible = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.closest("[hidden]") && e.offsetParent !== null; })()`;
 
 async function signIn(cdp, name, password) {
@@ -180,6 +181,17 @@ async function preview() {
   await setTheme(cdp, "light"); await cdp.axe("sign-in, light");
   await setTheme(cdp, "dark"); await cdp.axe("sign-in, dark");
   await setTheme(cdp, "light");
+  // The preview has no SSO: the button stays hidden. Show it for a moment to audit how it looks when SSO is set up.
+  check("no SSO button when single sign-on is not set up", !(await cdp.js(visible("#sso-link"))));
+  await cdp.js(`document.querySelector('#sso-block').hidden = false; true`);
+  check("SSO button goes to /auth/login", await cdp.js(`document.querySelector('#sso-link').getAttribute('href') === '/auth/login'`));
+  await cdp.axe("sign-in with SSO button, light");
+  await setTheme(cdp, "dark"); await cdp.axe("sign-in with SSO button, dark"); await setTheme(cdp, "light");
+  await cdp.js(`document.querySelector('#sso-block').hidden = true; true`);
+  await cdp.send("Page.navigate", { url: url + "?sso=denied" }); // as the SSO callback sends a refused person back
+  await sleep(800);
+  check("a refused SSO sign-in shows a fixed message", await cdp.until(`${text("#login-error")}.startsWith('Your single sign-on account has no role')`));
+  check("the SSO code is removed from the address", await cdp.js(`location.search === ''`));
   await cdp.js(`document.querySelector('#login-name').value='approver'; document.querySelector('#login-password').value='wrong-password-9';
     document.querySelector('#login-form').requestSubmit(); true`);
   check("wrong password is refused with a clear message", await cdp.until(`${text("#login-error")}.startsWith('The name or password')`));

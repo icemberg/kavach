@@ -9,14 +9,32 @@ const STATUS = { idle: ["Not run", ""], running: ["Running", "info running"], pa
   done: ["Done", "ok"], stopped: ["Stopped", "warn"], error: ["Error", "bad"] };
 
 // ================================================================ sign in
+// The single sign-on callback comes back with ?sso=<code> when it refused the sign-in. Only these fixed
+// texts are shown: nothing from the address is put on the page.
+const SSO_MESSAGES = {
+  failed: "Single sign-on did not work. Try again, or sign in with your name and password.",
+  denied: "Your single sign-on account has no role in this console. Ask an admin to map your group to a role.",
+  expired: "The single sign-on took too long. Try again.",
+};
+
 async function boot() {
   wireDialogs();
   wireStatic();
+  const code = new URLSearchParams(location.search).get("sso");
+  if (code !== null) history.replaceState(null, "", location.pathname + location.hash);
+  const ssoMessage = code === null ? "" : SSO_MESSAGES[code] || SSO_MESSAGES.failed;
+  try {
+    const opts = await api("/api/login-options");
+    if (opts.sso) {
+      $("sso-link").textContent = `Sign in with ${opts.sso_label || "SSO"}`;
+      $("sso-block").hidden = false;
+    }
+  } catch (_) { /* an older console: password sign-in only */ }
   try {
     const me = await api("/api/me");
     enter(me);
   } catch (e) {
-    showLogin(e.status === 401 ? "" : e.message);
+    showLogin(ssoMessage || (e.status === 401 ? "" : e.message));
   }
 }
 
