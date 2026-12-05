@@ -17,6 +17,7 @@ from kavach.remedies.base import kubectl_command
 _OUTCOMES = (
     ("rollback", "ROLLED BACK"),
     ("verify_eventual", "FIXED AND VERIFIED"),
+    ("proposed", "PROPOSED AS A PULL REQUEST"),
     ("escalate", "SENT TO A PERSON"),
 )
 
@@ -117,7 +118,7 @@ def receipt(incident_id: str, events: List[Dict[str, Any]]) -> str:
                 lines += [kubectl_command(s) for s in e["undo"]]
                 lines += ["```"]
             lines.append("")
-    proof = [e for e in events if e["stage"] in ("verify_immediate", "proof_bundle", "verify_eventual", "rollback")]
+    proof = [e for e in events if e["stage"] in ("verify_immediate", "proof_bundle", "proposed", "verify_eventual", "rollback")]
     if proof:
         lines.append("## 6. Proof")
         for e in proof:
@@ -126,6 +127,10 @@ def receipt(incident_id: str, events: List[Dict[str, Any]]) -> str:
                 if "attack_flows" in e:
                     extra = f" ({e['attack_flows']} recorded attack flows, {e['still_allowed']} still allowed)"
                 lines.append(f"- Immediate check: {'PASS' if e['passed'] else 'FAIL'}{extra}")
+            elif e["stage"] == "proposed":
+                prs = ", ".join(e.get("pull_requests") or []) or "no link recorded"
+                lines.append(f"- Proposed as a pull request (GitOps): {prs}. Nothing changes on the cluster until a "
+                             "person merges it and Argo CD or Flux applies it.")
             elif e["stage"] == "proof_bundle":
                 if "error" in e:
                     lines.append(f"- Offline proof bundle: not written ({e['error']})")

@@ -217,6 +217,7 @@ class GitOpsCluster(ClusterPort):
                                   config.timeout_s)
         self.github = github or GitHubClient(config.github_repo, config.github_api, config.token_env, config.timeout_s)
         self.proposals: List[Dict[str, Any]] = []  # every pull request opened or closed, oldest first
+        self.proposes_changes = True  # the controller: a real change is a proposal until a person merges it
         self._open: Dict[Key, Dict[str, Any]] = {}  # object -> last Kavach change to it that is not undone
         self._incident = ""
         self._lock = threading.Lock()

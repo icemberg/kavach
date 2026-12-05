@@ -228,7 +228,7 @@ spec:
               key: {{ .Values.postgres.secretKey | quote }}
         {{- end }}
         {{- if .Values.oidc.enabled }}
-        - name: KAVACH_OIDC_ISSUER_URL
+        - name: KAVACH_OIDC_ISSUER
           value: {{ .Values.oidc.issuerUrl | quote }}
         - name: KAVACH_OIDC_CLIENT_ID
           value: {{ .Values.oidc.clientId | quote }}
@@ -237,7 +237,7 @@ spec:
             secretKeyRef:
               name: {{ .Values.oidc.existingSecret | quote }}
               key: {{ .Values.oidc.clientSecretKey | quote }}
-        - name: KAVACH_OIDC_REDIRECT_URL
+        - name: KAVACH_OIDC_REDIRECT_URI
           value: {{ .Values.oidc.redirectUrl | quote }}
         - name: KAVACH_OIDC_SCOPES
           value: {{ join " " .Values.oidc.scopes | quote }}

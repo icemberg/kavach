@@ -17,8 +17,9 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Deque, Dict, List, Optional, Set
+from typing import Callable, Deque, Dict, List, Optional, Set
 
+from kavach import telemetry
 from kavach.correlation import Correlator, Diagnoser
 from kavach.detectors.base import (
     ConnectivityBatch, DetectorRegistry, EventBatch, FlowBatch, HandshakeBatch, PacketBatch, LogBatch, NodeBatch, PodBatch,
@@ -120,6 +121,7 @@ class Controller:
         proof_dir: Optional[Path] = None,
     ):
         self.mode = mode
+        self.can_act: Callable[[], bool] = lambda: True  # leader election sets this to the elector's is_leader
         # Offline proof bundles of network fixes (kavach/proof.py): next to the audit log unless given.
         audit_path = getattr(audit, "path", None)
         self.proof_dir = Path(proof_dir) if proof_dir else (Path(audit_path).parent / "proofs" if audit_path else None)
@@ -168,8 +170,16 @@ class Controller:
             time.sleep(max(0.0, interval_s - (time.time() - started)))
 
     def tick(self) -> TickReport:
+        with telemetry.tick(mode=self.mode.value) as span:  # a no-op when metrics and tracing are off
+            report = self._tick()
+            span.set_attribute("kavach.signals", report.signals)
+            span.set_attribute("kavach.incidents", len(report.incidents))
+            return report
+
+    def _tick(self) -> TickReport:
         report = TickReport()
-        signals = self._detect()
+        with telemetry.span("kavach.detect"):
+            signals = self._detect()
         report.signals = len(signals)
         self._verify_pending(signals, report)
         incidents, causes = self.rootcause.localize(self.correlator.correlate(signals))
@@ -187,7 +197,8 @@ class Controller:
                     continue  # a person already has this one: do not repeat it (or spend SIE credits) every tick
                 # New evidence on the same workload (found live: BackOff first, OOMKilled a tick later):
                 # it can have a fix that the first alarm did not have, so it is handled.
-            self._handle(incident, report)
+            with telemetry.span("kavach.handle", incident=incident.id, subject=incident.subject.key()):
+                self._handle(incident, report)
         return report
 
     # ---------------------------------------------------------------- stages
@@ -224,6 +235,7 @@ class Controller:
         if self.sources.logs:
             signals += self.registry.run(LogBatch(self._poll("logs", self.sources.logs)))
         self.last_signals = signals  # this tick's signals, for evaluation tools and the console
+        telemetry.signals(signals)
         self.suspicious_ips = {s.subject.name for s in signals if s.is_anomaly and s.subject.kind is SubjectKind.IP}
         votes: Dict[str, List[str]] = {}
         for s in signals:
@@ -434,11 +446,27 @@ class Controller:
             self.audit.record("approval", {"incident": incident.id, "remedy": plan.remedy, "approved": True,
                                            "automatic": True, "autonomy": autonomy})
 
-        record = remedy.execute(self.cluster, plan, dry_run=dry_run)
+        if not dry_run and not self.can_act():
+            # Leader election fence: this replica lost its Lease during the tick; another one may act now.
+            self.audit.record("fenced", {"incident": incident.id, "remedy": plan.remedy,
+                                         "reason": "this replica is no longer the leader: no change made"})
+            return False
+        getattr(self.cluster, "set_incident", lambda _i: None)(incident.id)  # GitOps: the PR names the incident
+        with telemetry.span("kavach.execute", remedy=plan.remedy, dry_run=dry_run):
+            record = remedy.execute(self.cluster, plan, dry_run=dry_run)
         self.audit.record("execute", {"incident": incident.id, "remedy": plan.remedy, "dry_run": dry_run,
                                       "changes": [c.__dict__ for c in record.changes],
                                       "undo": [] if dry_run else undo_steps(record)})
         if dry_run:
+            return True
+        if getattr(self.cluster, "proposes_changes", False):
+            # GitOps: the change is a pull request; nothing is on the cluster until a person merges it, so there
+            # is nothing to check now and nothing to undo. The same alarms wait while the PR is reviewed.
+            prs = [p for p in getattr(self.cluster, "proposals", []) if p.get("incident") == incident.id]
+            self.audit.record("proposed", {"incident": incident.id, "remedy": plan.remedy,
+                                           "pull_requests": [p.get("url") for p in prs if p.get("url")]})
+            self._note_escalated(_watch_key(incident.subject, incident.signals), _labels(incident.signals))
+            report.escalated.append(incident.id)
             return True
 
         self.budget.commit(plan)
@@ -478,7 +506,7 @@ class Controller:
             benign = [f for f in to_netpol_flows(self.cluster, self.flow_window.benign(set(getattr(self, "suspicious_ips", set())) | attacker_ips))
                       if f.src.ip not in attacker_ips and f.dst.ip not in attacker_ips]
             out = write_bundle(self.proof_dir, incident.id, plan.remedy, incident.subject.key(), before, after,
-                               attack, benign)
+                               attack, benign, signer=getattr(self, "proof_signer", None))
             r = out["result"]
             path = Path(out["path"])
             audit_path = getattr(self.audit, "path", None)
@@ -487,7 +515,8 @@ class Controller:
             self.audit.record("proof_bundle", {
                 "incident": incident.id, "path": path.as_posix(), "digest": out["digest"], "holds": out["holds"],
                 "attack_denied": r["attack_denied"], "attack_total": r["attack_total"],
-                "benign_cut": len(r["benign_cut"]), "benign_total": r["benign_total"], "problems": out["problems"]})
+                "benign_cut": len(r["benign_cut"]), "benign_total": r["benign_total"], "problems": out["problems"],
+                "signed_by": out.get("signed_by"), "key_id": out.get("key_id")})
         except Exception as e:  # noqa: BLE001
             log.warning("proof bundle for %s failed: %s", incident.id, e)
             self.audit.record("proof_bundle", {"incident": incident.id, "error": f"{type(e).__name__}: {str(e)[:200]}"})

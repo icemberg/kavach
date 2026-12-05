@@ -15,7 +15,9 @@ import collections
 import pandas as pd
 import json
 import logging
+import os
 import sys
+import socket
 import time
 from pathlib import Path
 
@@ -118,16 +120,74 @@ def cmd_live(args) -> int:
         settings.site_calibration = args.calibration
     ns = [n for n in args.namespaces.split(",") if n]
     ic = {"in_cluster": inside}
-    flows = HubbleFlowSource(ns, context=None if inside else args.context)  # in a pod, kubectl uses the ServiceAccount
-    sources = Sources(flows=flows, pods=KubernetesPodSource(ns, **ic), resources=KubernetesResourceSource(ns, **ic),
-                      nodes=KubernetesNodeSource(**ic), storage=KubernetesStorageSource(ns, **ic),
-                      events=KubernetesEventSource(ns, **ic), services=KubernetesServiceSource(ns, **ic),
-                      logs=KubernetesLogSource(ns, **ic))
+    from kavach import telemetry
+    from kavach.bootstrap import build_approval_port, build_audit, build_cluster
+
+    telemetry.configure_from_env(metrics_port=getattr(args, "metrics_port", None))
+    telemetry.build_info(mode=settings.mode)
+    shard = None
+    env = os.environ
+    leader_election = settings.leader_election or env.get("KAVACH_LEADER_ELECTION", "").lower() == "true"  # Helm
+    if leader_election or env.get("KAVACH_SHARDS"):
+        from kavach.sharding import Shard
+
+        shard = Shard.from_env()
+        ns = shard.filter(ns)  # this shard's namespaces only
+    identity = os.environ.get("POD_NAME") or socket.gethostname()
+
+    exec_flows = HubbleFlowSource(ns, context=None if inside else args.context)  # in a pod: the ServiceAccount
+    flows = exec_flows
+    if settings.sources_flows == "hubble-relay":
+        from kavach.adapters.hubble_relay import HubbleRelayFlowSource
+
+        flows = HubbleRelayFlowSource(ns, settings.hubble_relay_address,
+                                      packet_counters=exec_flows._packet_counters)  # packet_rate keeps its data
+    resources = KubernetesResourceSource(ns, **ic)
+    if settings.sources_resources == "prometheus":
+        from kavach.adapters.prometheus import PrometheusResourceSource
+
+        resources = PrometheusResourceSource(ns, settings.prometheus_url, in_cluster=inside,
+                                             bearer_token_file=settings.prometheus_token_file or None)
+    logs = KubernetesLogSource(ns, **ic)
+    if settings.sources_logs == "loki":
+        from kavach.adapters.loki import LokiLogSource
+
+        logs = LokiLogSource(ns, settings.loki_url, tenant=settings.loki_tenant or None, use_kube_api=True,
+                             in_cluster=inside)
+    pods, events, cache = KubernetesPodSource(ns, **ic), KubernetesEventSource(ns, **ic), None
+    if settings.watch_cache:
+        from kavach.adapters.watch_cache import CachedEventSource, CachedPodSource, WatchCache
+
+        cache = WatchCache(ns, in_cluster=inside).start()
+        cache.wait_synced(60)
+        pods, events = CachedPodSource(cache), CachedEventSource(cache)
+    sources = Sources(flows=flows, pods=pods, resources=resources, nodes=KubernetesNodeSource(**ic),
+                      storage=KubernetesStorageSource(ns, **ic), events=events,
+                      services=KubernetesServiceSource(ns, **ic), logs=logs)
     run_dir = DATA / ("live-" + time.strftime("%Y%m%d-%H%M%S"))
-    audit = JsonlAuditLog(run_dir / "audit.jsonl")
+    audit = build_audit(settings, run_dir, writer=identity)
     approval = StaticApproval(False) if args.deny_all else (StaticApproval(True) if args.approve else ConsoleApproval())
-    controller = build_controller(settings, cluster=KubernetesCluster(in_cluster=inside), sources=sources,
-                                  approval=approval, audit=audit)
+    approval = build_approval_port(settings, approval)
+    controller = build_controller(settings, cluster=build_cluster(settings, KubernetesCluster(in_cluster=inside)),
+                                  sources=sources, approval=approval, audit=audit)
+    elector = None
+    if leader_election:
+        from kavach.leader import KubernetesLeaseApi, LeaderElector
+
+        def took_over() -> None:  # a standby that becomes leader reads the shared memory again
+            refresh = getattr(controller.memory, "refresh", None)
+            if refresh:
+                refresh()
+
+        # The Lease name and timings come from the Helm chart when it sets them (its RBAC allows only that name).
+        elector = LeaderElector(
+            env.get("KAVACH_LEASE_NAME") or shard.lease_name, env.get("KAVACH_LEASE_NAMESPACE") or env.get("POD_NAMESPACE", "kavach"),
+            identity, KubernetesLeaseApi(in_cluster=inside),
+            lease_duration_s=float(env.get("KAVACH_LEASE_DURATION_S", 15)),
+            renew_deadline_s=float(env.get("KAVACH_LEASE_RENEW_DEADLINE_S", 10)),
+            retry_period_s=float(env.get("KAVACH_LEASE_RETRY_PERIOD_S", 2)),
+            on_started_leading=took_over).start()
+        controller.can_act = elector.is_leader  # the fence: checked again right before every change
     sie = controller.diagnoser.sie
     if hasattr(sie, "warm_up"):
         t0 = time.time()
@@ -135,28 +195,56 @@ def cmd_live(args) -> int:
         print(f"SIE warm-up {time.time() - t0:.0f}s: {sie.stats}")
     beat()  # started: the startup probe passes
     print(f"mode={settings.mode} sie={type(sie).__name__} detectors={controller.registry.names} "
-          f"unavailable={list(controller.registry.unavailable)} audit={run_dir / 'audit.jsonl'}")
+          f"unavailable={list(controller.registry.unavailable)} audit={run_dir / 'audit.jsonl'}"
+          + (f" shard={shard.index}/{shard.count} namespaces={ns}" if shard else ""))
     i, last_redteam = 0, 0.0
-    while args.ticks <= 0 or i < args.ticks:  # --ticks 0: run until stopped (in the cluster)
-        started = time.time()
-        if settings.guard_health_gate and started - last_redteam >= settings.redteam_every_s:
-            last_redteam = started
-            _scheduled_redteam(settings, audit)
-            beat()  # the red team can take minutes: it is progress, not a hang
-        r = controller.tick()
-        beat()
-        i += 1
-        drift = controller.health.drifting()
-        print(f"tick {i:3d}: signals={r.signals:4d} incidents={len(r.incidents)} executed={len(r.executed)} "
-              f"blocked={len(r.blocked)} escalated={len(r.escalated)} verified={len(r.verified)} "
-              f"rolled_back={len(r.rolled_back)} dropped_total={sum(flows.dropped.values())}"
-              + (f" DRIFTING={drift}" if drift else ""), flush=True)
-        time.sleep(max(0.0, args.interval - (time.time() - started)))
+    try:
+        while args.ticks <= 0 or i < args.ticks:  # --ticks 0: run until stopped (in the cluster)
+            started = time.time()
+            if elector is not None:
+                leading = elector.is_leader()
+                telemetry.leader(leading)
+                if not leading:  # a standby: alive, but it neither ticks nor runs the red team
+                    beat()
+                    time.sleep(max(0.5, min(args.interval, 5.0)))
+                    continue
+            if settings.guard_health_gate and started - last_redteam >= settings.redteam_every_s:
+                last_redteam = started
+                with telemetry.span("kavach.redteam"):
+                    _scheduled_redteam(settings, audit)
+                beat()  # the red team can take minutes: it is progress, not a hang
+            r = controller.tick()
+            beat()
+            i += 1
+            if settings.guard_health_gate:
+                from kavach.redteam import GuardHealth
+
+                healthy = GuardHealth(DATA / "guard_health.json").status()[0]
+                telemetry.guard_health(healthy)
+                telemetry.autonomy(settings.approval_mode != "strict" and healthy)
+            drift = controller.health.drifting()
+            print(f"tick {i:3d}: signals={r.signals:4d} incidents={len(r.incidents)} executed={len(r.executed)} "
+                  f"blocked={len(r.blocked)} escalated={len(r.escalated)} verified={len(r.verified)} "
+                  f"rolled_back={len(r.rolled_back)} dropped_total={sum(getattr(flows, 'dropped', {}).values())}"
+                  + (f" DRIFTING={drift}" if drift else ""), flush=True)
+            wait = max(0.0, args.interval - (time.time() - started))
+            if cache is not None:  # wake early when a pod or an event changes (at least 2 s apart)
+                from kavach.adapters.watch_cache import wait_for_change
+
+                wait_for_change(cache.on_change, wait, min_wait_s=2.0)
+            else:
+                time.sleep(wait)
+    finally:
+        if elector is not None:
+            elector.stop(release=True)
+        if cache is not None:
+            cache.stop()
+        if hasattr(flows, "close"):
+            flows.close()
     if hasattr(sie, "stats"):
         print("SIE usage:", sie.stats)
         audit.record("sie_usage", {"adapter": type(sie).__name__, **sie.stats.__dict__})
     return 0
-
 
 def _scheduled_redteam(settings, audit) -> None:
     import json as _json
@@ -268,7 +356,7 @@ def cmd_preview(args) -> int:
 def cmd_proof(args) -> int:
     """Check offline proof bundles of network fixes with Kavach's own evaluator (kavach/proof.py)."""
     from kavach.proof import check_with_kavach
-    from kavach.proof_verifier import report
+    from kavach.proof import report
 
     bundles = [Path(b) for b in args.bundle]
     bundles = [d for b in bundles for d in ([b] if (b / "manifest.json").exists() else sorted(b.glob("*/manifest.json")))]
@@ -278,12 +366,12 @@ def cmd_proof(args) -> int:
         return 2
     bad = 0
     for b in bundles:
-        out = check_with_kavach(b)
+        out = check_with_kavach(b, [Path(k) for k in getattr(args, 'pubkey', [])])
         print(report(out, b))
         if not (out["same_evaluator"] and out["same_verifier"]):
             print("  NOTE: the bundle's netpol.py or verify.py differs from this Kavach's copy "
                   "(an older Kavach, or a changed file): read the difference before you trust the bundle's own verify.py")
-        bad += not out["holds"]
+        bad += (not out["holds"]) or (out.get("signature") or {}).get("status") == "invalid"
     return 1 if bad else 0
 
 
@@ -429,7 +517,19 @@ def cmd_ui(args) -> int:
     from kavach.demo import DemoConfig
 
     config = DemoConfig.load(args.scenes, context=args.context, namespace=args.namespace)
-    app = build_app(config, args.users, sie_mode=args.sie, approval_timeout_s=args.approval_timeout)
+    from kavach.console.oidc import OidcConfig
+
+    try:  # empty values fall back to the KAVACH_OIDC_* environment variables; nothing set = SSO off
+        oidc = OidcConfig.from_settings({
+            "issuer": args.oidc_issuer, "client_id": args.oidc_client_id, "redirect_uri": args.oidc_redirect_uri,
+            "client_secret_env": args.oidc_client_secret_env, "scopes": args.oidc_scopes,
+            "role_claim": args.oidc_role_claim, "roles": ",".join(args.oidc_role),
+            "default_role": args.oidc_default_role, "username_claim": args.oidc_username_claim,
+            "label": args.oidc_label, "ca_file": args.oidc_ca_file})
+    except ValueError as e:
+        print(f"refusing to start: {e}")
+        return 2
+    app = build_app(config, args.users, sie_mode=args.sie, approval_timeout_s=args.approval_timeout, oidc=oidc)
     try:
         httpd = make_server(app, args.port, args.host, args.tls_cert, args.tls_key, args.allowed_host,
                             args.insecure_http)
@@ -479,6 +579,11 @@ def cmd_users(args) -> int:
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["proof"] and argv[1:2] and argv[1] in ("keygen", "sign", "verify", "fingerprint"):
+        from kavach.proof_signing import main as signing_main  # kavach proof keygen|sign|verify|fingerprint
+
+        return signing_main(argv[1:])
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     p = argparse.ArgumentParser(prog="kavach")
     p.add_argument("--config", type=Path, default=None, help="JSON settings file")
@@ -499,6 +604,8 @@ def main(argv=None) -> int:
     lv.add_argument("--ticks", type=int, default=10)
     lv.add_argument("--interval", type=float, default=15.0)
     lv.add_argument("--sie", choices=["local", "serverless"], default=None, help="override config (serverless spends credits)")
+    lv.add_argument("--metrics-port", type=int, default=None,
+                    help="Prometheus /metrics port (0 = off; default env KAVACH_METRICS_PORT)")
     lv.add_argument("--approve", action="store_true", help="auto-approve MEDIUM/HIGH (demo only)")
     lv.add_argument("--deny-all", action="store_true", help="answer every approval with no")
     lv.add_argument("--calibration", default=None, help="site calibration JSON to apply")
@@ -521,6 +628,7 @@ def main(argv=None) -> int:
     pv.add_argument("--no-browser", action="store_true")
     pf = sub.add_parser("proof", help="check offline proof bundles of network fixes (folders, or a proofs/ folder)")
     pf.add_argument("bundle", nargs="+")
+    pf.add_argument("--pubkey", action="append", default=[], help="trusted Ed25519 public key PEM (repeatable)")
     rc = sub.add_parser("receipt")
     rc.add_argument("audit", help="path to an audit.jsonl")
     rc.add_argument("--incident", default=None)
@@ -550,6 +658,18 @@ def main(argv=None) -> int:
     ui.add_argument("--tls-key", default=None, help="PEM private key for --tls-cert")
     ui.add_argument("--allowed-host", action="append", default=[], help="extra Host name the console answers to")
     ui.add_argument("--insecure-http", action="store_true", help="allow plain HTTP beyond this machine (not advised)")
+    ui.add_argument("--oidc-issuer", help="single sign-on: the OIDC issuer URL (or env KAVACH_OIDC_ISSUER)")
+    ui.add_argument("--oidc-client-id")
+    ui.add_argument("--oidc-redirect-uri", help="https://<console>/auth/callback")
+    ui.add_argument("--oidc-client-secret-env", default="KAVACH_OIDC_CLIENT_SECRET",
+                    help="name of the env variable that holds the client secret")
+    ui.add_argument("--oidc-scopes")
+    ui.add_argument("--oidc-role-claim", help="claim with the groups, e.g. groups or realm_access.roles")
+    ui.add_argument("--oidc-role", action="append", default=[], help="<claim value>=<viewer|operator|approver|admin>")
+    ui.add_argument("--oidc-default-role", help="deny (default) or a role")
+    ui.add_argument("--oidc-username-claim")
+    ui.add_argument("--oidc-label", help="text of the sign-in button")
+    ui.add_argument("--oidc-ca-file")
     us = sub.add_parser("users", help="console accounts: list, add, password, role, disable, enable, remove")
     us.add_argument("--file", type=Path, default=DEFAULT_USERS, help=f"accounts file (default {DEFAULT_USERS})")
     us.add_argument("action", choices=["list", "add", "password", "role", "disable", "enable", "remove"])

@@ -13,5 +13,15 @@ torch-geometric==2.6.1
 kubernetes==32.0.1
 PyYAML==6.0.2
 
+# production features (each one is off until its setting is on; see docs/PRODUCTION.md)
+protobuf==4.25.6          # TensorFlow 2.13 needs protobuf < 5
+grpcio==1.70.0            # Hubble Relay source
+pg8000==1.31.2            # Postgres state store (pure Python: no libpq)
+PyJWT==2.9.0              # console single sign-on (OIDC ID tokens)
+cryptography==44.0.0      # OIDC keys, Ed25519-signed proof bundles
+prometheus_client==0.21.1
+opentelemetry-sdk==1.24.0
+opentelemetry-exporter-otlp-proto-http==1.24.0
+
 # tests
 pytest==8.3.5

@@ -79,6 +79,36 @@ class Settings:
     guard_health_gate: bool = False
     redteam_every_s: float = 6 * 3600
 
+    # ---- production (docs/PRODUCTION.md). Every default keeps the single-agent laptop behaviour.
+    cluster_name: str = ""  # stamped on every audit record: several clusters can share one Postgres and dashboard
+    sources_flows: str = "hubble-exec"  # "hubble-exec" | "hubble-relay" (gRPC stream from Hubble Relay)
+    sources_resources: str = "metrics-server"  # "metrics-server" | "prometheus"
+    sources_logs: str = "kubernetes"  # "kubernetes" | "loki"
+    hubble_relay_address: str = "hubble-relay.kube-system.svc:80"
+    prometheus_url: str = ""
+    prometheus_token_file: str = ""
+    loki_url: str = ""
+    loki_tenant: str = ""
+    watch_cache: bool = False  # pods and events from list+watch; the loop wakes early when something changes
+    leader_election: bool = False  # a Lease per shard (KAVACH_SHARDS / KAVACH_SHARD_INDEX): standbys do nothing
+    state_store: str = "files"  # "files" | "postgres" (KAVACH_POSTGRES_DSN): audit log, incident memory, ledger
+    gitops_enabled: bool = False  # a change becomes a pull request (Argo CD / Flux apply it after a merge)
+    gitops_repo_path: str = ""
+    gitops_folder: str = ""
+    gitops_github_repo: str = ""  # owner/name; token in GITHUB_TOKEN
+    gitops_base_branch: str = "main"
+    gitops_remote: str = "origin"
+    gitops_github_api: str = "https://api.github.com"
+    gitops_kustomize_resources: List[str] = field(default_factory=list)
+    approval_backend: str = "console"  # "console" (the CLI / web console) | "slack" (SLACK_BOT_TOKEN)
+    slack_channel: str = ""
+    slack_approvers: List[str] = field(default_factory=list)  # Slack user IDs allowed to approve
+    slack_timeout_s: float = 900
+    slack_poll_s: float = 5
+    pagerduty: bool = False  # page the on-call person for each request (PAGERDUTY_ROUTING_KEY)
+    proof_signing_key: str = ""  # Ed25519 private key PEM: proof bundles are signed (or KAVACH_PROOF_KEY)
+    proof_signing_key_id: str = ""
+
     @classmethod
     def load(cls, path: Optional[Path]) -> "Settings":
         if path is None:
@@ -154,8 +184,79 @@ def _approval_policy(settings: Settings) -> ApprovalPolicy:
         return PersonApprovesEverything(auto_max)
     if settings.approval_mode == "risk" or not settings.earned_autonomy:
         return ApprovalPolicy(auto_max)
-    ledger = AutonomyLedger(Path(settings.autonomy_ledger) if settings.autonomy_ledger else None)
+    if settings.state_store == "postgres":
+        from kavach.adapters.postgres import PostgresAutonomyLedger
+
+        ledger = PostgresAutonomyLedger()
+    else:
+        ledger = AutonomyLedger(Path(settings.autonomy_ledger) if settings.autonomy_ledger else None)
     return EarnedAutonomyPolicy(ledger, auto_max, settings.earn_after)
+
+
+class ClusterStampedAudit(AuditLog):
+    """Adds the cluster name to every record, so several clusters can share one store."""
+
+    def __init__(self, inner: AuditLog, cluster: str):
+        self.inner, self.cluster = inner, cluster
+        self.path = getattr(inner, "path", None)
+
+    def record(self, stage: str, payload: Dict) -> None:
+        self.inner.record(stage, {**payload, "cluster": self.cluster})
+
+    def entries(self):
+        return self.inner.entries()
+
+
+def build_audit(settings: Settings, run_dir: Path, writer: str = "") -> AuditLog:
+    """The audit log of a run: a JSONL file, or Postgres; with the cluster name and metrics on top."""
+    from kavach.telemetry_audit import TelemetryAuditLog
+
+    if settings.state_store == "postgres":
+        from kavach.adapters.postgres import PostgresAuditLog
+
+        audit: AuditLog = PostgresAuditLog(writer=writer)
+    else:
+        from kavach.adapters.memory import JsonlAuditLog
+
+        audit = JsonlAuditLog(run_dir / "audit.jsonl")
+    if settings.cluster_name:
+        audit = ClusterStampedAudit(audit, settings.cluster_name)
+    return TelemetryAuditLog(audit)
+
+
+def build_cluster(settings: Settings, live: ClusterPort) -> ClusterPort:
+    """GitOps: reads and dry runs go to the live cluster; a real change becomes a pull request."""
+    if not settings.gitops_enabled:
+        return live
+    from kavach.adapters.gitops import GitOpsCluster, GitOpsConfig
+
+    return GitOpsCluster(live, GitOpsConfig(
+        repo_path=settings.gitops_repo_path, folder=settings.gitops_folder, github_repo=settings.gitops_github_repo,
+        base_branch=settings.gitops_base_branch, remote=settings.gitops_remote, github_api=settings.gitops_github_api,
+        kustomize_resources=list(settings.gitops_kustomize_resources)))
+
+
+def build_approval_port(settings: Settings, default: ApprovalPort) -> ApprovalPort:
+    """Where a person approves: the console / CLI (default), or Slack; PagerDuty can page them as well."""
+    approval = default
+    if settings.approval_backend == "slack":
+        from kavach.adapters.approvals import SlackApproval
+
+        approval = SlackApproval(settings.slack_channel, settings.slack_approvers, timeout_s=settings.slack_timeout_s,
+                                 poll_s=settings.slack_poll_s)
+    if settings.pagerduty:
+        from kavach.adapters.approvals import PagerDutyPaging
+
+        approval = PagerDutyPaging(approval)
+    return approval
+
+
+def build_proof_signer(settings: Settings):
+    from kavach.proof_signing import Signer, signer_from_env
+
+    if settings.proof_signing_key:
+        return Signer.from_file(settings.proof_signing_key, settings.proof_signing_key_id or None)
+    return signer_from_env()
 
 
 def build_injection_screen(settings: Settings, sie: SiePort):
@@ -238,11 +339,20 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
         planner=build_planner(settings, cluster, sie), catalog=RemedyCatalog.default(), guards=guards,
         budget=budget, risk=build_approval_policy(settings), approval=approval, audit=audit,
         flow_window=window, rescore=RescoreTracker(settings.verify_quiet_ticks, settings.verify_deadline_ticks),
-        memory=IncidentMemory(sie, Path(settings.incident_memory) if settings.incident_memory else None),
+        memory=_incident_memory(settings, sie),
         injection_screen=screen,
         investigator=investigator if investigator is not None else build_investigator(settings, cluster, screen),
         max_investigations_per_hour=settings.investigations_per_hour,
     )
     controller.quarantine_grace_s = settings.quarantine_grace_s
+    controller.proof_signer = build_proof_signer(settings)
     holder["c"] = controller
     return controller
+
+
+def _incident_memory(settings: Settings, sie: SiePort) -> IncidentMemory:
+    if settings.state_store == "postgres":
+        from kavach.adapters.postgres import PostgresMemoryStore
+
+        return IncidentMemory(sie, store=PostgresMemoryStore())
+    return IncidentMemory(sie, Path(settings.incident_memory) if settings.incident_memory else None)
