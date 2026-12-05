@@ -74,7 +74,7 @@ spec:
           command: ["sh", "-c", "while true; do redis-cli -h redis ping >/dev/null; sleep 2; done"]
           resources:
             requests: {cpu: 10m, memory: 16Mi}
-            limits: {cpu: 100m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}  # 32Mi was too small for redis: it was OOM-killed again and again
 ---
 apiVersion: v1
 kind: Service
@@ -146,4 +146,5 @@ spec:
           command: ["sh", "-c", "while true; do nc -z -w 2 redis 6379; sleep 5; done"]
           resources:
             requests: {cpu: 10m, memory: 32Mi}
-            limits: {cpu: 300m, memory: 128Mi}
+            limits: {cpu: 300m, memory: 256Mi}  # scene 2 runs nmap in a loop inside this pod: 128Mi was too small for it
+                                                  # (12 OOM restarts), and Kavach rightly flagged that as its own incident
