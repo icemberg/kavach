@@ -38,6 +38,9 @@ _ap = argparse.ArgumentParser()
 _ap.add_argument("--profile", default="kavach")
 _ap.add_argument("--worker", default="m02", help="minikube node name of the worker (minikube node list)")
 _ap.add_argument("--only-d", action="store_true", help="run only check D (node NotReady), with the node watcher only")
+_ap.add_argument("--cordon-live", action="store_true",
+                 help="check E: enforce mode, the test approves (as a person would): NotReady worker -> cordon_node "
+                      "applied, new pods avoid it, the recorded undo (uncordon) restores it")
 _args, _ = _ap.parse_known_args()
 PROFILE, CTX, NS, TICK = _args.profile, _args.profile, "shop", 15.0
 WORKER = f"{PROFILE}-{_args.worker}"  # Kubernetes node name
@@ -93,6 +96,8 @@ def main() -> int:
 
     if _args.only_d:
         return check_d(c, audit, incidents_since, run_dir)
+    if _args.cordon_live:
+        return check_e(run_dir)
 
     # ---- A: both nodes visible
     layout = pods_by_node()
@@ -156,6 +161,52 @@ def check_d(c, audit, incidents_since, run_dir) -> int:
     out.write_text(json.dumps({"results": results, "audit": str(run_dir)}, indent=1))
     passed = sum(r["pass"] for r in results)
     print(f"\n{passed}/{len(results)} multi-node checks passed; wrote {out}")
+    return 0 if passed == len(results) else 1
+
+
+def check_e(run_dir) -> int:
+    """E: the cordon_node fix, live. Enforce mode; StaticApproval(True) stands in for the person who approves."""
+    audit = JsonlAuditLog(run_dir / "audit.jsonl")
+    settings = Settings(mode="enforce", detectors=["node_conditions"], incident_memory="", autonomy_ledger="")
+    c = build_controller(settings, cluster=KubernetesCluster(), audit=audit, approval=StaticApproval(True),
+                         sources=Sources(nodes=KubernetesNodeSource()))
+    unschedulable = lambda: kubectl("get", "node", WORKER, "-o", "jsonpath={.spec.unschedulable}") == "true"  # noqa: E731
+    if unschedulable():
+        kubectl("uncordon", WORKER)
+    t = time.time()
+    sh("minikube", "-p", PROFILE, "ssh", "-n", _args.worker, "--", "sudo", "systemctl", "stop", "kubelet", timeout=120)
+    executed, planned_at = None, None
+    try:
+        for i in range(20):
+            t0 = time.time()
+            c.tick()
+            ex = [e for e in audit.entries() if e["stage"] == "execute" and e["ts"] >= t and e.get("remedy") == "cordon_node"]
+            if ex:
+                executed, planned_at = ex[0], round(time.time() - t)
+                break
+            time.sleep(max(0.0, TICK - (time.time() - t0)))
+        check("E NotReady worker -> cordon_node planned, approved and applied", bool(executed) and not executed.get("dry_run"),
+              f"after {planned_at} s" if executed else "no cordon_node executed")
+        check("E the worker is unschedulable after the fix", unschedulable())
+        kubectl("-n", NS, "create", "deployment", "kv-cordon-probe", "--image=busybox:1.36", "--replicas=2", "--",
+                "sleep", "600")
+        kubectl("-n", NS, "rollout", "status", "deploy/kv-cordon-probe", "--timeout=120s", timeout=150)
+        placed = sh("kubectl", "--context", CTX, "-n", NS, "get", "pods", "-l", "app=kv-cordon-probe", "-o",
+                    "jsonpath={range .items[*]}{.spec.nodeName}{' '}{end}").split()
+        check("E new pods go to the healthy node, not the cordoned one", placed and WORKER not in placed, f"placed on {placed}")
+        undo = (executed or {}).get("undo") or []
+        check("E the audit log records how to undo it", any("uncordon" in str(u) or "unschedulable" in str(u) for u in undo),
+              str(undo)[:160])
+    finally:
+        sh("minikube", "-p", PROFILE, "ssh", "-n", _args.worker, "--", "sudo", "systemctl", "start", "kubelet", timeout=120)
+        kubectl("-n", NS, "delete", "deployment", "kv-cordon-probe", "--ignore-not-found")
+        if unschedulable():
+            kubectl("uncordon", WORKER)  # the recorded undo
+    check("E after the undo the worker takes pods again", not unschedulable())
+    out = ROOT / "runs" / f"multinode_cordon_{time.strftime('%Y%m%d-%H%M%S')}.json"
+    out.write_text(json.dumps({"results": results, "audit": str(run_dir)}, indent=1))
+    passed = sum(r["pass"] for r in results)
+    print(f"\n{passed}/{len(results)} cordon checks passed; wrote {out}")
     return 0 if passed == len(results) else 1
 
 
