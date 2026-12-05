@@ -679,4 +679,4 @@ drops make it jump by whole seconds). On a normal Linux cluster `tc qdisc ... ne
 - leader election: a long tick could act after its Lease ran out; leadership is now checked again right before every
   change (a refused change is recorded as `fenced`).
 
-Tests: Python 3.12 (the runtime) **525 passed, 5 skipped** (4 TensorFlow/torch comparisons run in the Python 3.8 CI job; 1 needs the 2025 datasets); the browser test 64/64 on 3.12 (`runs/pytest_py312_final_20261205.txt`).
+Tests: Python 3.12 (the runtime) **525 passed, 5 skipped** (the 5 skips compare against TensorFlow, torch and h5py, which the 3.12 runtime does not have; in the Python 3.8 env, with the 2025 datasets for the real-row comparisons, the same files give 26 passed, 0 skipped: `runs/pytest_py38_model_comparisons_20261205.txt`); the browser test 64/64 on 3.12 (`runs/pytest_py312_final_20261205.txt`).
