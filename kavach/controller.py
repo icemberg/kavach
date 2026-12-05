@@ -95,6 +95,26 @@ class FlowWindow:
         return [f for f in self._flows if f.src_ip in ips]
 
 
+
+def _contains(live, want) -> bool:
+    """Does the live object still carry this patch? Dicts by key (None = the key was removed), lists of named
+    items (containers) by name, other values by equality (as text: quantities like "96Mi")."""
+    if isinstance(want, dict):
+        return isinstance(live, dict) and all(_contains(live.get(k), v) for k, v in want.items())
+    if isinstance(want, list):
+        if not isinstance(live, list):
+            return False
+        for w in want:
+            if isinstance(w, dict) and "name" in w:
+                if not any(isinstance(x, dict) and x.get("name") == w["name"] and _contains(x, w) for x in live):
+                    return False
+            elif w not in live:
+                return False
+        return True
+    if want is None:
+        return live is None
+    return live == want or str(live) == str(want)
+
 class Controller:
     def __init__(
         self,
@@ -139,6 +159,10 @@ class Controller:
         self.catalog, self.guards, self.budget, self.risk = catalog, guards, budget, risk
         self.approval, self.audit, self.flow_window = approval, audit, flow_window
         self.policy_verifier = PolicySimulationVerifier(cluster)
+        self._flows_polled_at: Optional[float] = None  # monotonic time of the last flow poll
+        self._applied: Dict[str, list] = {}  # budget key -> the changes of the last fix that stayed (cooldown check)
+        if getattr(budget, "still_applied", "absent") is None:
+            budget.still_applied = self.change_still_applied
         self.rescore = rescore or RescoreTracker()
         self.memory = memory
         self.rootcause = RootCauseLocalizer(cluster)
@@ -201,13 +225,34 @@ class Controller:
                 self._handle(incident, report)
         return report
 
+    def change_still_applied(self, key: str) -> Optional[bool]:
+        """Is the last fix with this budget key still in the cluster? True / False (someone undid it) / None (not
+        known, or Kavach undid it itself because it failed)."""
+        changes = self._applied.get(key)
+        if not changes:
+            return None
+        for c in changes:
+            live = self.cluster.get(c.kind, c.name, c.namespace)
+            if live is None:
+                return False
+            if c.action == "patch" and not _contains(live, c.spec):
+                return False
+        return True
+
     # ---------------------------------------------------------------- stages
     def _detect(self) -> List[Signal]:
         signals: List[Signal] = []
         if self.sources.flows:
             flows = self._poll("flows", self.sources.flows)
             self.flow_window.add(flows)
-            flow_signals = self.registry.run(FlowBatch(flows))
+            # A source returns everything since its last poll: after a long pause the batch is longer than a tick,
+            # and volume detectors must know it (found live: a 60 s pause looked like a surge on every pod).
+            now = time.monotonic()
+            window = getattr(self.sources.flows, "last_window_s", None)
+            if window is None and self._flows_polled_at is not None:
+                window = now - self._flows_polled_at
+            self._flows_polled_at = now
+            flow_signals = self.registry.run(FlowBatch(flows, window_s=window))
             signals += flow_signals
             # The connectivity baseline must not learn an attacker's scan as "working" traffic.
             attackers = {s.subject.name for s in flow_signals if s.is_anomaly and s.subject.kind is SubjectKind.IP}
@@ -280,6 +325,10 @@ class Controller:
     def _screen_untrusted(self, incident: Incident) -> List[Dict[str, str]]:
         if self.injection_screen is None:
             return []
+        texts = [t for s in incident.signals for key in self.UNTRUSTED_KEYS
+                 for t in (s.evidence.get(key, []) or []) if isinstance(t, str)]
+        if hasattr(self.injection_screen, "prefetch"):
+            self.injection_screen.prefetch(texts)  # one embedding request for all of them
         flagged, seen = [], set()
         for s in incident.signals:
             for key in self.UNTRUSTED_KEYS:
@@ -473,12 +522,14 @@ class Controller:
             return True
 
         self.budget.commit(plan)
+        self._applied[f"{plan.subject.key()}|{plan.remedy}"] = list(record.changes)
         report.executed.append(incident.id)
         attacker_ips = {plan.params["source_ip"]} if "source_ip" in plan.params else _pod_ips(self.cluster, incident.subject)
         check = self.policy_verifier.verify(record, self.flow_window.involving(attacker_ips))
         self.audit.record("verify_immediate", {"incident": incident.id, "passed": check.passed, "checks": check.checks, **check.details})
         if not check.passed:
             remedy.undo(self.cluster, record)
+            self._applied.pop(f"{plan.subject.key()}|{plan.remedy}", None)  # undone by Kavach: the fix failed
             self.risk.record_outcome(plan.remedy, verified=False, incident=incident.id)
             self._remember(incident.id, plan.remedy, FAILED)
             self.audit.record("rollback", {"incident": incident.id, "reason": "immediate verification failed"})
@@ -543,6 +594,7 @@ class Controller:
         for iid, records in failed:
             for record in reversed(records):
                 self.catalog.get(record.plan.remedy).undo(self.cluster, record)
+                self._applied.pop(f"{record.plan.subject.key()}|{record.plan.remedy}", None)
                 self.risk.record_outcome(record.plan.remedy, verified=False, incident=iid)
                 self._remember(iid, record.plan.remedy, FAILED)
             keys = [k for k, v in self._open.items() if v == iid]

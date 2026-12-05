@@ -296,18 +296,53 @@ def test_controller_escalates_a_shared_dependency_once_with_its_root_cause(clust
     assert rc and rc[0]["root"] == "workload:shop/redis" and len(rc[0]["symptoms"]) == 2
 
 
-def test_problem_back_soon_after_a_fix_is_escalated_once_not_replanned_every_tick(cluster):
-    """Demo finding: after a verified quarantine was removed, the scan came back."""
+def test_problem_back_soon_while_the_fix_is_still_there_is_escalated_once_not_replanned_every_tick(cluster):
+    """The fix is still in the cluster and the problem is back: applying it again would not help."""
     ticks = [normal_traffic() + scan(1_700_000_010), normal_traffic(1_700_000_020), normal_traffic(1_700_000_030)]
     c, audit, _ = build(cluster, ticks)
     for _ in range(3):
         c.tick()  # quarantine applied and verified
-    cluster.remove_managed("NetworkPolicy", "kavach-quarantine", "shop")  # a person undoes it
     c.sources.flows.ticks = [normal_traffic() + scan(1_700_000_100 + i) for i in range(4)]
     reports = [c.tick() for _ in range(4)]
     assert reports[0].escalated and not any(r.escalated or r.blocked for r in reports[1:])
     esc = [e for e in audit.entries() if e["stage"] == "escalate"]
-    assert len(esc) == 1 and "back again" in esc[0]["reason"]
+    assert len(esc) == 1 and "back again" in esc[0]["reason"] and "did not hold" in esc[0]["reason"]
+
+
+def test_problem_back_after_a_person_undid_the_fix_goes_to_a_person_not_a_false_back_again(cluster):
+    """Found live (2026-12-06): a person released the quarantine; minutes later the pod attacked again. The cooldown
+    said "the fix did not hold" (false: it held, a person removed it) and nothing was done. Now a person is asked,
+    with a warning, and Kavach never re-applies it alone (it never fights a person's decision)."""
+    ticks = [normal_traffic() + scan(1_700_000_010), normal_traffic(1_700_000_020), normal_traffic(1_700_000_030)]
+    c, audit, approval = build(cluster, ticks)
+    for _ in range(3):
+        c.tick()  # quarantine applied and verified
+    asked_before = len(approval.asked)
+    cluster.remove_managed("NetworkPolicy", "kavach-quarantine", "shop")  # a person undoes it
+    cluster.patch("Pod", "batch-1", "shop", {"metadata": {"labels": {"kavach.io/quarantine": None}}})
+    c.sources.flows.ticks = [normal_traffic() + scan(1_700_000_100)]
+    r = c.tick()
+    assert len(approval.asked) == asked_before + 1 and r.executed  # the approver said yes
+    guards = [e for e in audit.entries() if e["stage"] == "guards"][-1]
+    warn = [v for v in guards["verdicts"] if v["guard"] == "action_budget"]
+    assert warn and warn[0]["allowed"] and "undone outside Kavach" in warn[0]["reason"]
+    assert not any("did not hold" in e.get("reason", "") for e in audit.entries() if e["stage"] == "escalate")
+    assert cluster.get("NetworkPolicy", "kavach-quarantine", "shop") is not None
+
+
+def test_a_patch_is_seen_as_still_applied_or_undone():
+    from kavach.controller import _contains
+
+    live = {"spec": {"template": {"spec": {"containers": [{"name": "app", "image": "busybox:1.36",
+                                                            "resources": {"limits": {"memory": "96Mi"}}}]}}},
+            "metadata": {"labels": {"app": "cart"}}}
+    assert _contains(live, {"spec": {"template": {"spec": {"containers": [{"name": "app",
+                                                                           "resources": {"limits": {"memory": "96Mi"}}}]}}}})
+    assert not _contains(live, {"spec": {"template": {"spec": {"containers": [{"name": "app",
+                                                                               "resources": {"limits": {"memory": "128Mi"}}}]}}}})
+    assert not _contains(live, {"metadata": {"labels": {"kavach.io/quarantine": "true"}}})  # label removed
+    assert _contains(live, {"metadata": {"labels": {"kavach.io/quarantine": None}}})
+    assert _contains({"spec": {"replicas": 3}}, {"spec": {"replicas": "3"}})
 
 
 def test_drops_of_a_recently_released_quarantine_are_not_an_outage(cluster):

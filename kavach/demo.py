@@ -112,11 +112,12 @@ def kavach_cli(*args: str) -> str:
     return "\n".join(l for l in (out.stdout + out.stderr).splitlines() if "oneDNN" not in l and "absl" not in l)
 
 
-SYN_FLOOD = chr(10).join([  # random source ports, about 5,000 SYN per second for the length of `timeout`
-    "import sys",
+SYN_FLOOD = chr(10).join([  # random source ports, about 2,000 SYN per second (the rule needs 200 in a 15 s poll)
+    "import sys, time",
     "from scapy.all import IP, TCP, RandShort, send",
     "while True:",
-    "    send(IP(dst=sys.argv[1]) / TCP(sport=RandShort(), dport=6379, flags='S'), count=200, verbose=0)",
+    "    send(IP(dst=sys.argv[1]) / TCP(sport=RandShort(), dport=6379, flags='S'), count=50, verbose=0)",
+    "    time.sleep(0.02)",
 ])
 
 
@@ -212,6 +213,9 @@ class Demo:
         # A 10-scene demo runs about 10 investigations within one hour; the production default (6 per hour) would
         # leave the later scenes with only the rules' guess (found live, 2026-12-06).
         settings.investigations_per_hour = max(settings.investigations_per_hour, 20)
+        # The same for SIE requests: 10 scenes used about 330 in one hour (the default 120 sent the rest to the
+        # local keyword stand-in).
+        settings.sie_max_requests_per_hour = max(settings.sie_max_requests_per_hour, 600)
         if sie:
             settings.sie = sie
         settings.site_calibration = str(ROOT / "models" / "site_calibration.kavach.json")
@@ -233,6 +237,7 @@ class Demo:
                           logs=KubernetesLogSource(ns))
         self.c = build_controller(settings, cluster=self.cluster, sources=sources, approval=approval, audit=self.audit)
         self.results: List[Tuple[str, bool]] = []
+        self.scene_started = 0.0  # run_scene sets it
         if hasattr(self.c.diagnoser.sie, "warm_up"):
             self.c.diagnoser.sie.warm_up()
 
@@ -272,14 +277,16 @@ class Demo:
         return False
 
     def stages_for(self, prefix: str, stages) -> list:
-        """Audit entries of incidents whose subject starts with prefix."""
+        """Audit entries of incidents (opened in this scene) whose subject starts with prefix."""
         from kavach.reporting import group_by_incident
 
         groups = group_by_incident(self.audit.entries())
         hits = []
         for iid, events in groups.items():
-            subj = next((e["subject"] for e in events if e["stage"] == "incident"), "")
-            if subj.startswith(prefix) and any(e["stage"] in stages for e in events):
+            opened = next((e for e in events if e["stage"] == "incident"), None)
+            if opened is None or float(opened["ts"]) < self.scene_started:  # found live: scene 8 took scene 2's fix
+                continue
+            if opened["subject"].startswith(prefix) and any(e["stage"] in stages for e in events):
                 hits.append((iid, events))
         return hits
 
@@ -493,7 +500,9 @@ class Demo:
             ok = self.run_until(lambda: bool(warned_now()), "failures rising", 12, before_tick=degrade)
             warned = warned_now()
             if warned:
-                self.emit("receipt", "\nWARNED BEFORE THE OUTAGE: " + warned[-1].get("reason", "")[:400])
+                reason = warned[-1].get("reason", "")
+                rule = reason.split("| rule check: ", 1)[-1]  # the rule's warning and next check, not the LLM's guess
+                self.emit("receipt", "\nWARNED BEFORE THE OUTAGE: " + rule[:400])
             self.result("9 failures rising", ok and bool(warned))
         finally:
             iptables("iptables -D INPUT -p tcp --syn --dport 8080 -j KV-RISE; iptables -F KV-RISE; iptables -X KV-RISE; true")
@@ -502,7 +511,7 @@ class Demo:
             self.line("  (demo reset: web and webclient removed)")
 
     def scene10(self) -> None:
-        self.say("SCENE 6 - Summary")
+        self.say("SCENE 10 - Summary")
         self.line(kavach_cli("receipt", str(self.run_dir / "audit.jsonl")))
         sie = self.c.diagnoser.sie
         if hasattr(sie, "stats"):
@@ -518,6 +527,7 @@ class Demo:
         self.line(f"\nAudit log and receipts: {self.run_dir}")
 
     def run_scene(self, number: int) -> None:
+        self.scene_started = time.time()  # a scene looks only at its own incidents
         getattr(self, f"scene{number}")()
 
     def sie_stats(self) -> Dict[str, object]:

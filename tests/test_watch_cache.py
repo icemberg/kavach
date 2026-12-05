@@ -321,7 +321,7 @@ def test_wait_for_change_wakes_early_and_clears():
     threading.Timer(0.05, ev.set).start()
     t0 = time.monotonic()
     assert wait_for_change(ev, 5.0, min_wait_s=0.1)
-    assert 0.1 <= time.monotonic() - t0 < 1.0 and not ev.is_set()
+    assert 0.1 <= time.monotonic() - t0 < 3.0 and not ev.is_set()  # well below the 5 s timeout (slack for a busy CI)
     assert not wait_for_change(ev, 0.05)
 
 

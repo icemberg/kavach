@@ -49,12 +49,20 @@ class ProtectedNamespaceGuard(Guard):
 
 
 class ActionBudgetGuard(Guard):
-    """At most `max_per_hour` actions overall and one per subject per cooldown."""
+    """At most `max_per_hour` actions overall and one per subject per cooldown.
+
+    The cooldown stops a fix that does not hold from being applied again and again. When the earlier change is
+    no longer there because someone outside Kavach undid it (a person released a quarantine), the problem coming
+    back is not "the fix did not hold": the plan goes on, with a WARNING that makes a person decide, so Kavach never
+    fights a person's decision on its own (found live, 2026-12-06). `still_applied(key)` answers True / False /
+    None (not known: the cooldown denies, as before)."""
 
     name = "action_budget"
 
-    def __init__(self, max_per_hour: int = 10, cooldown_s: float = 600, clock: Callable[[], float] = time.time):
+    def __init__(self, max_per_hour: int = 10, cooldown_s: float = 600, clock: Callable[[], float] = time.time,
+                 still_applied: Optional[Callable[[str], Optional[bool]]] = None):
         self.max_per_hour, self.cooldown_s, self.clock = max_per_hour, cooldown_s, clock
+        self.still_applied = still_applied
         self._recent: Deque[float] = deque()
         self._last_by_subject: Dict[str, float] = {}
 
@@ -67,8 +75,22 @@ class ActionBudgetGuard(Guard):
         key = f"{ctx.plan.subject.key()}|{ctx.plan.remedy}"
         last = self._last_by_subject.get(key)
         if last is not None and now - last < self.cooldown_s:
+            state = None
+            if self.still_applied is not None:
+                try:
+                    state = self.still_applied(key)
+                except Exception:  # noqa: BLE001 - not known: keep the cooldown
+                    state = None
+            if state is False:
+                return GuardVerdict(True, self.name, f"WARNING: {ctx.plan.remedy} ran on this subject {int(now - last)}s "
+                                                     "ago and was later undone outside Kavach: a person decides whether "
+                                                     "to apply it again")
             return self.deny(f"cooldown: same remedy on same subject {int(now - last)}s ago")
         return self.ok()
+
+    @staticmethod
+    def key(plan: RemedyPlan) -> str:
+        return f"{plan.subject.key()}|{plan.remedy}"
 
     def commit(self, plan: RemedyPlan) -> None:
         """Called only after an action actually executes."""
