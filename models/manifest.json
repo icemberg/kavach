@@ -13,6 +13,7 @@
     ],
     "files": {
       "model": "network/flow_ann.keras",
+      "onnx": "onnx/flow_ann.onnx",
       "scaler": "network/flow_ann_scaler.pkl"
     },
     "framework": "tensorflow.keras",
@@ -61,6 +62,7 @@
     "options": {},
     "sha256": {
       "model": "bff627dd608610b92170c1097a5cdbed6ed60423d9808fc188bdec378b978bb3",
+      "onnx": "34dcb8ac5b74933b1c155ed906b5c0d6f4de495192704a2c8d225433caab3e9c",
       "scaler": "5cba7fa8c8b42c130731234c6ebf1a3c772dabab4c40e0729a09b7f55a8362b0"
     },
     "threshold": 0.8198395371437073,
@@ -201,6 +203,7 @@
     ],
     "files": {
       "model": "workload/pod_failure_lstm.keras",
+      "onnx": "onnx/pod_failure_lstm.onnx",
       "scaler": "workload/pod_failure_scaler.pkl"
     },
     "framework": "tensorflow.keras",
@@ -229,6 +232,7 @@
     "options": {},
     "sha256": {
       "model": "b23c277568aaee767168bbe257f8e44b131cd867a6873d21acadd6eef495a8dd",
+      "onnx": "7070a0770be48e1ad209b7666c041467f2878731d94d54776fb4e58180c94c10",
       "scaler": "075f4a2845587f6b0b349ff885d56ff987cd3c8741207cf3d8bc58a52d29f44c"
     },
     "threshold": 0.5,
@@ -364,7 +368,9 @@
     "features": [],
     "files": {
       "gnn": "network/traffic_gnn.pth",
-      "lstm": "network/traffic_lstm.pth"
+      "gnn_onnx": "onnx/traffic_gnn.onnx",
+      "lstm": "network/traffic_lstm.pth",
+      "lstm_onnx": "onnx/traffic_lstm.onnx"
     },
     "framework": "torch+torch_geometric",
     "metrics": {
@@ -415,7 +421,9 @@
     },
     "sha256": {
       "gnn": "1626aa893b801e79626a0a2c5387f649a18b107a2f11f08ebcc945bc14e36f10",
-      "lstm": "9ac4aacd2ec55e71037f373d13c2c29aa908b1ca9b1080425c2973c7ec5d3bc8"
+      "gnn_onnx": "07ed18a5920992fade94ef71fc5e09e6c061e5f029c82d6cd5b4afcd10aee58e",
+      "lstm": "9ac4aacd2ec55e71037f373d13c2c29aa908b1ca9b1080425c2973c7ec5d3bc8",
+      "lstm_onnx": "62796a0d22dfffaa209817ec27b3477f32cb4fc5593f087449ffd090a0ac4754"
     },
     "threshold": 0.002195417881011963,
     "trained_on": "legacy (elastic_may2021_malicious)"

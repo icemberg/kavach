@@ -5,14 +5,16 @@ import io
 import zipfile
 from pathlib import Path
 
-import h5py
-
 from kavach.detectors import keras_compat
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_backslash_groups_get_slash_links_and_the_data_is_shared():
+    import pytest
+
+    # the fix is for the TensorFlow path; the Python 3.12 runtime (requirements-py312.txt) runs ONNX and has no h5py
+    h5py = pytest.importorskip("h5py", reason="h5py not installed: only the TensorFlow (.keras) path needs it")
     z = zipfile.ZipFile(ROOT / "models" / "network" / "flow_ann.keras")
     fixed = keras_compat._link_slash_names(z.read(keras_compat.WEIGHTS))
     with h5py.File(io.BytesIO(fixed), "r") as f:

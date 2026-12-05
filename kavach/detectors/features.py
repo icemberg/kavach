@@ -109,10 +109,24 @@ def graph_windows(df: pd.DataFrame, history: int = 3):
     Returns (sequences, window_ids, labels): sequences[k] is `history` graphs
     ending one minute before window_ids[k]. Node features per IP:
     log1p([flows_sent, bytes_sent, flows_received, bytes_received]).
+    The graphs are torch_geometric `Data`; `graph_window_arrays` gives the same graphs as numpy arrays.
     """
     import torch
     from torch_geometric.data import Data
 
+    seqs, out_wids, out_labels = graph_window_arrays(df, history)
+    as_data: Dict[int, "Data"] = {}  # one Data per graph, shared by the sequences that contain it
+
+    def data(g: Tuple[np.ndarray, np.ndarray]) -> "Data":
+        if id(g) not in as_data:
+            as_data[id(g)] = Data(x=torch.from_numpy(g[0]), edge_index=torch.from_numpy(g[1]))
+        return as_data[id(g)]
+
+    return [[data(g) for g in s] for s in seqs], out_wids, out_labels
+
+
+def graph_window_arrays(df: pd.DataFrame, history: int = 3):
+    """`graph_windows` without torch: each graph is (x float32 [nodes, 4], edge_index int64 [2, edges])."""
     src, dst = FLOW_COLUMNS["src_ip"], FLOW_COLUMNS["dst_ip"]
     b, ts = FLOW_COLUMNS["bytes"], FLOW_COLUMNS["timestamp"]
     w = df[[src, dst, b, ts] + (["label"] if "label" in df else [])].copy()
@@ -121,7 +135,7 @@ def graph_windows(df: pd.DataFrame, history: int = 3):
     w[b] = pd.to_numeric(w[b], errors="coerce").fillna(0)
     w["wid"] = w[ts].dt.floor("min").astype("int64") // 10**9 // 60
 
-    graphs: Dict[int, "Data"] = {}
+    graphs: Dict[int, Tuple[np.ndarray, np.ndarray]] = {}
     labels: Dict[int, int] = {}
     for wid, g in w.groupby("wid"):
         ips = pd.unique(g[[src, dst]].values.ravel("K"))
@@ -130,11 +144,11 @@ def graph_windows(df: pd.DataFrame, history: int = 3):
         recv = g.groupby(dst)[b].agg(["size", "sum"]).reindex(ips, fill_value=0)
         x = np.column_stack([sent["size"], sent["sum"], recv["size"], recv["sum"]]).astype(np.float32)
         edges = np.stack([g[src].map(idx).to_numpy(), g[dst].map(idx).to_numpy()]).astype(np.int64)
-        graphs[int(wid)] = Data(x=torch.from_numpy(np.log1p(x)), edge_index=torch.from_numpy(edges))
+        graphs[int(wid)] = (np.log1p(x), edges)
         if "label" in g:
             labels[int(wid)] = int((g["label"].astype(str).str.lower() == "malicious").any())
 
-    empty = Data(x=torch.zeros((1, 4)), edge_index=torch.empty((2, 0), dtype=torch.long))
+    empty = (np.zeros((1, 4), dtype=np.float32), np.empty((2, 0), dtype=np.int64))
     wids = sorted(graphs)
     seqs, out_wids, out_labels = [], [], []
     for k in range(history, len(wids)):

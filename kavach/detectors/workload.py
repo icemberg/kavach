@@ -41,12 +41,22 @@ class PodFailureDetector(Detector):
         growing = len(seen) >= 2 and seen[-1] > seen[0]
         return status not in HEALTHY_STATUSES or growing
 
+    runtime = ""  # "onnx" or "tensorflow", set on load
+
     def _load(self) -> None:
         import joblib
-        from kavach.detectors.keras_compat import load_keras as load_model  # Windows-saved files on Linux
+
+        from kavach.detectors import onnx_runtime
 
         spec = self.repo.spec(self.artefact)
-        self._model = load_model(self.repo.path(self.artefact, "model"))
+        onnx = onnx_runtime.load(self.repo, self.artefact)
+        if onnx is not None:
+            self._predict, self.runtime = onnx.predict, "onnx"
+        else:
+            from kavach.detectors.keras_compat import load_keras as load_model  # Windows-saved files on Linux
+
+            model = load_model(self.repo.path(self.artefact, "model"))
+            self._predict, self.runtime = (lambda X: model.predict(X, verbose=0).ravel()), "tensorflow"
         self._scaler = joblib.load(self.repo.path(self.artefact, "scaler"))
         self._features = list(spec.features)
         self._threshold = spec.threshold
@@ -54,7 +64,7 @@ class PodFailureDetector(Detector):
     def _detect(self, batch: PodBatch) -> List[Signal]:
         df = F.pods_to_frame(batch.pods)
         X = self._scaler.transform(df[self._features].to_numpy(dtype="float32")).reshape(len(df), 1, len(self._features))
-        p = self._model.predict(X, verbose=0).ravel()
+        p = self._predict(X)
         out = []
         for row, score in zip(df.itertuples(index=False), p):
             active = self._active(f"{row.namespace}/{row.pod_name}", str(row.status), int(row.restarts))

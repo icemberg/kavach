@@ -50,11 +50,21 @@ class FlowAnnDetector(Detector):
     consumes = FlowBatch
     artefact = "flow_ann"
 
+    runtime = ""  # "onnx" or "tensorflow", set on load
+
     def _load(self) -> None:
         import joblib
-        from kavach.detectors.keras_compat import load_keras as load_model  # Windows-saved files on Linux
 
-        self._model = load_model(self.repo.path(self.artefact, "model"))
+        from kavach.detectors import onnx_runtime
+
+        onnx = onnx_runtime.load(self.repo, self.artefact)
+        if onnx is not None:
+            self._predict, self.runtime = onnx.predict, "onnx"
+        else:
+            from kavach.detectors.keras_compat import load_keras as load_model  # Windows-saved files on Linux
+
+            model = load_model(self.repo.path(self.artefact, "model"))
+            self._predict, self.runtime = (lambda X: model.predict(X, verbose=0).ravel()), "tensorflow"
         self._scaler = joblib.load(self.repo.path(self.artefact, "scaler"))
         self._threshold = self.repo.spec(self.artefact).threshold
 
@@ -63,7 +73,7 @@ class FlowAnnDetector(Detector):
         if df.empty:
             return []
         X = self._scaler.transform(df[list(F.FLOW_FEATURES)])
-        p = self._model.predict(X, verbose=0).ravel()
+        p = self._predict(X)
         return _per_source_signals(self.name, df, p, self._threshold)
 
 
@@ -221,37 +231,53 @@ class TrafficGraphDetector(Detector):
         self._buffer: Deque[FlowRecord] = deque()
         self._buffer_seconds = buffer_minutes * 60
 
-    def _load(self) -> None:
-        import torch
+    runtime = ""  # "onnx" or "torch", set on load
 
-        from kavach.detectors.gnn_lstm import GNN, LSTMModel
+    def _load(self) -> None:
+        from kavach.detectors.onnx_runtime import TrafficGraphOnnx
 
         spec = self.repo.spec(self.artefact)
-        lstm_state = torch.load(self.repo.path(self.artefact, "lstm"), map_location="cpu")
-        hidden = int(lstm_state["lstm.weight_hh_l0"].shape[1])
-        self._gnn, self._lstm = GNN(), LSTMModel(input_size=32, hidden_size=hidden)
-        self._gnn.load_state_dict(torch.load(self.repo.path(self.artefact, "gnn"), map_location="cpu"))
-        self._lstm.load_state_dict(lstm_state)
-        self._gnn.eval()
-        self._lstm.eval()
+        self._onnx = TrafficGraphOnnx.load(self.repo, self.artefact)
+        if self._onnx is not None:
+            self.runtime = "onnx"
+        else:
+            import torch
+
+            from kavach.detectors.gnn_lstm import GNN, LSTMModel
+
+            lstm_state = torch.load(self.repo.path(self.artefact, "lstm"), map_location="cpu")
+            hidden = int(lstm_state["lstm.weight_hh_l0"].shape[1])
+            self._gnn, self._lstm = GNN(), LSTMModel(input_size=32, hidden_size=hidden)
+            self._gnn.load_state_dict(torch.load(self.repo.path(self.artefact, "gnn"), map_location="cpu"))
+            self._lstm.load_state_dict(lstm_state)
+            self._gnn.eval()
+            self._lstm.eval()
+            self.runtime = "torch"
         self._threshold = spec.threshold
         # The audit found the saved weights rank windows correctly but with
         # inverted polarity; the manifest records the calibrated orientation.
         self._invert = bool(spec.options.get("invert_score", False))
 
     def _detect(self, batch: FlowBatch) -> List[Signal]:
-        import torch
-
         self._buffer.extend(batch.flows)
         newest = max(f.timestamp for f in self._buffer)
         while self._buffer and self._buffer[0].timestamp < newest - self._buffer_seconds:
             self._buffer.popleft()
-        seqs, wids, _ = F.graph_windows(F.flows_to_frame(self._buffer), self.history)
-        if not seqs:
-            return []
-        with torch.no_grad():
-            emb = torch.stack([self._gnn(g).squeeze(0) for g in seqs[-1]]).unsqueeze(0)
-            p = float(self._lstm(emb))
+        frame = F.flows_to_frame(self._buffer)
+        if self._onnx is not None:
+            seqs, wids, _ = F.graph_window_arrays(frame, self.history)
+            if not seqs:
+                return []
+            p = self._onnx.score(seqs[-1])
+        else:
+            import torch
+
+            seqs, wids, _ = F.graph_windows(frame, self.history)
+            if not seqs:
+                return []
+            with torch.no_grad():
+                emb = torch.stack([self._gnn(g).squeeze(0) for g in seqs[-1]]).unsqueeze(0)
+                p = float(self._lstm(emb))
         if self._invert:
             p = 1.0 - p
         return [Signal(self.name, Domain.NETWORK, Subject(SubjectKind.CLUSTER, "traffic"), p,
