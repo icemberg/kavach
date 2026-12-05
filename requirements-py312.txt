@@ -1,0 +1,24 @@
+# Kavach runtime on Python 3.12, no TensorFlow and no torch: the neural detectors run their ONNX models
+# (models/onnx, made by tools/convert_onnx.py) on onnxruntime; the old TF / torch path stays in requirements.txt.
+# scikit-learn stays at 1.3.2: the joblib models were saved with it and are hash-checked; 1.3.2 has cp312 wheels.
+# It is built against NumPy 1.x, so numpy stays < 2 (1.26.4 is the last 1.x with cp312 wheels).
+# Same scores as on Python 3.8: tests/test_onnx_equivalence.py (replay of tests/fixtures/model_reference_py38.json).
+numpy==1.26.4
+pandas==2.2.3
+scipy==1.13.1
+scikit-learn==1.3.2
+threadpoolctl==3.5.0
+joblib==1.4.2
+onnxruntime==1.19.2
+kubernetes==32.0.1
+PyYAML==6.0.2
+pg8000==1.31.2
+prometheus-client==0.21.1
+PyJWT==2.9.0
+cryptography==44.0.0
+# grpcio + protobuf for the Hubble Relay client; its *_pb2.py files were generated with protobuf 4.25.1
+grpcio==1.70.0
+protobuf==4.25.6
+
+# tests
+pytest==8.3.5
