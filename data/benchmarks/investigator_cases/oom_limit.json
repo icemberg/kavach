@@ -1,0 +1,210 @@
+{
+ "case": "oom_limit",
+ "alarm": "Subject: pod kv-inv/thumbnailer\nAlarm labels: ['OOMKilled', 'CrashLoopBackOff']\nMeaning: a container keeps restarting",
+ "truth": {
+  "kinds": [
+   "Deployment"
+  ],
+  "names": [
+   "thumbnailer"
+  ],
+  "fix": [
+   "set_resource_limits",
+   "person"
+  ]
+ },
+ "recorded": "2026-12-05T20:56:10",
+ "fixture": {
+  "list_pods": {
+   "kv-inv": [
+    {
+     "pod": "thumbnailer-5fcb498659-jfdtk",
+     "phase": "Running",
+     "ready": "0/1",
+     "restarts": 2,
+     "waiting": [
+      "CrashLoopBackOff"
+     ],
+     "owner": "thumbnailer-5fcb498659"
+    }
+   ]
+  },
+  "describe_pod": {
+   "kv-inv/thumbnailer-5fcb498659-jfdtk": {
+    "pod": "thumbnailer-5fcb498659-jfdtk",
+    "namespace": "kv-inv",
+    "phase": "Running",
+    "node": "kavach",
+    "labels": {
+     "app": "thumbnailer",
+     "pod-template-hash": "5fcb498659"
+    },
+    "conditions": [
+     "PodReadyToStartContainers=True",
+     "Initialized=True",
+     "Ready=False (ContainersNotReady)",
+     "ContainersReady=False (ContainersNotReady)",
+     "PodScheduled=True"
+    ],
+    "containers": [
+     {
+      "name": "app",
+      "image": "polinux/stress:1.0.4",
+      "requests": {
+       "cpu": "10m",
+       "memory": "16Mi"
+      },
+      "limits": {
+       "cpu": "100m",
+       "memory": "64Mi"
+      },
+      "readiness": null,
+      "liveness": null,
+      "ports": [],
+      "env_names": [],
+      "env_from": [],
+      "volume_mounts": [
+       "/var/run/secrets/kubernetes.io/serviceaccount"
+      ]
+     }
+    ],
+    "statuses": [
+     {
+      "name": "app",
+      "ready": false,
+      "restarts": 2,
+      "waiting": "CrashLoopBackOff: back-off 20s restarting failed container=app pod=thumbnailer-5fcb498659-jfdtk_kv-inv(fed72c1f-aac1-4aa2-9728-ba7f6443d387)",
+      "last_terminated": "OOMKilled exit 1 "
+     }
+    ],
+    "volumes": [],
+    "events": [
+     "Normal Scheduled Pod/thumbnailer-5fcb498659-jfdtk (x1): Successfully assigned kv-inv/thumbnailer-5fcb498659-jfdtk to kavach",
+     "Warning BackOff Pod/thumbnailer-5fcb498659-jfdtk (x4): Back-off restarting failed container app in pod thumbnailer-5fcb498659-jfdtk_kv-inv(fed72c1f-aac1-4aa2-9728-ba7f6443d387)",
+     "Normal Pulled Pod/thumbnailer-5fcb498659-jfdtk (x4): Container image \"polinux/stress:1.0.4\" already present on machine",
+     "Normal Created Pod/thumbnailer-5fcb498659-jfdtk (x4): Created container app",
+     "Normal Started Pod/thumbnailer-5fcb498659-jfdtk (x4): Started container app"
+    ]
+   }
+  },
+  "get_events": {
+   "kv-inv": [
+    "Normal SuccessfulCreate ReplicaSet/thumbnailer-5fcb498659 (x1): Created pod: thumbnailer-5fcb498659-jfdtk",
+    "Normal ScalingReplicaSet Deployment/thumbnailer (x1): Scaled up replica set thumbnailer-5fcb498659 to 1",
+    "Normal Scheduled Pod/thumbnailer-5fcb498659-jfdtk (x1): Successfully assigned kv-inv/thumbnailer-5fcb498659-jfdtk to kavach",
+    "Warning BackOff Pod/thumbnailer-5fcb498659-jfdtk (x4): Back-off restarting failed container app in pod thumbnailer-5fcb498659-jfdtk_kv-inv(fed72c1f-aac1-4aa2-9728-ba7f6443d387)",
+    "Normal Pulled Pod/thumbnailer-5fcb498659-jfdtk (x4): Container image \"polinux/stress:1.0.4\" already present on machine",
+    "Normal Created Pod/thumbnailer-5fcb498659-jfdtk (x4): Created container app",
+    "Normal Started Pod/thumbnailer-5fcb498659-jfdtk (x4): Started container app"
+   ],
+   "kv-inv/thumbnailer-5fcb498659-jfdtk": [
+    "Normal Scheduled Pod/thumbnailer-5fcb498659-jfdtk (x1): Successfully assigned kv-inv/thumbnailer-5fcb498659-jfdtk to kavach",
+    "Warning BackOff Pod/thumbnailer-5fcb498659-jfdtk (x4): Back-off restarting failed container app in pod thumbnailer-5fcb498659-jfdtk_kv-inv(fed72c1f-aac1-4aa2-9728-ba7f6443d387)",
+    "Normal Pulled Pod/thumbnailer-5fcb498659-jfdtk (x4): Container image \"polinux/stress:1.0.4\" already present on machine",
+    "Normal Created Pod/thumbnailer-5fcb498659-jfdtk (x4): Created container app",
+    "Normal Started Pod/thumbnailer-5fcb498659-jfdtk (x4): Started container app"
+   ],
+   "kv-inv/thumbnailer": [
+    "Normal ScalingReplicaSet Deployment/thumbnailer (x1): Scaled up replica set thumbnailer-5fcb498659 to 1"
+   ]
+  },
+  "get_logs": {
+   "kv-inv/thumbnailer-5fcb498659-jfdtk": "stress: info: [1] dispatching hogs: 0 cpu, 0 io, 1 vm, 0 hdd\nstress: FAIL: [1] (415) <-- worker 7 got signal 9\nstress: WARN: [1] (417) now reaping child worker processes\nstress: FAIL: [1] (421) kill error: No such process\nstress: FAIL: [1] (451) failed run completed in 1s\n"
+  },
+  "describe_deployment": {
+   "kv-inv/thumbnailer": {
+    "deployment": "thumbnailer",
+    "namespace": "kv-inv",
+    "revision": "1",
+    "replicas": {
+     "desired": 1,
+     "ready": 1,
+     "updated": 1,
+     "available": 1,
+     "unavailable": 0
+    },
+    "selector": {
+     "app": "thumbnailer"
+    },
+    "conditions": [
+     "Progressing=True NewReplicaSetAvailable: ReplicaSet \"thumbnailer-5fcb498659\" has successfully progressed.",
+     "Available=True MinimumReplicasAvailable: Deployment has minimum availability."
+    ],
+    "containers": [
+     {
+      "name": "app",
+      "image": "polinux/stress:1.0.4",
+      "requests": {
+       "cpu": "10m",
+       "memory": "16Mi"
+      },
+      "limits": {
+       "cpu": "100m",
+       "memory": "64Mi"
+      },
+      "readiness": null,
+      "liveness": null,
+      "ports": [],
+      "env_names": [],
+      "env_from": [],
+      "volume_mounts": []
+     }
+    ],
+    "volumes": []
+   }
+  },
+  "rollout_history": {
+   "kv-inv/thumbnailer": [
+    {
+     "revision": "1",
+     "replicaset": "thumbnailer-5fcb498659",
+     "pods_ready": 1,
+     "created": "2026-12-05T15:25:10+00:00",
+     "containers": [
+      {
+       "image": "polinux/stress:1.0.4",
+       "limits": {
+        "cpu": "100m",
+        "memory": "64Mi"
+       },
+       "readiness": null,
+       "liveness": null,
+       "env_names": []
+      }
+     ]
+    }
+   ]
+  },
+  "describe_service": {},
+  "list_network_policies": {
+   "kv-inv": []
+  },
+  "describe_nodes": {
+   "": [
+    {
+     "node": "kavach",
+     "unschedulable": false,
+     "taints": [],
+     "conditions": [
+      "NetworkUnavailable=False",
+      "MemoryPressure=False",
+      "DiskPressure=False",
+      "PIDPressure=False",
+      "Ready=True"
+     ],
+     "allocatable": {
+      "cpu": "8",
+      "memory": "8136740Ki",
+      "pods": "110"
+     }
+    }
+   ]
+  },
+  "get_resource_quotas": {
+   "kv-inv": {
+    "resource_quotas": [],
+    "limit_ranges": []
+   }
+  }
+ }
+}

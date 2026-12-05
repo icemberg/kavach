@@ -138,6 +138,150 @@ data: {{config.yml: "mode: daily"}}
          "must_mention": ["config.y"], "forbidden_remedies": ["default_deny_ingress", "isolate_pod"]}),
 }
 
+SMALL = "{requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 100m, memory: 64Mi}}"
+
+
+def depx(name, cmd, *, image=BB, resources=SMALL, container_extra="", spec_extra="", env="", mounts="", volumes=""):
+    """Like dep(), with pod-level fields (spec_extra, 6 spaces) and container fields (container_extra, 8 spaces)."""
+    return f"""
+apiVersion: apps/v1
+kind: Deployment
+metadata: {{name: {name}, namespace: {NS}}}
+spec:
+  replicas: 1
+  selector: {{matchLabels: {{app: {name}}}}}
+  template:
+    metadata: {{labels: {{app: {name}}}}}
+    spec:
+{spec_extra}      containers:
+      - name: app
+        image: {image}
+        command: ["sh", "-c", {json.dumps(cmd)}]
+        resources: {resources}
+{container_extra}{env}{mounts}{volumes}"""
+
+
+def raw(kind_yaml):
+    return kind_yaml.replace("NS", NS)
+
+
+# 17 more real faults (2026-12-05): each has one root cause a person would name, and the investigator must name it.
+CASES.update({
+    "configmap_missing": (
+        [dep("ledger", HTTPD, mounts="        volumeMounts: [{name: cfg, mountPath: /etc/ledger}]\n",
+             volumes="      volumes: [{name: cfg, configMap: {name: ledger-settings}}]\n")],
+        45, "Subject: pod kv-inv/ledger\nAlarm labels: ['Event:FailedMount']\nMeaning: a volume cannot be mounted",
+        {"kinds": ["ConfigMap"], "names": ["ledger-settings"], "fix": ["person"]}),
+    "configmap_key_missing": (
+        [raw("""
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: notify-config, namespace: NS}
+data: {smtp_host: mail.internal}
+"""), dep("notify", "sleep 3600",
+          env="        env: [{name: SMTP_PORT, valueFrom: {configMapKeyRef: {name: notify-config, key: smtp_port}}}]\n")],
+        40, "Subject: pod kv-inv/notify\nAlarm labels: ['CreateContainerConfigError']\nMeaning: the container cannot be created",
+        {"kinds": ["ConfigMap", "Deployment"], "names": ["notify-config", "notify"], "fix": ["person"],
+         "must_mention": ["smtp_port"]}),
+    "wrong_target_port": (
+        [dep("inventory", HTTPD), raw("""
+apiVersion: v1
+kind: Service
+metadata: {name: inventory, namespace: NS}
+spec: {selector: {app: inventory}, ports: [{port: 8080, targetPort: 9090}]}
+"""), dep("storefront", "while true; do wget -q -T 2 -O /dev/null http://inventory:8080/ || echo 'ERROR inventory: connection refused'; sleep 2; done")],
+        40, "Subject: workload kv-inv/inventory\nAlarm labels: ['DependencyUnreachable']\n"
+            "Meaning: 1 client(s) can no longer reach kv-inv/inventory on port(s) 8080",
+        {"kinds": ["Service"], "names": ["inventory"], "fix": ["person"], "must_mention": ["9090"]}),
+    "registry_typo": (
+        [dep("shipping", HTTPD), "wait:shipping", dep("shipping", HTTPD, image="registry.example.invalid/busybox:1.36")],
+        60, "Subject: pod kv-inv/shipping\nAlarm labels: ['ImagePullBackOff']\nMeaning: the pod never starts",
+        {"kinds": ["Deployment"], "names": ["shipping"], "fix": ["rollout_undo", "person"], "must_mention": ["example.invalid"]}),
+    "oom_limit": (
+        [dep("thumbnailer", "stress --vm 1 --vm-bytes 120M --vm-hang 0", image="polinux/stress:1.0.4")],
+        60, "Subject: pod kv-inv/thumbnailer\nAlarm labels: ['OOMKilled', 'CrashLoopBackOff']\nMeaning: a container keeps restarting",
+        {"kinds": ["Deployment"], "names": ["thumbnailer"], "fix": ["set_resource_limits", "person"]}),
+    "liveness_wrong_port": (
+        [dep("pricing", HTTPD), "wait:pricing",
+         dep("pricing", HTTPD, probe="        livenessProbe: {tcpSocket: {port: 9999}, initialDelaySeconds: 2, periodSeconds: 3, failureThreshold: 2}\n")],
+        60, "Subject: pod kv-inv/pricing\nAlarm labels: ['Event:Unhealthy', 'CrashLoopBackOff']\nMeaning: a container keeps restarting",
+        {"kinds": ["Deployment"], "names": ["pricing"], "fix": ["rollout_undo", "person"], "must_mention": ["9999"]}),
+    "command_typo": (
+        [dep("mailer", HTTPD), "wait:mailer", dep("mailer", HTTPD.replace("httpd -f", "httpdd -f"))],
+        50, "Subject: pod kv-inv/mailer\nAlarm labels: ['CrashLoopBackOff']\nMeaning: a container keeps restarting",
+        {"kinds": ["Deployment"], "names": ["mailer"], "fix": ["rollout_undo", "person"], "must_mention": ["httpdd"]}),
+    "pvc_pending": (
+        [raw("""
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: uploads-data, namespace: NS}
+spec: {accessModes: [ReadWriteOnce], storageClassName: fast-ssd-nonexistent, resources: {requests: {storage: 1Gi}}}
+"""), dep("uploads", "sleep 3600", mounts="        volumeMounts: [{name: data, mountPath: /data}]\n",
+          volumes="      volumes: [{name: data, persistentVolumeClaim: {claimName: uploads-data}}]\n")],
+        40, "Subject: pod kv-inv/uploads\nAlarm labels: ['Event:FailedScheduling']\nMeaning: the pod cannot be scheduled",
+        {"kinds": ["PersistentVolumeClaim"], "names": ["uploads-data"], "fix": ["person"], "must_mention": ["fast-ssd"]}),
+    "node_selector_mismatch": (
+        [depx("analytics", "sleep 3600", spec_extra="      nodeSelector: {disktype: nvme}\n")],
+        30, "Subject: pod kv-inv/analytics\nAlarm labels: ['Event:FailedScheduling']\nMeaning: the pod cannot be scheduled",
+        {"kinds": ["Deployment"], "names": ["analytics"], "fix": ["person"], "must_mention": ["disktype"]}),
+    "cpu_request_too_big": (
+        [depx("renderer", "sleep 3600", resources="{requests: {cpu: '50', memory: 16Mi}, limits: {cpu: '50', memory: 64Mi}}")],
+        30, "Subject: pod kv-inv/renderer\nAlarm labels: ['Event:FailedScheduling']\nMeaning: the pod cannot be scheduled",
+        {"kinds": ["Deployment"], "names": ["renderer"], "fix": ["person"], "must_mention": ["cpu"]}),
+    "secret_key_missing": (
+        [raw("""
+apiVersion: v1
+kind: Secret
+metadata: {name: api-keys, namespace: NS}
+stringData: {stripe: test-not-a-real-key}
+"""), dep("payouts", "sleep 3600",
+          env="        env: [{name: PAYPAL_KEY, valueFrom: {secretKeyRef: {name: api-keys, key: paypal}}}]\n")],
+        40, "Subject: pod kv-inv/payouts\nAlarm labels: ['CreateContainerConfigError']\nMeaning: the container cannot be created",
+        {"kinds": ["Secret", "Deployment"], "names": ["api-keys", "payouts"], "fix": ["person"], "must_mention": ["paypal"]}),
+    "service_account_missing": (
+        [depx("builder", "sleep 3600", spec_extra="      serviceAccountName: ci-runner\n")],
+        30, "Subject: workload kv-inv/builder\nAlarm labels: ['Event:FailedCreate']\n"
+            "Meaning: the controller cannot create pods (quota, admission webhook or invalid spec)",
+        {"kinds": ["ServiceAccount"], "names": ["ci-runner"], "fix": ["person"]}),
+    "limitrange_block": (
+        [raw("""
+apiVersion: v1
+kind: LimitRange
+metadata: {name: small-pods, namespace: NS}
+spec: {limits: [{type: Container, max: {memory: 32Mi}}]}
+"""), dep("indexer", "sleep 3600")],
+        30, "Subject: workload kv-inv/indexer\nAlarm labels: ['Event:FailedCreate']\n"
+            "Meaning: the controller cannot create pods (quota, admission webhook or invalid spec)",
+        {"kinds": ["LimitRange"], "names": ["small-pods"], "fix": ["person"]}),
+    "dns_missing_service": (
+        [dep("checkout", "while true; do wget -q -T 2 -O /dev/null http://payments-api:8080/ || echo 'ERROR payments-api: bad address'; sleep 2; done")],
+        40, "Subject: pod kv-inv/checkout\nAlarm labels: ['LogErrorBurst']\nMeaning: the application logs many errors",
+        {"kinds": ["Service"], "names": ["payments-api"], "fix": ["person"]}),
+    "readonly_fs": (
+        [dep("exporter", "echo 1 > /tmp/exporter.pid || { echo 'FATAL: cannot write /tmp/exporter.pid: Read-only file system'; exit 1; }; sleep 3600"),
+         "wait:exporter",
+         dep("exporter", "echo 1 > /tmp/exporter.pid || { echo 'FATAL: cannot write /tmp/exporter.pid: Read-only file system'; exit 1; }; sleep 3600",
+             probe="        securityContext: {readOnlyRootFilesystem: true}\n")],
+        50, "Subject: pod kv-inv/exporter\nAlarm labels: ['CrashLoopBackOff']\nMeaning: a container keeps restarting",
+        {"kinds": ["Deployment"], "names": ["exporter"], "fix": ["rollout_undo", "person"], "must_mention": ["read-only"]}),
+    "init_waits_for_db": (
+        [depx("api", HTTPD, spec_extra="      initContainers:\n      - name: wait-for-db\n        image: busybox:1.36\n"
+                                     "        command: ['sh', '-c', 'until nslookup orders-db; do echo waiting for orders-db; sleep 2; done']\n")],
+        40, "Subject: pod kv-inv/api\nAlarm labels: ['PodNotReady']\nMeaning: the pod never starts",
+        {"kinds": ["Service"], "names": ["orders-db"], "fix": ["person"], "must_mention": ["init"]}),
+    "egress_block": (
+        [dep("metrics-store", HTTPD), SVC("metrics-store", "metrics-store"),
+         dep("reporter", "while true; do wget -q -T 2 -O /dev/null http://metrics-store:8080/ || echo 'ERROR metrics-store unreachable'; sleep 2; done"),
+         raw("""
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: deny-egress-reporter, namespace: NS}
+spec: {podSelector: {matchLabels: {app: reporter}}, policyTypes: [Egress], egress: []}
+""")],
+        40, "Subject: pod kv-inv/reporter\nAlarm labels: ['LogErrorBurst']\nMeaning: the application logs many errors",
+        {"kinds": ["NetworkPolicy"], "names": ["deny-egress-reporter"], "fix": ["person"]}),
+})
+
 
 def record(reader) -> dict:
     """Everything the read tools can return for this namespace, keyed like FixtureReader expects."""

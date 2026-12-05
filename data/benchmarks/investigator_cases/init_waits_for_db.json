@@ -1,0 +1,217 @@
+{
+ "case": "init_waits_for_db",
+ "alarm": "Subject: pod kv-inv/api\nAlarm labels: ['PodNotReady']\nMeaning: the pod never starts",
+ "truth": {
+  "kinds": [
+   "Service"
+  ],
+  "names": [
+   "orders-db"
+  ],
+  "fix": [
+   "person"
+  ],
+  "must_mention": [
+   "init"
+  ]
+ },
+ "recorded": "2026-12-05T21:14:58",
+ "fixture": {
+  "list_pods": {
+   "kv-inv": [
+    {
+     "pod": "api-6565d68b65-2jsjd",
+     "phase": "Pending",
+     "ready": "0/1",
+     "restarts": 0,
+     "waiting": [
+      "PodInitializing"
+     ],
+     "owner": "api-6565d68b65"
+    }
+   ]
+  },
+  "describe_pod": {
+   "kv-inv/api-6565d68b65-2jsjd": {
+    "pod": "api-6565d68b65-2jsjd",
+    "namespace": "kv-inv",
+    "phase": "Pending",
+    "node": "kavach",
+    "labels": {
+     "app": "api",
+     "pod-template-hash": "6565d68b65"
+    },
+    "conditions": [
+     "PodReadyToStartContainers=True",
+     "Initialized=False (ContainersNotInitialized)",
+     "Ready=False (ContainersNotReady)",
+     "ContainersReady=False (ContainersNotReady)",
+     "PodScheduled=True"
+    ],
+    "init_containers": [
+     {
+      "name": "wait-for-db",
+      "image": "busybox:1.36",
+      "command": "sh -c until nslookup orders-db; do echo waiting for orders-db; sleep 2; done",
+      "state": "running (has not finished)",
+      "restarts": 0
+     }
+    ],
+    "containers": [
+     {
+      "name": "app",
+      "image": "busybox:1.36",
+      "requests": {
+       "cpu": "10m",
+       "memory": "16Mi"
+      },
+      "limits": {
+       "cpu": "100m",
+       "memory": "64Mi"
+      },
+      "readiness": null,
+      "liveness": null,
+      "ports": [],
+      "env_names": [],
+      "env_from": [],
+      "volume_mounts": [
+       "/var/run/secrets/kubernetes.io/serviceaccount"
+      ]
+     }
+    ],
+    "statuses": [
+     {
+      "name": "app",
+      "ready": false,
+      "restarts": 0,
+      "waiting": "PodInitializing: "
+     }
+    ],
+    "volumes": [],
+    "events": [
+     "Normal Scheduled Pod/api-6565d68b65-2jsjd (x1): Successfully assigned kv-inv/api-6565d68b65-2jsjd to kavach",
+     "Normal Pulled Pod/api-6565d68b65-2jsjd (x1): Container image \"busybox:1.36\" already present on machine",
+     "Normal Created Pod/api-6565d68b65-2jsjd (x1): Created container wait-for-db",
+     "Normal Started Pod/api-6565d68b65-2jsjd (x1): Started container wait-for-db"
+    ]
+   }
+  },
+  "get_events": {
+   "kv-inv": [
+    "Normal SuccessfulCreate ReplicaSet/api-6565d68b65 (x1): Created pod: api-6565d68b65-2jsjd",
+    "Normal ScalingReplicaSet Deployment/api (x1): Scaled up replica set api-6565d68b65 to 1",
+    "Normal Scheduled Pod/api-6565d68b65-2jsjd (x1): Successfully assigned kv-inv/api-6565d68b65-2jsjd to kavach",
+    "Normal Pulled Pod/api-6565d68b65-2jsjd (x1): Container image \"busybox:1.36\" already present on machine",
+    "Normal Created Pod/api-6565d68b65-2jsjd (x1): Created container wait-for-db",
+    "Normal Started Pod/api-6565d68b65-2jsjd (x1): Started container wait-for-db"
+   ],
+   "kv-inv/api-6565d68b65-2jsjd": [
+    "Normal Scheduled Pod/api-6565d68b65-2jsjd (x1): Successfully assigned kv-inv/api-6565d68b65-2jsjd to kavach",
+    "Normal Pulled Pod/api-6565d68b65-2jsjd (x1): Container image \"busybox:1.36\" already present on machine",
+    "Normal Created Pod/api-6565d68b65-2jsjd (x1): Created container wait-for-db",
+    "Normal Started Pod/api-6565d68b65-2jsjd (x1): Started container wait-for-db"
+   ],
+   "kv-inv/api": [
+    "Normal ScalingReplicaSet Deployment/api (x1): Scaled up replica set api-6565d68b65 to 1"
+   ]
+  },
+  "get_logs": {
+   "kv-inv/api-6565d68b65-2jsjd": "[init container wait-for-db, running (has not finished)]\n\n** server can't find orders-db.kv-inv.svc.cluster.local: NXDOMAIN\n\n** server can't find orders-db.svc.cluster.local: NXDOMAIN\n\n** server can't find orders-db.cluster.local: NXDOMAIN\n\nwaiting for orders-db\nServer:\t\t10.96.0.10\nAddress:\t10.96.0.10:53\n\n** server can't find orders-db.cluster.local: NXDOMAIN\n\n** server can't find orders-db.kv-inv.svc.cluster.local: NXDOMAIN\n\n** server can't find orders-db.cluster.local: NXDOMAIN\n\n** server can't find orders-db.svc.cluster.local: NXDOMAIN\n\n** server can't find orders-db.svc.cluster.local: NXDOMAIN\n\n** server can't find orders-db.kv-inv.svc.cluster.local: NXDOMAIN\n\nwaiting for orders-db\nServer:\t\t10.96.0.10\nAddress:\t10.96.0.10:53\n\n** server can't find orders-db.cluster.local: NXDOMAIN\n\n** server can't find orders-db.svc.cluster.local: NXDOMAIN\n\n** server can't find orders-db.cluster.local: NXDOMAIN\n\n** server can't find orders-db.svc.cluster.local: NXDOMAIN\n\n** server can't find orders-db.kv-inv.svc.cluster.local: NXDOMAIN\n\n** server can't find orders-db.kv-inv.svc.cluster.local: NXDOMAIN\n\nwaiting for orders-db\n"
+  },
+  "describe_deployment": {
+   "kv-inv/api": {
+    "deployment": "api",
+    "namespace": "kv-inv",
+    "revision": "1",
+    "replicas": {
+     "desired": 1,
+     "ready": 0,
+     "updated": 1,
+     "available": 0,
+     "unavailable": 1
+    },
+    "selector": {
+     "app": "api"
+    },
+    "conditions": [
+     "Available=False MinimumReplicasUnavailable: Deployment does not have minimum availability.",
+     "Progressing=True ReplicaSetUpdated: ReplicaSet \"api-6565d68b65\" is progressing."
+    ],
+    "containers": [
+     {
+      "name": "app",
+      "image": "busybox:1.36",
+      "requests": {
+       "cpu": "10m",
+       "memory": "16Mi"
+      },
+      "limits": {
+       "cpu": "100m",
+       "memory": "64Mi"
+      },
+      "readiness": null,
+      "liveness": null,
+      "ports": [],
+      "env_names": [],
+      "env_from": [],
+      "volume_mounts": []
+     }
+    ],
+    "volumes": []
+   }
+  },
+  "rollout_history": {
+   "kv-inv/api": [
+    {
+     "revision": "1",
+     "replicaset": "api-6565d68b65",
+     "pods_ready": 0,
+     "created": "2026-12-05T15:44:18+00:00",
+     "containers": [
+      {
+       "image": "busybox:1.36",
+       "limits": {
+        "cpu": "100m",
+        "memory": "64Mi"
+       },
+       "readiness": null,
+       "liveness": null,
+       "env_names": []
+      }
+     ]
+    }
+   ]
+  },
+  "describe_service": {},
+  "list_network_policies": {
+   "kv-inv": []
+  },
+  "describe_nodes": {
+   "": [
+    {
+     "node": "kavach",
+     "unschedulable": false,
+     "taints": [],
+     "conditions": [
+      "NetworkUnavailable=False",
+      "MemoryPressure=False",
+      "DiskPressure=False",
+      "PIDPressure=False",
+      "Ready=True"
+     ],
+     "allocatable": {
+      "cpu": "8",
+      "memory": "8136740Ki",
+      "pods": "110"
+     }
+    }
+   ]
+  },
+  "get_resource_quotas": {
+   "kv-inv": {
+    "resource_quotas": [],
+    "limit_ranges": []
+   }
+  }
+ }
+}
