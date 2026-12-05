@@ -101,6 +101,24 @@ def slides(ev: dict) -> dict:
                       f"&nbsp;&nbsp;benign flows cut:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class='ok'>{len(r['benign_cut'])}/{r['benign_total']}</span><br>"
                       f"&nbsp;&nbsp;<b>{verdict}</b></div>"
                       "<p style='margin-top:36px'>Any Python. No Kavach, no cluster. Change one byte and it fails.</p>")
+    prod_html = ""
+    load, cordon = _load("runs/load_test_2026*.json"), _load("runs/multinode_cordon_2026*.json")
+    if load and isinstance(load.get("measured", {}).get("watch"), dict):  # numbers from the runs, read now
+        lst, wch = load["measured"]["list"], load["measured"]["watch"]
+        best = max(ev["investigator"].items(), key=lambda kv: kv[1][0]) if ev["investigator"] else None
+        c_ok = sum(r["pass"] for r in (cordon or {}).get("results", []))
+        c_all = len((cordon or {}).get("results", []))
+        prod_html = (
+            "<div class='kicker'>Built for production</div><h2>From a laptop to a fleet</h2><div class='row'>"
+            f"<div class='card'><div class='big'>{lst['median_read_s']:.0f}s → {wch['median_read_s']:.2f}s</div>"
+            f"<p>to read {wch['pods']:,} pods with the watch cache</p></div>"
+            + (f"<div class='card'><div class='big'>{best[1][0]}/{best[1][1]}</div><p>real faults solved by the "
+               f"investigator ({html.escape(best[0].split('/')[-1][:20])})</p></div>" if best else "")
+            + (f"<div class='card'><div class='big'>{c_ok}/{c_all}</div><p>live checks: a sick node cordoned after "
+               f"approval, then undone</p></div>" if c_all else "")
+            + "</div><p style='margin-top:34px;font-size:34px'>Leader election with a fence · sharding · Postgres · "
+              "GitOps pull requests · Slack and PagerDuty · single sign-on · signed proofs and images · "
+              "Prometheus, Grafana and traces · Helm · Python 3.12 with ONNX</p>")
     return {
         **({"00_proof": proof_html} if proof_html else {}),
         "01_problem":"<div class='kicker'>02:00 · pager</div><h1>A Kubernetes cluster<br>breaks at night.</h1>"
@@ -130,6 +148,7 @@ def slides(ev: dict) -> dict:
         "07_safety": "<div class='kicker'>Safety · red team</div><h2>Kavach attacks its own guards</h2>"
                      f"<table><tr><th>channel</th><th>canaries caught</th></tr>{rt_rows}</table>"
                      "<p style='margin-top:30px'>A weaker guard <b>revokes all autonomy</b> until a new run proves the guards hold.</p>",
+        **({"07b_production": prod_html} if prod_html else {}),
         "08_results": "<div class='kicker'>Measured on the live cluster</div><h2>Results</h2><div class='row'>"
                       f"<div class='card'><div class='big'>{len(f)}/{len(f)}</div><p>faults detected, {lo}-{hi} s</p></div>"
                       f"<div class='card'><div class='big'>{ev['benign_alarms']}/{ev['benign_ticks']}</div><p>normal checks with a false alarm</p></div>"
@@ -144,7 +163,7 @@ def render(ev: dict) -> None:
     for sid, body in slides(ev).items():
         page = SLIDES / f"{sid}.html"
         page.write_text(f"<!doctype html><html><head><meta charset='utf-8'><style>{css}</style></head>"
-                        f"<body>{body}<div class='foot'>kavach · infer-a-thon track 2</div></body></html>", encoding="utf-8")
+                        f"<body>{body}</body></html>", encoding="utf-8")
         png = SLIDES / f"{sid}.png"
         subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--window-size={W},{H}",
                         f"--screenshot={png}", page.as_uri()], capture_output=True, timeout=120)
@@ -442,7 +461,8 @@ def console_clips(rec: dict, raw: Path) -> None:
         "04_attack": [("01_console", [(_at(m, "scene 2 start"), _at(m, "scene 2 request"), 3.5),
                                       (_at(m, "scene 2 request"), _at(m, "scene 2 approved") + 1, 3.5),
                                       (_at(m, "scene 2 approved") + 1, _at(m, "scene 2 end") + 3, 3.0)])],
-        "07_safety": [("01_console", [(_at(m, "scene 1 start"), _at(m, "scene 1 end") + 3, 6.0)])],
+        # the end of scene 1: the unsafe plans listed as BLOCKED (its start only shows the agent starting)
+        "07_safety": [("01_console", [(_at(m, "scene 1 end") - 3, _at(m, "scene 1 end") + 9, 6.0)])],
         "08_results": [("01_console", [(_at(m, "scene 6 start"), _at(m, "scene 6 end") + 4, 5.0)])],
     }
     for sid, clips in plan.items():

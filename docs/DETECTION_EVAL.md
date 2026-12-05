@@ -680,3 +680,10 @@ drops make it jump by whole seconds). On a normal Linux cluster `tc qdisc ... ne
   change (a refused change is recorded as `fenced`).
 
 Tests: Python 3.12 (the runtime) **525 passed, 5 skipped** (the 5 skips compare against TensorFlow, torch and h5py, which the 3.12 runtime does not have; in the Python 3.8 env, with the 2025 datasets for the real-row comparisons, the same files give 26 passed, 0 skipped: `runs/pytest_py38_model_comparisons_20261205.txt`); the browser test 64/64 on 3.12 (`runs/pytest_py312_final_20261205.txt`).
+
+**The demo, recorded again on the current build** (Python 3.12, ONNX models, real SIE;
+`runs/console_live_e2e_20261205_py312.txt`, `runs/demo-20261205-232702/`): 11/11 browser checks, 3 fixes approved and
+verified, scene 5 sent to a person, SIE 34 requests and 0 errors. The first two attempts showed extra incidents, and
+Kavach was right both times: the demo's attacker pod ran `nmap` in a 128Mi pod and had been OOM-killed 12 times, and
+the shop's cache sidecar had a 32Mi limit and kept crashing. Both limits were raised in `deploy/demo/shop.yaml`; the
+logs of both attempts are kept (`runs/console_live_e2e_20261205_py312_try*.txt`).

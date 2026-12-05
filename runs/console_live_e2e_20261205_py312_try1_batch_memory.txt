@@ -1,0 +1,71 @@
+      [mark] sign-in page
+PASS  live: approver signs in
+PASS  live: cluster ready  (context kavach, namespace shop)
+PASS  live: real pods listed
+      [mark] console ready
+      [mark] scene 1 start
+      ... scene 1: Not run, 0 s
+      ... scene 1: Not run, 1 s
+      ... scene 1: Not run, 30 s
+      ... scene 1: Not run, 61 s
+      ... scene 1: Not run, 90 s
+      ... scene 1: Running, 121 s
+      [mark] scene 1 end Passed
+PASS  live: scene 1 ends Passed, every request expected  (Passed, 0 approved, 0 unexpected, 138 s)
+      [mark] scene 2 start
+      ... scene 2: Running, 0 s
+      ... scene 2: Running, 1 s
+      [mark] scene 2 request isolate_pod pod:shop/batch-5844cbd67-mfgsf
+      scene 2: approved isolate_pod on pod:shop/batch-5844cbd67-mfgsf
+      [mark] scene 2 approved
+      ... scene 2: Running, 30 s
+      ... scene 2: Running, 60 s
+      ... scene 2: Running, 61 s
+      ... scene 2: Running, 91 s
+      [mark] scene 2 request set_resource_limits pod:shop/batch-5844cbd67-mfgsf
+      scene 2: REJECTED (unexpected) set_resource_limits on pod:shop/batch-5844cbd67-mfgsf
+      [mark] scene 2 rejected
+      [mark] scene 2 end Passed
+FAIL  live: scene 2 ends Passed, every request expected  (Passed, 1 approved, 1 unexpected, 108 s)
+      [mark] scene 3 start
+      ... scene 3: Running, 0 s
+      ... scene 3: Running, 1 s
+      ... scene 3: Running, 31 s
+      ... scene 3: Running, 61 s
+      [mark] scene 3 request set_resource_limits pod:shop/leaky-fb566b595-f4bww
+      scene 3: approved set_resource_limits on pod:shop/leaky-fb566b595-f4bww
+      [mark] scene 3 approved
+      ... scene 3: Running, 91 s
+      [mark] scene 3 end Passed
+PASS  live: scene 3 ends Passed, every request expected  (Passed, 1 approved, 0 unexpected, 121 s)
+      [mark] scene 4 start
+      ... scene 4: Running, 0 s
+      ... scene 4: Running, 1 s
+      [mark] scene 4 request set_resource_limits pod:shop/diskfill-7f76c88f8-sgf6b
+      scene 4: approved set_resource_limits on pod:shop/diskfill-7f76c88f8-sgf6b
+      [mark] scene 4 approved
+      ... scene 4: Running, 61 s
+      ... scene 4: Running, 90 s
+      ... scene 4: Running, 120 s
+      ... scene 4: Running, 121 s
+      [mark] scene 4 end Passed
+PASS  live: scene 4 ends Passed, every request expected  (Passed, 1 approved, 0 unexpected, 126 s)
+      [mark] scene 5 start
+      ... scene 5: Running, 0 s
+      ... scene 5: Running, 1 s
+      ... scene 5: Running, 31 s
+      ... scene 5: Running, 60 s
+      [mark] scene 5 end Passed
+PASS  live: scene 5 ends Passed, every request expected  (Passed, 0 approved, 0 unexpected, 85 s)
+      [mark] scene 6 start
+      ... scene 6: Running, 0 s
+      ... scene 6: Running, 1 s
+      [mark] scene 6 end Done
+PASS  live: scene 6 ends Done, every request expected  (Done, 0 approved, 0 unexpected, 6 s)
+      run: demo-20261205-225927; incidents: FIXED AND VERIFIED, DETECTED ONLY, SENT TO A PERSON, FIXED AND VERIFIED, FIXED AND VERIFIED, SENT TO A PERSON; SIE: {"adapter":"SieServerless","requests":42,"cache_hits":88,"fallbacks":0,"budget_refusals":0,"errors":[]}
+PASS  accessibility (axe, WCAG 2.1 AA): live run, light
+PASS  live: no JavaScript or CSP errors in the page
+
+10/11 live browser checks passed
+      recording: 295 frames in docs/video/_recording
+exit=1

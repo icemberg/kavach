@@ -40,9 +40,9 @@
 
 [![Kavach demo: a port scan isolated and proved, a broken Service selector found by the LLM investigator, a memory leak fixed before the crash](docs/assets/kavach-demo.gif)](docs/video/kavach-demo.mp4)
 
-**[Watch the full demo (2 min 38 s, narrated in the author's own voice, with captions)](docs/video/kavach-demo.mp4)**: the problem, why Kavach exists, and real output from the live cluster (a port scan isolated and proved, the LLM investigator finding a broken Service, a memory leak and failing connections predicted, the red team). Every number on screen is read from the evidence files in `runs/`. The voice is the author's, cloned with [MOSS-TTS-Local-Transformer](https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Local-Transformer) from a 30 s recording ([notebook](docs/video/kavach_voice_colab.ipynb)).
+**[Watch the full demo (2 min 53 s, narrated in the author's own voice, with captions)](docs/video/kavach-demo.mp4)**: the 30-second proof check, the problem, why Kavach exists, and the real console and output from the live cluster (a port scan isolated and proved, the LLM investigator finding a broken Service, a memory leak and failing connections predicted, unsafe plans blocked, the red team), then what it takes to run at scale. Every number on screen is read from the evidence files in `runs/`. The voice is the author's, cloned with [MOSS-TTS-Local-Transformer](https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Local-Transformer) from a 30 s recording ([notebook](docs/video/kavach_voice_colab.ipynb)).
 
-**[Watch the whole product run end to end (2 min 19 s)](docs/video/kavach-console-e2e.mp4)**: the web console on the live cluster, recorded during the final end-to-end test. A person signs in, runs all six scenes, and approves each fix the agent asks for; Kavach applies it and proves it on the cluster. Every request, decision and result is shown in real time, and the waiting is shown 8× faster. Result: 11/11 checks, 3 fixes verified, 1 problem correctly sent to a person, real SIE (34 requests, 0 errors).
+**[Watch the whole product run end to end (2 min 11 s)](docs/video/kavach-console-e2e.mp4)**: the web console on the live cluster, recorded during the end-to-end test of the current build (Python 3.12, ONNX models). A person signs in, runs all six scenes, and approves each fix the agent asks for; Kavach applies it and proves it on the cluster. Every request, decision and result is shown in real time, and the waiting is shown 8× faster. Result: 11/11 checks, 3 fixes verified, 1 problem correctly sent to a person, real SIE (34 requests, 0 errors).
 
 ## Try it
 
@@ -301,12 +301,18 @@ node tests/e2e/console_e2e.mjs --python python           # browser test, headles
 ## Run Kavach inside the cluster
 
 ```bash
-docker build -t ghcr.io/icemberg/kavach:0.7 .               # Python 3.12, CPU only, ~750 MB, non-root, read-only root fs
+docker build -t ghcr.io/icemberg/kavach:0.7 .               # Python 3.12, CPU only, 722 MB, non-root, read-only root fs
 minikube -p kavach image load ghcr.io/icemberg/kavach:0.7
 kubectl create namespace kavach
 kubectl apply -f deploy/rbac.yaml -f deploy/kavach.yaml
 kubectl -n kavach create secret generic kavach-sie --from-literal=SIE_API_KEY=<your key>   # optional
 kubectl -n kavach logs deploy/kavach -f
+```
+
+Or with Helm (hardened defaults, the watch cache on, optional leader election, sharding, Postgres, metrics):
+
+```bash
+helm install kavach charts/kavach --namespace kavach --create-namespace
 ```
 
 It runs `kavach live --in-cluster --mode suggest` with its own ServiceAccount: it detects, investigates, plans and dry-runs every fix, and writes the audit log to a volume. Nothing changes until a person applies a fix. Reading Hubble and the packet counters needs `exec` into the Cilium agent pods (a Role in `kube-system` only); Hubble Relay avoids this in production. **Checked in the cluster** (`runs/incluster_20261203/`, eval §18): all 18 detectors load; an OOM loop got a memory fix that passed the guards and the API server's dry run; a Service selector typo was found by the LLM investigator (*"app: catalgo instead of app: catalog"*), so the guessed restart was dropped; and a false alarm on the load generator was explained instead of acted on. The first in-cluster run also found three flaws that the laptop could not show (Keras files saved on Windows, the config not loaded, a crash of the injection screen during an SIE outage), all fixed.
@@ -369,13 +375,14 @@ We state these openly, because an operator needs to know them before trusting th
 
 | Limitation | What it means |
 |---|---|
-| One laptop cluster | All live tests ran on minikube (one node; a two-node test passed). A large cluster will be noisier. |
+| One laptop cluster | All live tests ran on minikube (one node; the two-node tests passed, including a live cordon). Scale was measured with 3,000 KWOK fake pods, not real workloads. A large cluster will be noisier. |
 | Some attacks are invisible to Kavach | HTTP floods inside one allowed connection, slowloris, ARP spoofing below the pod network, container escape (these need a runtime sensor such as Falco or Tetragon). |
 | Network models on unseen captures | 1/2 attackers on the held-out capture, so every network fix needs a person. |
 | The injection screen is a speed bump | 72/80 fresh attacks reach a person, 8 pass; 30/80 hard benign texts (mostly pull requests that discuss attacks) also go to a person. The catalogue, guards and approval stay the defence. |
-| The LLM investigator was compared on 8 recorded cases | Correct on all 8 for two models, but 8 cases from one small cluster. It only reads, and it gives a person steps for fixes outside the catalogue. |
+| The LLM investigator was compared on 25 recorded faults | Qwen3.8-27B solved 25/25 and DeepSeek 20/25, but all 25 come from one small cluster. It only reads, and it gives a person steps for fixes outside the catalogue. |
 | A big legal transfer can look like a packet flood | The fix is HIGH risk and needs a person, so the cost is one look, not an outage. |
-| Smooth latency growth was tested only in unit tests | This kernel has no `netem`; a rising failure share was tested live. |
+| Smooth latency growth was tested only in unit tests | This kernel has only the `fq_codel` queue discipline (no `netem`, `tbf` or `htb`), so packets cannot be slowed down smoothly; a rising failure share was tested live. |
+| Production features were tested against stand-ins | GitOps, Slack, PagerDuty and single sign-on were tested against local servers that follow the public APIs, and leader election against a fake Lease API, not against your accounts or a multi-replica production cluster ([`docs/PRODUCTION.md`](docs/PRODUCTION.md)). |
 
 ## Earlier work and what is new
 
