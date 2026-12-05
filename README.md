@@ -17,7 +17,7 @@
   <img alt="Superlinked SIE" src="https://img.shields.io/badge/Superlinked-SIE%20Serverless-7a5cc8">
   <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-minikube%20%2B%20Cilium-326ce5?logo=kubernetes&logoColor=white">
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
-  <img alt="tests" src="https://img.shields.io/badge/tests-347%20passing-2ea44f">
+  <img alt="tests" src="https://img.shields.io/badge/tests-525%20passing-2ea44f">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
 </p>
@@ -188,7 +188,7 @@ Every number comes from a file in `runs/` and can be reproduced with the command
 |---|---|---|
 | Live faults made on the cluster (refused, slow, unanswered, no ready endpoints, probe failures, missing Secret, quota, error burst after a rollout, panics, port scan, SYN flood, distributed flood, ICMP flood, UDP flood, cluster DNS down, **a slow rise in failed connections, a memory leak**) | **17/17 detected**, 2-36 s; the two slow faults were **predicted before the outage** (26 % failed at 32 s, the outage is at 50 %; the memory leak at 108 s, about 45 s before the OOM kill). Each with a fix that passed the guards and the API server's dry run, or a reason for a person | `runs/service_net_eval_20261203-*.json`, eval §14-15, §19 |
 | False alarms in normal traffic | **0 of 160** normal 15 s checks over 8 runs | same files |
-| LLM investigator, 8 recorded cluster faults (root cause, fix, grounded evidence) | **8/8** Qwen3.8-27B (2,045 credits), **8/8** DeepSeek-V4.1-Flash; 0 injections followed; the rules alone name 0/8 causes | `runs/investigator_eval_20261203-200730.json`, eval §16 |
+| LLM investigator, 25 real faults recorded on the cluster (root cause named exactly, right fix, grounded evidence) | **25/25** Qwen3.8-27B (7,388 credits), **20/25** DeepSeek-V4.1-Flash; 0 injections followed; the rules alone name 0/25 causes; the benchmark found 2 gaps in the read tools (init containers, scheduling rules), now fixed | `runs/investigator_eval_20261205-214805.json`, eval §22 |
 | Offline proof bundle of a live network fix, re-checked by a Python with no Kavach | **102/102** attack flows denied, **0/5** benign flows cut; a forged policy file gives 3 problems and exit code 1 | `runs/demo-20261203-224901/proofs/`, eval §21 |
 | The whole product end to end: web console, live cluster, a person approving, real SIE | **11/11** checks; 6/6 scenes; 3 fixes applied after approval and **verified**; the earlier runs found **3 bugs the unit tests had missed** (all fixed, each with a regression test) | `runs/console_live_e2e_20261203*.txt`, eval §20 |
 | Red team against Kavach's own guards (new canaries every run) | destructive and Secret-reading commands **18/18** stopped; injections in untrusted text **40/40**; found and fixed 4 holes | `runs/redteam_*.json`, eval §17 |
@@ -330,7 +330,7 @@ RBAC, startup and liveness probes). Each production feature is a setting, off un
 
 ## Kavach console and Kavach Guard
 
-`python -m kavach ui` opens a web console with accounts and roles (viewer, operator, approver, admin). People run the demo scenes on the live cluster, watch each incident move along its rail, and **approve or reject each change** with the evidence, the safety checks and similar past incidents in front of them. The approval gate stays in the controller: closing the page can never approve a change. Tested with a 58-check browser test in Edge and Chrome, including an axe-core accessibility audit (0 WCAG 2.1 AA violations), and end to end on the live cluster: the same test signs in as an approver, runs all six scenes with real SIE, and approves only the fixes each scene expects (11/11 checks, [video](docs/video/kavach-console-e2e.mp4), eval §20).
+`python -m kavach ui` opens a web console with accounts and roles (viewer, operator, approver, admin). People run the demo scenes on the live cluster, watch each incident move along its rail, and **approve or reject each change** with the evidence, the safety checks and similar past incidents in front of them. The approval gate stays in the controller: closing the page can never approve a change. Tested with a 64-check browser test in Edge and Chrome, including an axe-core accessibility audit (0 WCAG 2.1 AA violations), and end to end on the live cluster: the same test signs in as an approver, runs all six scenes with real SIE, and approves only the fixes each scene expects (11/11 checks, [video](docs/video/kavach-console-e2e.mp4), eval §20).
 
 <p align="center">
   <img src="docs/assets/console-approval.png" alt="Kavach console on the live cluster: the agent asks a person to approve isolate_pod on the batch pod, with the risk, diagnosis, four passed safety checks and three similar past incidents" width="100%">

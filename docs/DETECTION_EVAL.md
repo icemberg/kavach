@@ -623,3 +623,60 @@ recorded. There is no signature, only hashes. A bundle could also ship a changed
 | the agent pod was killed by its liveness probe during start-up | the heartbeat was written only after a tick, and the file of the last container stayed on the volume; start-up (SIE warm-up, a 2-minute red team, a first investigation) took 201 s | the agent removes the old heartbeat when it starts and writes it after start-up, after each red team and after each tick; the manifest has a startup probe (10 minutes) before the liveness probe (`tests/test_incluster_cli.py`) | **0** restarts; start-up took more than 2 minutes again |
 
 Test suite: **346 passed** (`runs/pytest_final_20261203c.txt`). Image: `kavach:0.6`.
+
+## 22. Production readiness: the 25-fault benchmark, Python 3.12 + ONNX, scale, and a live cordon (2026-12-05)
+
+**The LLM investigator on 25 real faults.** 17 new faults were made on the cluster and recorded with the read tools
+(`tools/investigator_eval.py capture`), for 25 in total: a missing ConfigMap or key, a Service that sends traffic to
+the wrong port, a registry typo, an OOM loop, a liveness probe on the wrong port, a command typo, a PVC with a missing
+StorageClass, a node selector no node matches, a CPU request no node can give, a missing Secret key, a missing
+ServiceAccount, a LimitRange, a Service that does not exist, a read-only root filesystem, an init container that waits
+for a missing Service, and an egress policy. A case is solved only when the model names the exact object, gives a
+right fix and quotes tool output exactly (the grounding check). One complete run with the final tools
+(`runs/investigator_eval_20261205-214805.json`):
+
+| Model on SIE | Solved | Credits |
+|---|---|---|
+| **Qwen/Qwen3.8-27B-FP8** (default) | **25/25** | 7,388 |
+| deepseek-ai/DeepSeek-V4.1-Flash-1017 (fallback) | 20/25 | 13,745 |
+| the rules alone | 0/25 (they name no object; they escalate or guess a restart) | 0 |
+
+**The benchmark found two gaps in the read tools, not in the models.** (1) `describe_pod` did not show init
+containers, so a pod that waits in one could not be explained; (2) the tools did not show a pod's node selector,
+affinity, tolerations or ServiceAccount: both models said "the selector matches no node" but could not name
+`disktype`. Both are fixed (`kavach/adapters/k8s_reader.py`, `tests/test_k8s_reader_init.py`); values that look like
+secrets in command lines are masked, because this text goes to the model. DeepSeek's misses are its own: it blamed
+the Deployment instead of the LimitRange or ServiceAccount, and once its quotes were not exact.
+
+**Runtime: Python 3.12 + ONNX, no TensorFlow, no torch.** The four neural models were converted to ONNX
+(`tools/convert_onnx.py`; the torch-geometric GCN as the same math in plain torch). Largest difference to the original
+scores: 3.6e-07 (flow ANN, 20,000 real rows), 1.8e-07 (pod LSTM, 20,000 real rows), 1.4e-06 (GCN embeddings), and no
+decision changes at any detector threshold. scikit-learn 1.3.2 gives identical results on 3.12. The image is
+**722 MB** instead of 2.7 GB (256 MB to download). Python 3.8 is kept only to retrain and convert
+(`requirements-train-py38.txt`); CI checks ONNX = TensorFlow/torch on every push.
+
+**Scale: 3,000 pods** (KWOK fake pods and 30 fake nodes, read through the real API; `tools/load_test.py`,
+`runs/load_test_20261205-220304.json`): listing pods and events took **22.8 s per tick**, longer than the 15 s tick;
+the watch cache read the same 3,000 pods and 3,199 events in **0.07 s** (first sync 12 s), with less memory (289 MB vs
+316 MB). The Helm chart turns the watch cache on.
+
+**`cordon_node` live on two nodes** (`tools/multinode_test.py --cordon-live`, `runs/multinode_cordon_20261205-214855.json`):
+5/5 - the NotReady worker was cordoned after approval, it was unschedulable, new pods went only to the healthy node,
+the audit log held the undo, and after the undo the worker took pods again. (The worker was already NotReady when this
+run started, so its 16 s is not a detection time; NotReady is detected in about 76 s, §13.)
+
+**`LatencyRising` stays unit-tested.** The test machine's kernel has only the `fq_codel` queue discipline: `netem`,
+`tbf` and `htb` are missing, so no smooth rise in handshake time can be made (a proxy answers the handshake itself; SYN
+drops make it jump by whole seconds). On a normal Linux cluster `tc qdisc ... netem delay` makes it live.
+
+**Bugs found and fixed while integrating** (each with a test):
+- frozen test sets: `sie_heldout.json` was stored with different line endings than its frozen hash, and a Windows
+  clone would break every frozen set; `data/benchmarks/** -text` now keeps them byte-exact;
+- `scramp` 1.5 removed a function `pg8000` 1.31 needs, so a fresh install broke Postgres over TLS: pinned to 1.4.6;
+- the browser test had a helper that made several checks always pass; fixed, and all 64 checks really check;
+- with GitOps, a change exists only after a merge, so the controller now records it as *proposed* and does not check
+  or undo it at once;
+- leader election: a long tick could act after its Lease ran out; leadership is now checked again right before every
+  change (a refused change is recorded as `fenced`).
+
+Tests: Python 3.12 (the runtime) **525 passed, 5 skipped** (4 TensorFlow/torch comparisons run in the Python 3.8 CI job; 1 needs the 2025 datasets); the browser test 64/64 on 3.12 (`runs/pytest_py312_final_20261205.txt`).

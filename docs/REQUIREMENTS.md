@@ -33,7 +33,7 @@ that predicts and fixes Kubernetes cluster problems). Status: ✅ met and measur
 |---|---|---|
 | Three real cases, end to end | ✅ | port scan → quarantine (`runs/live-20261130-230103`), OOM → memory +50 % (`runs/live-20261130-222447`), disk filling → storage limit +50 % (`runs/live-20261201-003144`), each fixed and verified; plus 15 live faults with planned fixes accepted by the API server's dry run; and the **whole product end to end** in the web console with a person approving and real SIE: 11/11 checks, 3 fixes verified (`runs/console_live_e2e_20261203.txt`, `docs/DETECTION_EVAL.md` §20) |
 | How the agent checked each case | ✅ | section "Proof" of each receipt (`receipts/`) |
-| A measured number | ✅ | with/without SIE on frozen held-out cases: 24/38 vs **33/38**; 17/17 live faults detected or predicted with 0 false alarms in 160 normal ticks; LLM investigator triage accuracy 8/8 (`docs/DETECTION_EVAL.md` §16) |
+| A measured number | ✅ | with/without SIE on frozen held-out cases: 24/38 vs **33/38**; 17/17 live faults detected or predicted with 0 false alarms in 160 normal ticks; LLM investigator triage accuracy 25/25 on 25 real faults (`docs/DETECTION_EVAL.md` §22) |
 | An unsafe action blocked, or a case where the agent says it is not sure | ✅ | both: 4/4 unsafe plans blocked (`runs/evidence_propose.txt`); unsure cases go to a person with the reason (missing Secret, quota, DNS down, unknown flood sender) |
 
 ## 4. Guidewire DEVTrails: Phase 1 (prediction)

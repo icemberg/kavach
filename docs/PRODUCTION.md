@@ -30,7 +30,7 @@ flowchart LR
 
 | Need | Setting(s) | What happens | Tested how |
 |---|---|---|---|
-| Thousands of pods without listing them every tick | `watch_cache: true` | one list + watch stream per namespace (bookmarks, re-list on 410, backoff); the loop wakes early when a pod or event changes; stale data raises instead of acting on it | unit tests drive the real `kubernetes.watch.Watch` over a fake API stream; load test with KWOK fake pods (`tools/load_test.py`) |
+| Thousands of pods without listing them every tick | `watch_cache: true` | one list + watch stream per namespace (bookmarks, re-list on 410, backoff); the loop wakes early when a pod or event changes; stale data raises instead of acting on it | unit tests drive the real `kubernetes.watch.Watch` over a fake API stream; **3,000 KWOK pods: 0.07 s per read instead of 22.8 s** (`tools/load_test.py`) |
 | Several replicas, no double fixes | `leader_election: true` (Helm: `leaderElection.enabled`) | a coordination.k8s.io Lease; standbys do nothing; **fence**: leadership is checked again right before every change, and a replica that lost the Lease records `fenced` and makes no change | fake Lease API: one leader of two, failover with no overlap (1 ms monitor), a partitioned leader stops before takeover, hung API call |
 | Many namespaces | `KAVACH_SHARDS` (Helm: `sharding.shards`) | rendezvous hashing of namespaces to shards (a StatefulSet); adding a shard moves about 1/(N+1) of them | unit tests |
 | Shared, durable state | `state_store: "postgres"` + `KAVACH_POSTGRES_DSN` | audit log (append-only: a trigger refuses UPDATE/DELETE), incident memory, autonomy ledger (row lock, no lost updates); TLS `verify-full` | a real Postgres 16 in Docker: concurrency, TLS, reconnect, odd characters |
