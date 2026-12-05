@@ -45,6 +45,34 @@ def memory_mib(q: Optional[str]) -> float:
     return float(q) / 2**20  # plain bytes
 
 
+def pod_usage(custom, ns: str) -> Dict[str, Tuple[float, float]]:
+    """pod -> (cpu cores, memory MiB) summed over containers; {} if metrics-server is absent."""
+    try:
+        items = custom.list_namespaced_custom_object("metrics.k8s.io", "v1beta1", ns, "pods")["items"]
+    except Exception:  # noqa: BLE001 - metrics-server not installed / not ready yet
+        return {}
+    return {
+        it["metadata"]["name"]: (
+            sum(cpu_cores(c["usage"].get("cpu")) for c in it["containers"]),
+            sum(memory_mib(c["usage"].get("memory")) for c in it["containers"]),
+        )
+        for it in items
+    }
+
+
+def warning_event_texts(events, cutoff: float) -> Dict[str, List[str]]:
+    """pod -> Warning event texts newer than `cutoff` (free text: SIE extract reads these)."""
+    out: Dict[str, List[str]] = defaultdict(list)
+    for ev in events:
+        if ev.type != "Warning" or ev.involved_object.kind != "Pod":
+            continue
+        ts = ev.last_timestamp or ev.event_time or ev.first_timestamp
+        if ts is not None and ts.timestamp() < cutoff:
+            continue
+        out[ev.involved_object.name].append(f"{ev.reason}: {ev.message}")
+    return out
+
+
 class _KubeReader:
     """Shared API access (DRY for both sources)."""
 
@@ -60,32 +88,17 @@ class _KubeReader:
     def pods(self, ns: str):
         return self.core.list_namespaced_pod(ns).items
 
+    def events(self, ns: str):
+        return self.core.list_namespaced_event(ns).items
+
     def usage(self, ns: str) -> Dict[str, Tuple[float, float]]:
         """pod -> (cpu cores, memory MiB) summed over containers; {} if metrics-server is absent."""
-        try:
-            items = self.custom.list_namespaced_custom_object("metrics.k8s.io", "v1beta1", ns, "pods")["items"]
-        except Exception:  # noqa: BLE001 - metrics-server not installed / not ready yet
-            return {}
-        return {
-            it["metadata"]["name"]: (
-                sum(cpu_cores(c["usage"].get("cpu")) for c in it["containers"]),
-                sum(memory_mib(c["usage"].get("memory")) for c in it["containers"]),
-            )
-            for it in items
-        }
+        return pod_usage(self.custom, ns)
 
     def warning_events(self, ns: str) -> Dict[str, List[str]]:
         """pod -> recent Warning event texts (free text: SIE extract reads these)."""
         cutoff = time.time() - self.event_window_s
-        out: Dict[str, List[str]] = defaultdict(list)
-        for ev in self.core.list_namespaced_event(ns).items:
-            if ev.type != "Warning" or ev.involved_object.kind != "Pod":
-                continue
-            ts = ev.last_timestamp or ev.event_time or ev.first_timestamp
-            if ts is not None and ts.timestamp() < cutoff:
-                continue
-            out[ev.involved_object.name].append(f"{ev.reason}: {ev.message}")
-        return out
+        return warning_event_texts(self.events(ns), cutoff)
 
 
 _DEPLOYMENT_POD = re.compile(r"^(?P<deployment>[a-z0-9]([-a-z0-9]*[a-z0-9])?)-[a-z0-9]{6,10}-[a-z0-9]{5}$")
@@ -118,6 +131,24 @@ def _status_and_termination(pod) -> Tuple[str, int, List[str]]:
     return status, restarts, texts
 
 
+def pod_samples(ns: str, pods, usage: Dict[str, Tuple[float, float]], events: Dict[str, List[str]],
+                now: float) -> List[PodSample]:
+    """PodSamples of one namespace from pod objects, metrics and Warning texts (shared with the watch cache)."""
+    out: List[PodSample] = []
+    for pod in pods:
+        name = pod.metadata.name
+        status, restarts, termination = _status_and_termination(pod)
+        started = pod.status.start_time or pod.metadata.creation_timestamp
+        cpu, mem = usage.get(name, (0.0, 0.0))
+        out.append(PodSample(
+            namespace=ns, pod=name, node=pod.spec.node_name or "", status=status, restarts=restarts,
+            uptime_seconds=(now - started.timestamp()) if started else 0.0,
+            container_count=len(pod.spec.containers), cpu_cores=cpu, memory_mb=mem, timestamp=now,
+            workload=_workload(pod), events=tuple(termination + events.get(name, [])[-5:]),
+        ))
+    return out
+
+
 class KubernetesPodSource(PodSource):
     def __init__(self, namespaces: Sequence[str], in_cluster: bool = False):
         self.k = _KubeReader(namespaces, in_cluster)
@@ -127,17 +158,7 @@ class KubernetesPodSource(PodSource):
         out: List[PodSample] = []
         for ns in self.k.namespaces:
             usage, events = self.k.usage(ns), self.k.warning_events(ns)
-            for pod in self.k.pods(ns):
-                name = pod.metadata.name
-                status, restarts, termination = _status_and_termination(pod)
-                started = pod.status.start_time or pod.metadata.creation_timestamp
-                cpu, mem = usage.get(name, (0.0, 0.0))
-                out.append(PodSample(
-                    namespace=ns, pod=name, node=pod.spec.node_name or "", status=status, restarts=restarts,
-                    uptime_seconds=(now - started.timestamp()) if started else 0.0,
-                    container_count=len(pod.spec.containers), cpu_cores=cpu, memory_mb=mem, timestamp=now,
-                    workload=_workload(pod), events=tuple(termination + events.get(name, [])[-5:]),
-                ))
+            out += pod_samples(ns, self.k.pods(ns), usage, events, now)
         return out
 
 
@@ -261,6 +282,24 @@ def _event_ts(ev) -> float:
     return ts.timestamp() if ts is not None else 0.0
 
 
+def event_samples(ns: str, pods, events) -> List[EventSample]:
+    """EventSamples of one namespace from pod and event objects (shared with the watch cache)."""
+    out: List[EventSample] = []
+    pod_workload = {p.metadata.name: _workload(p) for p in pods}
+    for ev in events:
+        obj = ev.involved_object
+        count = ev.count or (ev.series.count if getattr(ev, "series", None) else 0) or 1
+        if obj.kind == "Pod":  # a pod a fix just replaced is gone, but its events stay: use its name
+            workload = pod_workload.get(obj.name) or _deployment_of_pod_name(obj.name or "")
+        elif obj.kind == "ReplicaSet":
+            workload = obj.name.rsplit("-", 1)[0]
+        else:
+            workload = obj.name or ""
+        out.append(EventSample(ns, obj.kind or "", obj.name or "", ev.reason or "", ev.type or "", int(count),
+                               (ev.message or "")[:500], _event_ts(ev), ev.metadata.uid or "", workload))
+    return out
+
+
 class KubernetesEventSource(EventSource):
     """Warning and Normal events of every object kind (one list call per namespace)."""
 
@@ -270,18 +309,8 @@ class KubernetesEventSource(EventSource):
     def poll(self) -> List[EventSample]:
         out: List[EventSample] = []
         for ns in self.k.namespaces:
-            pod_workload = {p.metadata.name: _workload(p) for p in self.k.pods(ns)}
-            for ev in self.k.core.list_namespaced_event(ns).items:
-                obj = ev.involved_object
-                count = ev.count or (ev.series.count if getattr(ev, "series", None) else 0) or 1
-                if obj.kind == "Pod":  # a pod a fix just replaced is gone, but its events stay: use its name
-                    workload = pod_workload.get(obj.name) or _deployment_of_pod_name(obj.name or "")
-                elif obj.kind == "ReplicaSet":
-                    workload = obj.name.rsplit("-", 1)[0]
-                else:
-                    workload = obj.name or ""
-                out.append(EventSample(ns, obj.kind or "", obj.name or "", ev.reason or "", ev.type or "", int(count),
-                                       (ev.message or "")[:500], _event_ts(ev), ev.metadata.uid or "", workload))
+            pods = self.k.pods(ns)
+            out += event_samples(ns, pods, self.k.events(ns))
         return out
 
 
