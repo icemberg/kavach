@@ -56,3 +56,14 @@ def test_placement_shows_why_a_pod_cannot_be_scheduled():
     out = _placement(spec)
     assert out["node_selector"] == {"disktype": "nvme"} and out["service_account"] == "ci-runner"
     assert out["required_node_terms"] == [["zone In eu-1"]] and out["tolerations"] == ["gpu Exists NoSchedule"]
+
+
+def test_app_containers_show_their_command_with_secrets_masked():
+    """Found live (2026-12-06): without the command, the investigator said a busybox httpd "ran nothing"."""
+    from kavach.adapters.k8s_reader import _container_spec
+
+    c = N(name="httpd", image="busybox:1.36", command=["sh", "-c"], args=["httpd -f -p 8080 --token=abc"],
+          resources=None, readiness_probe=None, liveness_probe=None, ports=[], env=[], env_from=[], volume_mounts=[],
+          security_context=None)
+    out = _container_spec(c)
+    assert out["command"] == "sh -c httpd -f -p 8080 --token=***"

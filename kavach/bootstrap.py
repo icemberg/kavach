@@ -266,7 +266,10 @@ def build_injection_screen(settings: Settings, sie: SiePort):
 
     embed = None
     if not isinstance(sie, KeywordSie):
-        embed = lambda texts: [sie.encode(t) for t in texts]  # noqa: E731 - cached per text by the adapter
+        if hasattr(sie, "encode_many"):  # batched: up to 32 texts per request, each cached on its own
+            embed = sie.encode_many
+        else:
+            embed = lambda texts: [sie.encode(t) for t in texts]  # noqa: E731 - cached per text by the adapter
     return InjectionScreen.load(Path(settings.models_dir), embed=embed)
 
 

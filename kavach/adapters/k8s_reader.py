@@ -85,7 +85,8 @@ def _container_spec(c) -> Dict[str, Any]:
             return "exec " + " ".join(p._exec.command or [])
         return "probe"
     res = c.resources
-    return {"name": c.name, "image": c.image,
+    # The command too (found live, 2026-12-06: without it the investigator guessed that a busybox httpd "ran nothing").
+    return {"name": c.name, "image": c.image, "command": _command(c),
             "requests": dict(res.requests or {}) if res else {}, "limits": dict(res.limits or {}) if res else {},
             "readiness": probe(c.readiness_probe), "liveness": probe(c.liveness_probe),
             "ports": [p.container_port for p in (c.ports or [])],

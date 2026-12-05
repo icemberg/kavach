@@ -186,6 +186,22 @@ class InjectionScreen:
         self.last_mode = mode
         return p_local, a["fallback_threshold"], a.get("fallback_warn_threshold", a["fallback_threshold"])
 
+    def prefetch(self, texts) -> None:
+        """Embed many texts in one request before they are assessed one by one (each later assess() then reads
+        the adapter's cache). Found live (2026-12-06): the investigator screens every line of a log read, and one
+        request per line used the whole hourly SIE budget in 15 minutes."""
+        if self.embed is None or not self.art or "embed_clf" not in self.art:
+            return
+        from kavach.safety.own_text import only_own
+
+        todo = [self._prepare(t) or "(empty)" for t in texts if t and not only_own(t)]
+        if not todo:
+            return
+        try:
+            self.embed(list(dict.fromkeys(todo)))
+        except Exception:  # noqa: BLE001 - SIE down: each assess() falls back on its own, as before
+            pass
+
     def _embed_score(self, t: str) -> Optional[float]:
         if self.embed is None or "embed_clf" not in self.art:
             return None

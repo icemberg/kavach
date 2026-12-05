@@ -216,3 +216,15 @@ def test_a_cluster_wide_alarm_is_not_investigated(cluster):
     from kavach.domain.models import Diagnosis
 
     assert c._investigate(inc, Diagnosis(inc.id, "network_anomaly", None, 0.3, "x", None), []) is None and not calls
+
+
+def test_a_shortened_quote_is_grounded_only_when_every_part_is_there():
+    """Found live (2026-12-06): true quotes shortened with "..." were called ungrounded."""
+    from kavach.investigator import _found, _norm
+
+    seen = _norm('{"name": "httpd", "image": "busybox:1.36", "requests": {"cpu": "10m"}, "readiness": null, "ports": []}')
+    assert _found('"name": "httpd", "image": "busybox:1.36", ... "readiness": null, "ports": []', seen)
+    assert not _found('"name": "httpd", "image": "busybox:1.36", ... "readiness": "http GET /"', seen)  # invented part
+    assert not _found('"readiness": null, "ports": [] ... "name": "httpd", "image": "busybox:1.36"', seen)  # wrong order
+    assert not _found("busybox ... null", seen)  # fragments too short to mean anything
+    assert _found('"image": "busybox:1.36"', seen) and not _found("", seen)
