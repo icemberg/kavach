@@ -21,6 +21,7 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class FlowBatch:
     flows: Sequence[FlowRecord]
+    window_s: Optional[float] = None  # seconds since the previous poll (None: not known)
 
 
 @dataclass(frozen=True)

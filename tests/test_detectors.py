@@ -113,3 +113,15 @@ def test_ddos_rule_counts_packets_when_bytes_are_missing():
     out = AttackTypeDetector(None).detect(FlowBatch(many))
     assert ("DDoS", "10.0.0.10") in labels(out)
     assert [s for s in out if s.label == "DDoS"][0].evidence["role"] == "victim"
+
+
+def test_packet_limits_follow_the_length_of_the_batch():
+    """A batch after a pause holds more normal traffic: 20 pings a second for 60 s is not a flood, 900 in 15 s is."""
+    pings = [_hubble_flow("10.0.0.20", "10.0.0.30", 0, proto="icmp", packets=1200.0)]  # 20/s over 60 s
+    assert AttackTypeDetector(None).detect(FlowBatch(pings, window_s=60.0)) == []
+    assert labels(AttackTypeDetector(None).detect(FlowBatch(pings, window_s=15.0))) == [("ICMPFlood", "10.0.0.20")]
+    flood = [_hubble_flow("10.0.0.66", "10.0.0.30", 0, proto="icmp", packets=4000.0)]  # 66/s over 60 s
+    assert labels(AttackTypeDetector(None).detect(FlowBatch(flood, window_s=60.0))) == [("ICMPFlood", "10.0.0.66")]
+    # A short batch never lowers the limits (no new false alarms from a quick poll).
+    assert AttackTypeDetector(None).detect(FlowBatch([_hubble_flow("10.0.0.20", "10.0.0.30", 0, proto="icmp",
+                                                                   packets=100.0)], window_s=2.0)) == []

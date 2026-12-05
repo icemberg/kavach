@@ -153,7 +153,8 @@ class AttackTypeDetector(Detector):
 
     def __init__(self, repo, port_scan_ports: int = 10, ddos_sources: int = 30,
                  ddos_bytes: float = 10_000, icmp_bytes: float = 25_000,
-                 ddos_packets: float = 2_000, icmp_packets: float = 300, one_source_share: float = 0.8):
+                 ddos_packets: float = 2_000, icmp_packets: float = 300, one_source_share: float = 0.8,
+                 window_s: float = 15.0):
         """Live Hubble flows carry packet counts but no bytes (bytes = 0), so the byte rules could never
         fire on the live cluster (found 2026-12-03). Without bytes, the packet thresholds are used:
         per 15 s poll, a health ping is about 15 ICMP packets; 300 is 20 per second."""
@@ -163,6 +164,7 @@ class AttackTypeDetector(Detector):
         self.ddos_bytes, self.ddos_packets = ddos_bytes, ddos_packets
         self.icmp_bytes, self.icmp_packets = icmp_bytes, icmp_packets
         self.one_source_share = one_source_share
+        self.window_s = window_s  # the poll length the volume limits are for
 
     def _load(self) -> None:  # rules have no artefact
         pass
@@ -175,6 +177,10 @@ class AttackTypeDetector(Detector):
         proto = df[c["protocol"]].astype(str).str.lower()
         out: List[Signal] = []
         requests = df[F.request_mask(df)]
+        # Volume limits are per poll: a longer batch (a pause between polls) holds more normal traffic.
+        k = max(1.0, (batch.window_s or self.window_s) / self.window_s)
+        ddos_bytes, ddos_packets = self.ddos_bytes * k, self.ddos_packets * k
+        icmp_bytes, icmp_packets = self.icmp_bytes * k, self.icmp_packets * k
 
         scans = requests.groupby([c["src_ip"], c["dst_ip"]])[c["dst_port"]].nunique()
         for (src, dst), ports in scans[scans >= self.port_scan_ports].items():
@@ -185,7 +191,7 @@ class AttackTypeDetector(Detector):
             sources=(c["src_ip"], "nunique"), total=(c["bytes"], "sum"), packets=(c["packets"], "sum"))
         for (dst, port), row in fan_in[fan_in["sources"] >= self.ddos_sources].iterrows():
             by_bytes = row["total"] > 0
-            volume, limit = (row["total"], self.ddos_bytes) if by_bytes else (row["packets"], self.ddos_packets)
+            volume, limit = (row["total"], ddos_bytes) if by_bytes else (row["packets"], ddos_packets)
             if volume > limit:
                 out.append(self._sig(SubjectKind.IP, dst, "DDoS", min(1.0, row["sources"] / (4 * self.ddos_sources)),
                                      {"port": int(port), "sources": int(row["sources"]), "role": "victim", "target": dst,
@@ -194,7 +200,7 @@ class AttackTypeDetector(Detector):
         icmp = df[proto == "icmp"]
         for dst, g in icmp.groupby(c["dst_ip"]):
             by_bytes = g[c["bytes"]].sum() > 0
-            col, limit = (c["bytes"], self.icmp_bytes) if by_bytes else (c["packets"], self.icmp_packets)
+            col, limit = (c["bytes"], icmp_bytes) if by_bytes else (c["packets"], icmp_packets)
             per_src = g.groupby(c["src_ip"])[col].sum().sort_values(ascending=False)
             total = float(per_src.sum())
             if total <= limit:

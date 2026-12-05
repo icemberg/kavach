@@ -135,7 +135,8 @@ def cmd_live(args) -> int:
         ns = shard.filter(ns)  # this shard's namespaces only
     identity = os.environ.get("POD_NAME") or socket.gethostname()
 
-    exec_flows = HubbleFlowSource(ns, context=None if inside else args.context)  # in a pod: the ServiceAccount
+    exec_flows = HubbleFlowSource(ns, context=None if inside else args.context,  # in a pod: the ServiceAccount
+                                  max_window_s=4 * args.interval)
     flows = exec_flows
     if settings.sources_flows == "hubble-relay":
         from kavach.adapters.hubble_relay import HubbleRelayFlowSource

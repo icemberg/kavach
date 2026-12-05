@@ -59,6 +59,10 @@ class ServiceContractDetector(Detector):
         self.history: Dict[str, Dict[str, List[int]]] = defaultdict(lambda: {"ports": [], "hosts": [], "flows": []})
         self.baseline: Dict[str, Dict[str, Tuple[float, float]]] = {}
         self.learned = False
+        # The usual poll window (seconds). The flow count grows with the window, so a longer batch (a pause between
+        # polls) is scaled back to the usual window before it is compared with the baseline.
+        self.window_s: Optional[float] = None
+        self._windows: List[float] = []
 
     # --------------------------------------------------------------- state
     def _load(self) -> None:
@@ -66,6 +70,7 @@ class ServiceContractDetector(Detector):
             raw = json.loads(self.contract_path.read_text(encoding="utf-8"))
             self.edges = defaultdict(set, {k: {(d, int(p)) for d, p in v} for k, v in raw["edges"].items()})
             self.baseline = {k: {m: tuple(x) for m, x in v.items()} for k, v in raw["baseline"].items()}
+            self.window_s = raw.get("window_s")
             self.learned = True
 
     def save(self, path: Optional[Path] = None) -> Path:
@@ -73,7 +78,7 @@ class ServiceContractDetector(Detector):
         path.write_text(json.dumps({
             "edges": {k: sorted([d, p] for d, p in v) for k, v in self.edges.items()},
             "baseline": {k: {m: list(x) for m, x in v.items()} for k, v in self.baseline.items()},
-            "learn_ticks": self.learn_ticks}, indent=1), encoding="utf-8")
+            "learn_ticks": self.learn_ticks, "window_s": self.usual_window()}, indent=1), encoding="utf-8")
         return path
 
     def identity(self, ip: str) -> str:
@@ -114,10 +119,25 @@ class ServiceContractDetector(Detector):
         if self.contract_path:
             self.save()
 
+    def usual_window(self) -> Optional[float]:
+        if self.window_s is not None:
+            return self.window_s
+        return statistics.median(self._windows) if self._windows else None
+
+    def _flow_scale(self, window: Optional[float]) -> float:
+        """1.0, or less when this batch covers clearly more time than the usual poll window."""
+        usual = self.usual_window()
+        if window is None or usual is None or usual < 1.0 or window <= 1.5 * usual:
+            return 1.0
+        return usual / window
+
     # -------------------------------------------------------------- detect
     def _detect(self, batch: FlowBatch) -> List[Signal]:
         self.tick += 1
         per = self._per_source(batch.flows)
+        scale = self._flow_scale(batch.window_s)
+        if batch.window_s is not None and batch.window_s > 0 and self.window_s is None:
+            self._windows = (self._windows + [float(batch.window_s)])[-50:]
         if not self.learned:
             for src, s in per.items():
                 self.edges[src] |= s["edges"]
@@ -136,7 +156,7 @@ class ServiceContractDetector(Detector):
             # a pod that suddenly talks to an unknown outside address is a strong sign (beacon, exfiltration).
             outside = sum(1 for d, _p in new_edges if self.resolve is not None and _looks_like_ip(d))
             weighted_new = len(new_edges) + outside
-            values = {"ports": len(s["ports"]), "hosts": len(s["hosts"]), "flows": int(s["flows"])}
+            values = {"ports": len(s["ports"]), "hosts": len(s["hosts"]), "flows": int(round(s["flows"] * scale))}
             if known:
                 z = {m: (values[m] - self.baseline[src][m][0]) / self.baseline[src][m][1] for m in values}
                 excess = {m: values[m] - self.baseline[src][m][0] for m in values}

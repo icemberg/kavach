@@ -69,3 +69,21 @@ def test_flows_from_every_node_are_merged(monkeypatch):
     flows = src.poll()
     assert sorted(f.src_ip for f in flows) == ["10.0.1.5", "10.0.2.7"]  # both nodes
     assert src.last_agent_failures and "cilium-node3" in src.last_agent_failures[0]  # one bad agent hides nothing
+
+
+def test_a_poll_never_reads_further_back_than_the_window_limit():
+    """Found live (2026-12-06): the poll after a 60 s pause held 4 polls of traffic, so every pod looked like a surge."""
+    from datetime import datetime, timedelta, timezone
+
+    from kavach.adapters.hubble import HubbleFlowSource
+
+    now = datetime(2026, 12, 6, 12, 0, 0, tzinfo=timezone.utc)
+    src = HubbleFlowSource(["shop"], max_window_s=60)
+    assert src._window_start(now) == now - timedelta(seconds=60)  # first poll: not the whole ring buffer
+    src._last_poll = now - timedelta(seconds=15)
+    assert src._window_start(now) == now - timedelta(seconds=15)  # normal: since the last poll
+    src._last_poll = now - timedelta(minutes=10)
+    assert src._window_start(now) == now - timedelta(seconds=60)  # after a stall: only the last 60 s
+    explicit = HubbleFlowSource(["shop"], since="10m")
+    assert explicit._window_start(now) is None  # an explicit first `since` is kept
+    assert HubbleFlowSource(["shop"], max_window_s=None)._window_start(now) is None

@@ -95,3 +95,18 @@ def test_a_contract_violation_alone_opens_an_incident(cluster):
     sig = Signal("service_contract", Domain.NETWORK, subj, 0.9, True, "ContractViolation",
                  {"workload": "shop/batch", "new_edges": ["shop/frontend:22", "shop/cart:22"], "new_edge_count": 2})
     assert Correlator(cluster).correlate([sig])
+
+
+def test_a_long_pause_between_polls_is_not_a_volume_surge():
+    # Found live: the poll after a 60 s pause holds 4 ticks of normal traffic. Without the window that was a surge.
+    d = ServiceContractDetector(None, learn_ticks=5, resolve=WL.get)
+    busy = normal() + [f("10.0.0.2", "10.0.0.53", 53, packets=20)]
+    for _ in range(5):
+        d.detect(FlowBatch(busy, window_s=15.0))
+    pause = normal() + [f("10.0.0.2", "10.0.0.53", 53, packets=80)]  # the same rate over 60 s
+    cart = by_ip(d.detect(FlowBatch(pause, window_s=60.0)))["10.0.0.2"]
+    assert not cart.is_anomaly
+    # A real flood in a normal window is still found, and a flood stays a flood after a pause.
+    flood = normal() + [f("10.0.0.2", "10.0.0.53", 53, packets=400)]
+    assert by_ip(d.detect(FlowBatch(flood, window_s=15.0)))["10.0.0.2"].is_anomaly
+    assert by_ip(d.detect(FlowBatch(flood * 4, window_s=60.0)))["10.0.0.2"].is_anomaly

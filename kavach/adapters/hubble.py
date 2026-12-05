@@ -21,7 +21,7 @@ import json
 import subprocess
 import time
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from kavach.domain.models import FlowRecord, HandshakeStat, PacketSample
@@ -172,8 +172,14 @@ def parse_endpoints(doc: str) -> Dict[str, Tuple[str, str, str]]:
 
 class HubbleFlowSource(FlowSource):
     def __init__(self, namespaces: Sequence[str], context: Optional[str] = None, max_events: int = 20000,
-                 since: Optional[str] = None):
-        """`since`: how far back the FIRST poll reads, e.g. "10m" (Hubble duration)."""
+                 since: Optional[str] = None, max_window_s: Optional[float] = 60.0):
+        """`since`: how far back the FIRST poll reads, e.g. "10m" (Hubble duration).
+        `max_window_s`: no poll reads further back than this (default 4 polls of 15 s). After a stall (a slow API
+        call, a new leader, a pause) the batch would otherwise hold minutes of normal traffic, and every detector
+        that counts per poll would see a surge on every pod (found live, 2026-12-06). None: no limit."""
+        self.max_window_s = max_window_s
+        self._last_poll: Optional[datetime] = None
+        self.last_window_s: Optional[float] = None  # seconds of traffic the last batch covers (None: not known)
         self.namespaces = list(namespaces)
         self.context = context
         self.max_events = max_events
@@ -226,6 +232,14 @@ class HubbleFlowSource(FlowSource):
         self.last_agent_failures = failures
         return lines
 
+    def _window_start(self, now: datetime) -> Optional[datetime]:
+        """Where this poll starts reading: the last poll, but never more than max_window_s back. The first poll
+        keeps an explicit `since`; without one it reads max_window_s back."""
+        floor = now - timedelta(seconds=self.max_window_s) if self.max_window_s else None
+        if self._last_poll is None:
+            return None if self._since else floor
+        return max(self._last_poll, floor) if floor is not None else self._last_poll
+
     def _exec(self, agent: str, *args: str) -> str:
         target = agent if agent.startswith("ds/") else f"pod/{agent}"
         out = subprocess.run(self._kubectl() + ["-n", "kube-system", "exec", target, "-c", "cilium-agent", "--", *args],
@@ -250,7 +264,12 @@ class HubbleFlowSource(FlowSource):
     def poll(self) -> List[FlowRecord]:
         now = datetime.now(timezone.utc)
         self.last_handshakes = []  # never reuse the previous poll's attempts if this one fails
+        start = self._window_start(now)
+        if start is not None:
+            self._since = start.strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.last_window_s = (now - start).total_seconds() if start is not None else None
         lines = self._observe()
+        self._last_poll = now
         self._since = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         own: set = set()
         fwd, dropped = parse_events(lines, own)
