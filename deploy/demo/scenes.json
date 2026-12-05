@@ -56,6 +56,44 @@
     },
     {
       "n": 6,
+      "title": "Bad rollout",
+      "what": "'payments' gets a new version with an image tag that does not exist.",
+      "expect": "The LLM investigator finds the bad version; roll back after approval; prove the pods run.",
+      "expect_approvals": [
+        {
+          "remedy": "rollout_undo",
+          "subject": "pod:{namespace}/payments-"
+        }
+      ]
+    },
+    {
+      "n": 7,
+      "title": "Service stops answering",
+      "what": "A typo in the 'catalog' Service selector: it matches no pod.",
+      "expect": "Find the exact typo; no catalogue fix can repair it, so a person gets the exact edit.",
+      "expect_approvals": []
+    },
+    {
+      "n": 8,
+      "title": "SYN flood",
+      "what": "The compromised 'batch' pod floods redis with SYN packets.",
+      "expect": "See the flood in the kernel's packet counters; isolate the attacker; prove the flood is blocked.",
+      "expect_approvals": [
+        {
+          "remedy": "isolate_pod",
+          "subject": "pod:{namespace}/batch-"
+        }
+      ]
+    },
+    {
+      "n": 9,
+      "title": "Failures rising",
+      "what": "10 %, then 25 %, then 40 % of new connections to 'web' are refused.",
+      "expect": "Warn before the outage (50 %) and give a person the next check.",
+      "expect_approvals": []
+    },
+    {
+      "n": 10,
       "title": "Summary",
       "what": "Receipts, SIE usage and the latest self-test.",
       "expect": "Write one receipt per incident.",

@@ -460,3 +460,14 @@ def test_suggest_mode_suggests_a_fix_once_not_every_tick(cluster):
     c.sources.flows.ticks = [normal_traffic(1_700_000_040) + scan(1_700_000_045)]
     c.tick()
     assert len([e for e in audit.entries() if e["stage"] == "execute" and e["dry_run"]]) == 2
+
+
+def test_a_rejected_fix_is_not_asked_again_every_tick(cluster):
+    """Found live (2026-12-06, demo scene 7): after a person rejected a restart, Kavach asked for the same restart
+    again on the next ticks (10 times). A "no" now waits for the cooldown, like an escalation."""
+    ticks = [normal_traffic(t) + scan(t + 5) for t in (1_700_000_010, 1_700_000_020, 1_700_000_030, 1_700_000_040)]
+    c, audit, approval = build(cluster, ticks, approve=False)
+    for _ in range(4):
+        c.tick()
+    assert len(approval.asked) == 1, approval.asked
+    assert cluster.get("NetworkPolicy", "kavach-quarantine", "shop") is None

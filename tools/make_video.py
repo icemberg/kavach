@@ -456,6 +456,7 @@ def console_clips(rec: dict, raw: Path) -> None:
     """Short clips of the real run for the narrated video, each sped up to fit its scene."""
     m = _marks(rec)
     shutil.rmtree(CLIPS, ignore_errors=True)
+    last = max(int(w.split()[1]) for _t, w in m if w.startswith("scene ") and w.endswith(" start"))  # the summary
     plan = {  # narration scene -> [(name, [(from, to, seconds), ...])]
         "02_why": [("01_console", [(_at(m, "console ready"), _at(m, "console ready") + 3, 3.0)])],
         "04_attack": [("01_console", [(_at(m, "scene 2 start"), _at(m, "scene 2 request"), 3.5),
@@ -463,8 +464,14 @@ def console_clips(rec: dict, raw: Path) -> None:
                                       (_at(m, "scene 2 approved") + 1, _at(m, "scene 2 end") + 3, 3.0)])],
         # the end of scene 1: the unsafe plans listed as BLOCKED (its start only shows the agent starting)
         "07_safety": [("01_console", [(_at(m, "scene 1 end") - 3, _at(m, "scene 1 end") + 9, 6.0)])],
-        "08_results": [("01_console", [(_at(m, "scene 6 start"), _at(m, "scene 6 end") + 4, 5.0)])],
+        "08_results": [("01_console", [(_at(m, f"scene {last} start"), _at(m, f"scene {last} end") + 4, 5.0)])],
     }
+    # The narration of these scenes describes exactly what these live scenes show: the selector typo found and sent
+    # to a person (scene 7), and failures rising, warned before the outage (scene 9). Only when they were recorded.
+    if any(w == "scene 7 start" for _t, w in m):
+        plan["05_investigator"] = [("01_console", [(_at(m, "scene 7 start"), _at(m, "scene 7 end") + 4, 7.0)])]
+    if any(w == "scene 9 start" for _t, w in m):
+        plan["06_predict"] = [("01_console", [(_at(m, "scene 9 start"), _at(m, "scene 9 end") + 4, 7.0)])]
     for sid, clips in plan.items():
         d = CLIPS / sid
         d.mkdir(parents=True, exist_ok=True)

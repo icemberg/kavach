@@ -36,7 +36,7 @@ const PY = arg("--python", process.env.PYTHON || "python");
 const EDGE = arg("--edge", process.env.EDGE || "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe");
 const SHOTS = arg("--shots", "");
 const LIVE = process.argv.includes("--live");
-const LIVE_SCENES = arg("--scenes", "1,2,3,4,5,6").split(",").map(Number);
+const LIVE_SCENES = arg("--scenes", "1,2,3,4,5,6,7,8,9,10").split(",").map(Number);
 const LIVE_SIE = arg("--sie", "local");
 const RECORD = arg("--record", "");
 const PACE_MS = Number(arg("--pace", RECORD ? "5" : "0")) * 1000;
@@ -385,7 +385,7 @@ async function live() {
     if (RECORD) await sleep(4000);
     await cdp.shot(`live-${n}-end`);
     const secs = Math.round((Date.now() - started) / 1000);
-    const want = n === 6 ? "Done" : "Passed";
+    const want = scene.title === "Summary" ? "Done" : "Passed";
     check(`live: scene ${n} ends ${want}, every request expected`, status === want && unexpected === 0,
       `${status}, ${approvals} approved, ${unexpected} unexpected, ${secs} s`);
   }

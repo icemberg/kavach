@@ -440,6 +440,9 @@ class Controller:
                                            "by": self.approval.who, "autonomy": autonomy,
                                            "note": getattr(self.approval, "note", "")})
             if not approved:
+                # A "no" is an answer: the same alarms must not bring the same request back every tick (found live,
+                # 2026-12-06: a rejected restart was asked again 10 times). New evidence is still handled.
+                self._note_escalated(_watch_key(incident.subject, incident.signals), _labels(incident.signals))
                 report.escalated.append(incident.id)
                 return False
         elif not dry_run:

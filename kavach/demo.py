@@ -112,6 +112,88 @@ def kavach_cli(*args: str) -> str:
     return "\n".join(l for l in (out.stdout + out.stderr).splitlines() if "oneDNN" not in l and "absl" not in l)
 
 
+SYN_FLOOD = chr(10).join([  # random source ports, about 5,000 SYN per second for the length of `timeout`
+    "import sys",
+    "from scapy.all import IP, TCP, RandShort, send",
+    "while True:",
+    "    send(IP(dst=sys.argv[1]) / TCP(sport=RandShort(), dport=6379, flags='S'), count=200, verbose=0)",
+])
+
+
+def web_app(name: str, ns: str, service: bool = False) -> str:
+    """A tiny HTTP server (busybox httpd), with a Service when asked."""
+    out = f"""
+apiVersion: apps/v1
+kind: Deployment
+metadata: {{name: {name}, namespace: {ns}}}
+spec:
+  replicas: 1
+  selector: {{matchLabels: {{app: {name}}}}}
+  template:
+    metadata: {{labels: {{app: {name}}}}}
+    spec:
+      containers:
+      - name: app
+        image: busybox:1.36
+        command: ["sh", "-c", "mkdir -p /www && echo ok > /www/index.html && httpd -f -p 8080 -h /www"]
+        resources: {{requests: {{cpu: 10m, memory: 16Mi}}, limits: {{cpu: 100m, memory: 64Mi}}}}
+"""
+    if service:
+        out += f"""---
+apiVersion: v1
+kind: Service
+metadata: {{name: {name}, namespace: {ns}}}
+spec: {{selector: {{app: {name}}}, ports: [{{port: 8080, targetPort: 8080}}]}}
+"""
+    return out
+
+
+def rising_app(ns: str) -> str:
+    """'web' (httpd + a sidecar that may change iptables in the pod's own network) and a client that calls it."""
+    return f"""
+apiVersion: apps/v1
+kind: Deployment
+metadata: {{name: web, namespace: {ns}}}
+spec:
+  replicas: 1
+  selector: {{matchLabels: {{app: web}}}}
+  template:
+    metadata: {{labels: {{app: web}}}}
+    spec:
+      containers:
+      - name: httpd
+        image: busybox:1.36
+        command: ["sh", "-c", "mkdir -p /www && echo ok > /www/index.html && httpd -f -p 8080 -h /www"]
+        resources: {{requests: {{cpu: 10m, memory: 16Mi}}, limits: {{cpu: 100m, memory: 64Mi}}}}
+      - name: net
+        image: nicolaka/netshoot:v0.13
+        command: ["sleep", "infinity"]
+        securityContext: {{capabilities: {{add: ["NET_ADMIN"]}}}}
+        resources: {{requests: {{cpu: 10m, memory: 16Mi}}, limits: {{cpu: 100m, memory: 64Mi}}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {{name: web, namespace: {ns}}}
+spec: {{selector: {{app: web}}, ports: [{{port: 8080, targetPort: 8080}}]}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {{name: webclient, namespace: {ns}}}
+spec:
+  replicas: 1
+  selector: {{matchLabels: {{app: webclient}}}}
+  template:
+    metadata: {{labels: {{app: webclient}}}}
+    spec:
+      containers:
+      - name: curl
+        image: curlimages/curl:8.10.1
+        # about 30 calls per 15 s poll: enough to measure a failure share, not so many that the flow mix changes
+        command: ["sh", "-c", "while true; do curl -s -m 2 -o /dev/null http://web:8080/; sleep 0.5; done"]
+        resources: {{requests: {{cpu: 50m, memory: 16Mi}}, limits: {{cpu: 200m, memory: 64Mi}}}}
+"""
+
+
 class Demo:
     def __init__(self, approval: ApprovalPort, emit: Emit = print_emit, sie: Optional[str] = None,
                  config: Optional[DemoConfig] = None):
@@ -127,6 +209,9 @@ class Demo:
 
         settings = Settings.load(ROOT / "deploy" / "config.json")
         settings.mode = "enforce"
+        # A 10-scene demo runs about 10 investigations within one hour; the production default (6 per hour) would
+        # leave the later scenes with only the rules' guess (found live, 2026-12-06).
+        settings.investigations_per_hour = max(settings.investigations_per_hour, 20)
         if sie:
             settings.sie = sie
         settings.site_calibration = str(ROOT / "models" / "site_calibration.kavach.json")
@@ -302,6 +387,121 @@ class Demo:
             self.line("  (demo reset: bad policy removed)")
 
     def scene6(self) -> None:
+        self.say("SCENE 6 - A bad rollout",
+                 "'payments' gets a new version whose image tag does not exist. The new pod never starts.\n"
+                 "No rule names the cause: the LLM investigator reads the cluster and finds it.")
+        ns = self.ns
+        self.kubectl("-n", ns, "delete", "deploy", "payments", "--ignore-not-found")
+        self.line(self.kubectl("apply", "-f", "-", input_text=web_app("payments", ns)))
+        self.kubectl("-n", ns, "rollout", "status", "deploy/payments", "--timeout=120s")
+        self.line("  [demo] new version: " + self.kubectl("-n", ns, "set", "image", "deploy/payments",
+                                                          "app=busybox:9.99-doesnotexist"))
+        ok = self.run_until(lambda: bool(self.stages_for(f"pod:{ns}/payments", ("verify_eventual", "rollback", "escalate"))),
+                            "bad rollout", 16)
+        outcome = self.show_receipt(f"pod:{ns}/payments")
+        image = self.kubectl("-n", ns, "get", "deploy", "payments", "-o", "jsonpath={.spec.template.spec.containers[0].image}")
+        self.line(f"\npayments now runs: {image}")
+        if self.c.investigator is None:  # no SIE key: the rules send it to a person with the next check
+            self.result("6 bad rollout", ok and outcome == "SENT TO A PERSON")
+        else:
+            self.result("6 bad rollout", ok and outcome == "FIXED AND VERIFIED" and "9.99" not in image)
+        self.kubectl("-n", ns, "delete", "deploy", "payments", "--wait=false")
+        self.line("  (demo reset: payments removed)")
+
+    def scene7(self) -> None:
+        self.say("SCENE 7 - A Service stops answering",
+                 "'catalog' serves fine; then someone edits its Service selector with a typo. Restarting would not help.")
+        ns = self.ns
+        for kind in ("svc", "deploy"):
+            self.kubectl("-n", ns, "delete", kind, "catalog", "--ignore-not-found")
+        self.line(self.kubectl("apply", "-f", "-", input_text=web_app("catalog", ns, service=True)))
+        self.kubectl("-n", ns, "rollout", "status", "deploy/catalog", "--timeout=120s")
+
+        def typo_at_2(i: int) -> None:
+            if i == 2:
+                self.line("  [demo] someone edits the Service: " + self.kubectl(
+                    "-n", ns, "patch", "svc", "catalog", "--type=merge", "-p", '{"spec":{"selector":{"app":"catalgo"}}}'))
+
+        try:
+            ok = self.run_until(lambda: bool(self.stages_for(f"workload:{ns}/catalog", ("escalate",))),
+                                "selector typo", 12, before_tick=typo_at_2)
+            outcome = self.show_receipt(f"workload:{ns}/catalog", ("escalate",))
+            named = any("catalgo" in e.get("reason", "") for e in self.audit.entries() if e["stage"] == "escalate")
+            self.line(f"\nThe person gets the exact edit (the typo is named): {named}")
+            self.result("7 selector typo", ok and outcome == "SENT TO A PERSON" and (named or self.c.investigator is None))
+        finally:
+            for kind in ("svc", "deploy"):
+                self.kubectl("-n", ns, "delete", kind, "catalog", "--ignore-not-found", "--wait=false")
+            self.line("  (demo reset: catalog removed)")
+
+    def scene8(self) -> None:
+        from kavach.remedies.catalog import QUARANTINE_LABEL
+
+        self.say("SCENE 8 - A SYN flood",
+                 "The compromised 'batch' pod floods redis with TCP SYN packets (scapy). Flow logs barely show a flood;\n"
+                 "Kavach also reads the kernel's packet counters.")
+        ns = self.ns
+        redis_ip = self.kubectl("-n", ns, "get", "pod", "-l", "app=redis", "-o", "jsonpath={.items[0].status.podIP}")
+        attack = subprocess.Popen(["kubectl", "--context", self.ctx, "-n", ns, "exec", "deploy/batch", "--", "timeout", "50",
+                                   "python3", "-c", SYN_FLOOD, redis_ip], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            ok = self.run_until(lambda: bool(self.stages_for(f"pod:{ns}/batch", ("verify_eventual", "rollback"))),
+                                "SYN flood", 12)
+        finally:
+            attack.kill()
+            self.kubectl("-n", ns, "exec", "deploy/batch", "--", "sh", "-c", "pkill -f scapy; true")
+        outcome = self.show_receipt(f"pod:{ns}/batch")
+        self.result("8 SYN flood", ok and outcome == "FIXED AND VERIFIED")
+        pod = next((p.name for p in self.cluster.pods(ns) if p.labels.get("app") == "batch"), None)
+        self.cluster.remove_managed("NetworkPolicy", "kavach-quarantine", ns)
+        if pod:
+            self.cluster.patch("Pod", pod, ns, {"metadata": {"labels": {QUARANTINE_LABEL: None}}})
+        self.line("  (demo reset: quarantine removed)")
+
+    def scene9(self) -> None:
+        self.say("SCENE 9 - Connections fail more and more",
+                 "A growing share of new connections to 'web' is refused: 10 %, then 25 %, then 40 %.\n"
+                 "Kavach must warn BEFORE the outage (50 %), with the next check for a person.")
+        ns = self.ns
+        for kind, name in (("deploy", "web"), ("svc", "web"), ("deploy", "webclient")):
+            self.kubectl("-n", ns, "delete", kind, name, "--ignore-not-found")
+        self.line(self.kubectl("apply", "-f", "-", input_text=rising_app(ns)))
+        self.kubectl("-n", ns, "rollout", "status", "deploy/web", "--timeout=120s")
+        self.kubectl("-n", ns, "rollout", "status", "deploy/webclient", "--timeout=120s")
+        web = self.kubectl("-n", ns, "get", "pod", "-l", "app=web", "-o", "jsonpath={.items[0].metadata.name}")
+
+        def iptables(cmd: str) -> str:
+            return self.kubectl("-n", ns, "exec", web, "-c", "net", "--", "sh", "-c", cmd)
+
+        iptables("iptables -N KV-RISE 2>/dev/null; iptables -F KV-RISE; "
+                 "iptables -C INPUT -p tcp --syn --dport 8080 -j KV-RISE 2>/dev/null || "
+                 "iptables -I INPUT -p tcp --syn --dport 8080 -j KV-RISE")
+        steps = {4: 0.10, 5: 0.25, 6: 0.40}  # the first ticks learn what works
+        started = time.time()
+
+        def degrade(i: int) -> None:
+            if i in steps:
+                iptables("iptables -F KV-RISE; iptables -A KV-RISE -p tcp -m statistic --mode random "
+                         f"--probability {steps[i]} -j REJECT --reject-with tcp-reset")
+                self.line(f"  [demo] {int(steps[i] * 100)} % of new connections to web are now refused")
+
+        try:
+            def warned_now() -> list:  # the alarm, sent to a person with the next check (no fix exists yet)
+                return [e for e in self.audit.entries() if e["stage"] == "escalate" and float(e["ts"]) >= started
+                        and "rising" in e.get("reason", "").lower()]
+
+            ok = self.run_until(lambda: bool(warned_now()), "failures rising", 12, before_tick=degrade)
+            warned = warned_now()
+            if warned:
+                self.emit("receipt", "\nWARNED BEFORE THE OUTAGE: " + warned[-1].get("reason", "")[:400])
+            self.result("9 failures rising", ok and bool(warned))
+        finally:
+            iptables("iptables -D INPUT -p tcp --syn --dport 8080 -j KV-RISE; iptables -F KV-RISE; iptables -X KV-RISE; true")
+            for kind, name in (("deploy", "webclient"), ("svc", "web"), ("deploy", "web")):
+                self.kubectl("-n", ns, "delete", kind, name, "--ignore-not-found", "--wait=false")
+            self.line("  (demo reset: web and webclient removed)")
+
+    def scene10(self) -> None:
         self.say("SCENE 6 - Summary")
         self.line(kavach_cli("receipt", str(self.run_dir / "audit.jsonl")))
         sie = self.c.diagnoser.sie
