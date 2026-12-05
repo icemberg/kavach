@@ -1,0 +1,109 @@
+name: Release image
+
+# Runs only when a version tag is pushed (git tag v0.6.0 && git push origin v0.6.0), or by hand.
+# Builds the image, pushes it to GHCR (and Docker Hub when its secrets are set), signs it with Sigstore cosign
+# (keyless: GitHub's OIDC identity, no key to manage), and attaches an SBOM (SPDX) as a signed attestation.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write      # push to ghcr.io
+  id-token: write      # keyless signing with Sigstore
+  attestations: write
+
+jobs:
+  image:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      GHCR_IMAGE: ghcr.io/${{ github.repository }}
+      HAS_DOCKERHUB: ${{ secrets.DOCKERHUB_USERNAME != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from the tag
+        id: v
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] || tag="dev-${GITHUB_SHA::7}"
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub (only when its secrets are set)
+        if: env.HAS_DOCKERHUB == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Image names
+        id: names
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+        run: |
+          tags="${GHCR_IMAGE}:${{ steps.v.outputs.version }},${GHCR_IMAGE}:latest"
+          if [ -n "$DOCKERHUB_USERNAME" ]; then
+            tags="$tags,docker.io/$DOCKERHUB_USERNAME/kavach:${{ steps.v.outputs.version }},docker.io/$DOCKERHUB_USERNAME/kavach:latest"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.names.outputs.tags }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.v.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: No key or kubeconfig in the image
+        run: |
+          docker pull "${GHCR_IMAGE}@${{ steps.build.outputs.digest }}"
+          if docker run --rm --entrypoint sh "${GHCR_IMAGE}@${{ steps.build.outputs.digest }}" -c \
+               'grep -rIlE "SIE_API_KEY=[^< ]{8,}|client-key-data|BEGIN [A-Z ]*PRIVATE KEY" /app /data 2>/dev/null | head -1' | grep -q .; then
+            echo "Something that looks like a secret is in the image"; exit 1
+          fi
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Sign the image (keyless)
+        run: cosign sign --yes "${GHCR_IMAGE}@${{ steps.build.outputs.digest }}"
+
+      - name: SBOM (SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.GHCR_IMAGE }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+
+      - name: Attach the SBOM as a signed attestation
+        run: cosign attest --yes --type spdxjson --predicate sbom.spdx.json "${GHCR_IMAGE}@${{ steps.build.outputs.digest }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.spdx.json
+
+      - name: How to verify
+        run: |
+          {
+            echo "### Image ${GHCR_IMAGE}@${{ steps.build.outputs.digest }}"
+            echo '```'
+            echo "cosign verify ${GHCR_IMAGE}@${{ steps.build.outputs.digest }} \\"
+            echo "  --certificate-identity-regexp 'https://github.com/${{ github.repository }}/' \\"
+            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
