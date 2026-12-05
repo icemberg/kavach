@@ -85,8 +85,25 @@ def slides(ev: dict) -> dict:
     inv_rows = "".join(f"<tr><td>{html.escape(m.split('/')[-1][:34])}</td><td class='ok'>{s}/{n}</td><td>{c:,}</td></tr>"
                        for m, (s, n, c) in sorted(ev["investigator"].items(), key=lambda kv: -kv[1][0]))
     rt_rows = "".join(f"<tr><td>{k.replace('_', ' ')}</td><td class='ok'>{c}/{t}</td></tr>" for k, (c, t) in ev["redteam"].items())
+    proof_html = ""
+    bundle = ROOT / "runs" / "demo-20261203-224901" / "proofs" / "fac6593c78ed"
+    if (bundle / "manifest.json").exists():  # the numbers come from the bundle itself, checked now
+        sys.path.insert(0, str(ROOT))
+        from kavach import proof_verifier
+        from kavach.safety import netpol
+        chk = proof_verifier.check(bundle, netpol)
+        r = chk["result"]
+        verdict = "THE PROOF HOLDS" if chk["holds"] else "THE PROOF DOES NOT HOLD"
+        proof_html = ("<div class='kicker'>Proof, not opinion</div><h2>Check a Kavach fix yourself</h2>"
+                      "<div class='card' style='flex:none;font-family:\"Plex Mono\";font-size:34px;line-height:1.6'>"
+                      "<span class='bronze'>$</span> python -I runs/demo-20261203-224901/proofs/fac6593c78ed/verify.py<br>"
+                      f"&nbsp;&nbsp;attack flows denied:&nbsp;&nbsp;<span class='ok'>{r['attack_denied']}/{r['attack_total']}</span><br>"
+                      f"&nbsp;&nbsp;benign flows cut:&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class='ok'>{len(r['benign_cut'])}/{r['benign_total']}</span><br>"
+                      f"&nbsp;&nbsp;<b>{verdict}</b></div>"
+                      "<p style='margin-top:36px'>Any Python. No Kavach, no cluster. Change one byte and it fails.</p>")
     return {
-        "01_problem": "<div class='kicker'>02:00 · pager</div><h1>A Kubernetes cluster<br>breaks at night.</h1>"
+        **({"00_proof": proof_html} if proof_html else {}),
+        "01_problem":"<div class='kicker'>02:00 · pager</div><h1>A Kubernetes cluster<br>breaks at night.</h1>"
                       "<p style='margin-top:40px'>An attack. A pod that crashes. A full disk. A service that stops answering.<br>"
                       "An engineer fixes it by hand, and <b>hopes</b> that it worked.</p>",
         "02_why": "<div class='kicker'>Kavach</div><h2>An on-call agent that proves its fixes</h2><div class='grid'>"

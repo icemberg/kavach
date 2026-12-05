@@ -19,3 +19,4 @@ docs/video/reference/
 *.egg-info/
 .env
 # runs/ is ignored; the evidence files the docs cite are added on purpose (git add -f)
+.claude/

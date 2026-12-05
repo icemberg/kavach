@@ -22,6 +22,20 @@
   <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
+> **Check one of Kavach's fixes yourself, in 30 seconds.** On a live cluster, Kavach isolated a pod that was
+> port-scanning the shop, after a person approved it. It wrote down the proof, and that proof is in this repository.
+> Any Python 3 can check it, with no Kavach and no cluster:
+>
+> ```
+> python -I runs/demo-20261203-224901/proofs/fac6593c78ed/verify.py
+> ```
+> ```
+>   attack flows denied:  102/102
+>   benign flows cut:     0/5
+>   THE PROOF HOLDS
+> ```
+> Change one byte of the bundle and it fails. Every network fix Kavach makes ships a bundle like this.
+
 ## Demo video
 
 [![Kavach demo: a port scan isolated and proved, a broken Service selector found by the LLM investigator, a memory leak fixed before the crash](docs/assets/kavach-demo.gif)](docs/video/kavach-demo.mp4)

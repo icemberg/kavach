@@ -3,6 +3,11 @@
   "voice": "the author's own voice, cloned with OpenMOSS-Team/MOSS-TTS-Local-Transformer from a short reference recording",
   "scenes": [
     {
+      "id": "00_proof",
+      "visual": "opening card: the 30-second offline check of a real fix (silent)",
+      "text": "Every fix Kavach makes comes with a proof that anyone can check again, with no Kavach and no cluster."
+    },
+    {
       "id": "01_problem",
       "visual": "title card, then a pager alert at 2 a.m. and a wall of cluster alerts",
       "text": "It is two in the morning, and the pager rings. A Kubernetes cluster can break in many ways: an attack, a pod that crashes, a full disk, a service that stops answering. Today an engineer finds the cause by hand, applies a fix, and hopes that it worked."
