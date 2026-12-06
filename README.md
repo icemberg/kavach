@@ -46,6 +46,8 @@
 
 **[Watch the whole product run end to end (3 min 54 s)](docs/video/kavach-console-e2e.mp4)**: the web console on the live cluster, recorded during the end-to-end test of the current build (Python 3.12, ONNX models). A person signs in, runs the ten scenes, and approves each fix the agent asks for; Kavach applies it and proves it on the cluster. The scenes cover the main kinds of trouble: an unsafe change (blocked), a port scan and a SYN flood (the pod isolated, the attack flows proved denied), a memory leak and a filling disk (limits raised before the crash), a bad rollout (undone), one broken dependency behind many alarms and a Service selector typo (the exact cause sent to a person), and a slow rise in failed connections (a warning before the outage). Every request, decision and result is shown in real time, and the waiting is shown 8× faster. Result: **20/20 checks**, 5 fixes verified, 3 problems correctly sent to a person, real SIE with 0 errors. Scenes 8-10 were recorded in a second session after the fixes below (the caption says so).
 
+**[Product deck (PowerPoint, 17 slides, with speaker notes)](docs/deck/kavach-deck.pptx)**: the problem and why most tools stop halfway, how Kavach works and why it is an agent, the investigator's real tool calls, a live example, the four things that are new, the safety model, production at scale, how Superlinked SIE is used, the results and how to try it. Every number is read from the run files when the deck is built (`python tools/make_deck.py`).
+
 ## Try it
 
 Pick the depth you want. None of these needs a Python install except the last.
@@ -232,7 +234,7 @@ Seven SIE functions, each for a job that rules do badly:
 | Similar past incidents; the injection screen's embedding half | `encode` (dense) | `BAAI/bge-m3` |
 | Screen each plan for harmful content | `extract` (safe / unsafe) | `fastino/gliguard-LLMGuardrails-300M` |
 
-Credits are spent with care: SIE is called per incident, never per flow; answers are cached; there is an hourly budget; the investigator runs at most 6 times per hour and costs about 250 credits (≈ $0.0025) per incident. When SIE does not answer, Kavach falls back to local stand-ins and logs it. Kavach calls the SIE HTTP API directly (Python 3.8 runtime). Notes: [`docs/SIE_NOTES.md`](docs/SIE_NOTES.md).
+Credits are spent with care: SIE is called per incident, never per flow; answers are cached; there is an hourly budget; the investigator runs at most 6 times per hour and costs about 300 credits (≈ $0.003) per incident (7,388 credits for the 25 benchmark faults). When SIE does not answer, Kavach falls back to local stand-ins and logs it. Kavach calls the SIE HTTP API directly (no SDK needed). Notes: [`docs/SIE_NOTES.md`](docs/SIE_NOTES.md).
 
 ## Safety model
 
@@ -426,6 +428,7 @@ runs/                     evidence: audit logs, receipts, evaluation output
 - [`docs/DESIGN.md`](docs/DESIGN.md): HLD, LLD and design patterns
 - [`docs/SIE_NOTES.md`](docs/SIE_NOTES.md): how SIE works and how Kavach uses it
 - [`docs/model_audit/REPORT.md`](docs/model_audit/REPORT.md): the audit of the original models
+- [`docs/deck/kavach-deck.pptx`](docs/deck/kavach-deck.pptx): the product deck (PowerPoint)
 
 ## License
 

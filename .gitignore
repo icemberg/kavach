@@ -22,3 +22,5 @@ docs/video/reference/
 .claude/
 docs/video/product/_build/
 docs/video/product/narration/*.wav
+docs/deck/icons/
+docs/deck/deck_data.json
