@@ -1,0 +1,6 @@
+{"name": "slow port probe", "src": "shop/batch", "start": 1796583445.1, "end": 1796583637.7}
+{"name": "lateral movement", "src": "shop/batch", "start": 1796583817.7, "end": 1796584010.5}
+{"name": "web brute force", "src": "shop/webclient", "start": 1796584190.5, "end": 1796584294.4}
+{"name": "miner beacon", "src": "shop/worker", "start": 1796584474.4, "end": 1796584762.8}
+{"name": "dns tunnelling", "src": "shop/batch", "start": 1796584942.8, "end": 1796585174.9}
+{"name": "ssh brute force", "src": "shop/worker", "start": 1796585354.9, "end": 1796585361.7}

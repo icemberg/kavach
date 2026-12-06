@@ -1,0 +1,342 @@
+{
+ "budget": 0.005,
+ "captures": {
+  "may21": [
+   "2021-05-23T00:00:00",
+   "2021-05-23T00:00:00",
+   null
+  ],
+  "feb22": [
+   "2022-02-25T13:14:00",
+   "2022-02-25T13:14:00",
+   null
+  ],
+  "may22": [
+   "2022-05-04T15:50:00",
+   "2022-05-04T15:50:00",
+   "2022-05-04T17:20:00"
+  ]
+ },
+ "results": {
+  "IsolationForest, counts (learned normal)": {
+   "total": {
+    "caught": 5,
+    "attackers": 12,
+    "innocent_hosts": 20,
+    "false_host_minutes_per_h": 41.6
+   },
+   "per_capture": {
+    "may21": {
+     "caught": 3,
+     "attackers": 6,
+     "minutes_to_detect": [
+      0.0,
+      5.0,
+      6.0
+     ],
+     "innocent_hosts": 7,
+     "false_host_minutes_per_h": 7.1,
+     "auc": 0.629
+    },
+    "feb22": {
+     "caught": 1,
+     "attackers": 4,
+     "minutes_to_detect": [
+      1.0
+     ],
+     "innocent_hosts": 1,
+     "false_host_minutes_per_h": 4.3,
+     "auc": 0.927
+    },
+    "may22": {
+     "caught": 1,
+     "attackers": 2,
+     "minutes_to_detect": [
+      0.0
+     ],
+     "innocent_hosts": 12,
+     "false_host_minutes_per_h": 113.3,
+     "auc": 0.908
+    }
+   }
+  },
+  "IsolationForest, counts + novelty (learned normal)": {
+   "total": {
+    "caught": 12,
+    "attackers": 12,
+    "innocent_hosts": 45,
+    "false_host_minutes_per_h": 195.8
+   },
+   "per_capture": {
+    "may21": {
+     "caught": 6,
+     "attackers": 6,
+     "minutes_to_detect": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      122.0
+     ],
+     "innocent_hosts": 11,
+     "false_host_minutes_per_h": 176.6,
+     "auc": 0.626
+    },
+    "feb22": {
+     "caught": 4,
+     "attackers": 4,
+     "minutes_to_detect": [
+      0.0,
+      0.0,
+      1.0,
+      2.0
+     ],
+     "innocent_hosts": 9,
+     "false_host_minutes_per_h": 97.5,
+     "auc": 0.945
+    },
+    "may22": {
+     "caught": 2,
+     "attackers": 2,
+     "minutes_to_detect": [
+      0.0,
+      0.0
+     ],
+     "innocent_hosts": 25,
+     "false_host_minutes_per_h": 313.3,
+     "auc": 0.964
+    }
+   }
+  },
+  "ECOD-style tails, counts + novelty (learned normal)": {
+   "total": {
+    "caught": 12,
+    "attackers": 12,
+    "innocent_hosts": 58,
+    "false_host_minutes_per_h": 260.9
+   },
+   "per_capture": {
+    "may21": {
+     "caught": 6,
+     "attackers": 6,
+     "minutes_to_detect": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      2.0
+     ],
+     "innocent_hosts": 20,
+     "false_host_minutes_per_h": 354.1,
+     "auc": 0.678
+    },
+    "feb22": {
+     "caught": 4,
+     "attackers": 4,
+     "minutes_to_detect": [
+      0.0,
+      0.0,
+      1.0,
+      2.0
+     ],
+     "innocent_hosts": 11,
+     "false_host_minutes_per_h": 57.9,
+     "auc": 0.967
+    },
+    "may22": {
+     "caught": 2,
+     "attackers": 2,
+     "minutes_to_detect": [
+      0.0,
+      0.0
+     ],
+     "innocent_hosts": 27,
+     "false_host_minutes_per_h": 370.7,
+     "auc": 0.941
+    }
+   }
+  },
+  "Novelty rule: new connections (no training)": {
+   "total": {
+    "caught": 10,
+    "attackers": 12,
+    "innocent_hosts": 70,
+    "false_host_minutes_per_h": 518.3
+   },
+   "per_capture": {
+    "may21": {
+     "caught": 6,
+     "attackers": 6,
+     "minutes_to_detect": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "innocent_hosts": 33,
+     "false_host_minutes_per_h": 1054.0,
+     "auc": 0.672
+    },
+    "feb22": {
+     "caught": 2,
+     "attackers": 4,
+     "minutes_to_detect": [
+      2.0,
+      5.0
+     ],
+     "innocent_hosts": 10,
+     "false_host_minutes_per_h": 102.9,
+     "auc": 0.906
+    },
+    "may22": {
+     "caught": 2,
+     "attackers": 2,
+     "minutes_to_detect": [
+      0.0,
+      0.0
+     ],
+     "innocent_hosts": 27,
+     "false_host_minutes_per_h": 398.0,
+     "auc": 0.92
+    }
+   }
+  },
+  "Gradient boosting, counts (other captures' labels)": {
+   "total": {
+    "caught": 7,
+    "attackers": 12,
+    "innocent_hosts": 37,
+    "false_host_minutes_per_h": 103.1
+   },
+   "per_capture": {
+    "may21": {
+     "caught": 2,
+     "attackers": 6,
+     "minutes_to_detect": [
+      6.0,
+      148.0
+     ],
+     "innocent_hosts": 6,
+     "false_host_minutes_per_h": 3.5,
+     "auc": 0.837
+    },
+    "feb22": {
+     "caught": 3,
+     "attackers": 4,
+     "minutes_to_detect": [
+      0.0,
+      0.0,
+      18.0
+     ],
+     "innocent_hosts": 12,
+     "false_host_minutes_per_h": 85.7,
+     "auc": 0.456
+    },
+    "may22": {
+     "caught": 2,
+     "attackers": 2,
+     "minutes_to_detect": [
+      1.0,
+      39.0
+     ],
+     "innocent_hosts": 19,
+     "false_host_minutes_per_h": 220.0,
+     "auc": 0.778
+    }
+   }
+  },
+  "Gradient boosting, counts + novelty (other captures' labels)": {
+   "total": {
+    "caught": 9,
+    "attackers": 12,
+    "innocent_hosts": 47,
+    "false_host_minutes_per_h": 125.6
+   },
+   "per_capture": {
+    "may21": {
+     "caught": 3,
+     "attackers": 6,
+     "minutes_to_detect": [
+      0.0,
+      6.0,
+      147.0
+     ],
+     "innocent_hosts": 9,
+     "false_host_minutes_per_h": 59.8,
+     "auc": 0.779
+    },
+    "feb22": {
+     "caught": 4,
+     "attackers": 4,
+     "minutes_to_detect": [
+      0.0,
+      0.0,
+      1.0,
+      5.0
+     ],
+     "innocent_hosts": 13,
+     "false_host_minutes_per_h": 77.1,
+     "auc": 0.938
+    },
+    "may22": {
+     "caught": 2,
+     "attackers": 2,
+     "minutes_to_detect": [
+      0.0,
+      0.0
+     ],
+     "innocent_hosts": 25,
+     "false_host_minutes_per_h": 240.0,
+     "auc": 0.967
+    }
+   }
+  },
+  "Logistic regression, counts + novelty (other captures' labels)": {
+   "total": {
+    "caught": 6,
+    "attackers": 12,
+    "innocent_hosts": 19,
+    "false_host_minutes_per_h": 5.4
+   },
+   "per_capture": {
+    "may21": {
+     "caught": 2,
+     "attackers": 6,
+     "minutes_to_detect": [
+      6.0,
+      100.0
+     ],
+     "innocent_hosts": 5,
+     "false_host_minutes_per_h": 0.5,
+     "auc": 0.233
+    },
+    "feb22": {
+     "caught": 2,
+     "attackers": 4,
+     "minutes_to_detect": [
+      19.0,
+      24.0
+     ],
+     "innocent_hosts": 4,
+     "false_host_minutes_per_h": 4.3,
+     "auc": 0.518
+    },
+    "may22": {
+     "caught": 2,
+     "attackers": 2,
+     "minutes_to_detect": [
+      0.0,
+      41.0
+     ],
+     "innocent_hosts": 10,
+     "false_host_minutes_per_h": 11.3,
+     "auc": 0.86
+    }
+   }
+  }
+ }
+}

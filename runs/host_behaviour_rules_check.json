@@ -1,0 +1,64 @@
+{
+ "attacks": [
+  {
+   "name": "slow port probe",
+   "src": "shop/batch",
+   "caught": true,
+   "rules": [
+    "contract violation",
+    "failed fan-out (possible)",
+    "volume surge"
+   ],
+   "seconds_to_detect": 0
+  },
+  {
+   "name": "lateral movement",
+   "src": "shop/batch",
+   "caught": true,
+   "rules": [
+    "contract violation",
+    "volume surge"
+   ],
+   "seconds_to_detect": 2
+  },
+  {
+   "name": "web brute force",
+   "src": "shop/webclient",
+   "caught": true,
+   "rules": [
+    "volume surge"
+   ],
+   "seconds_to_detect": 5
+  },
+  {
+   "name": "miner beacon",
+   "src": "shop/worker",
+   "caught": true,
+   "rules": [
+    "contract violation"
+   ],
+   "seconds_to_detect": 6
+  },
+  {
+   "name": "dns tunnelling",
+   "src": "shop/batch",
+   "caught": true,
+   "rules": [
+    "volume surge"
+   ],
+   "seconds_to_detect": 2
+  },
+  {
+   "name": "ssh brute force",
+   "src": "shop/worker",
+   "caught": true,
+   "rules": [
+    "contract violation",
+    "volume surge"
+   ],
+   "seconds_to_detect": 10
+  }
+ ],
+ "false_alarm_polls": 0,
+ "false_alarm_workloads": []
+}

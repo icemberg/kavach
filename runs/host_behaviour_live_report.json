@@ -1,0 +1,107 @@
+{
+ "warm_minutes": 64,
+ "train_rows": 235,
+ "test_rows": 370,
+ "test_minutes": 57,
+ "threshold": 1.0,
+ "workloads": [
+  "shop/batch",
+  "shop/cart",
+  "shop/frontend",
+  "shop/loadgen",
+  "shop/reporter",
+  "shop/webclient",
+  "shop/worker"
+ ],
+ "attacks": [
+  {
+   "name": "slow port probe",
+   "src": "shop/batch",
+   "caught": true,
+   "minutes_to_detect": 0,
+   "why": [
+    "n_dsts=6 (normal <= 4)",
+    "n_dports=6 (normal <= 3)",
+    "new_edges=16 (normal <= 0)",
+    "new_dsts=4 (normal <= 0)",
+    "new_ports=4 (normal <= 0)",
+    "resets=20 (normal <= 0)"
+   ],
+   "best_score_vs_threshold": 2.54
+  },
+  {
+   "name": "lateral movement",
+   "src": "shop/batch",
+   "caught": true,
+   "minutes_to_detect": 0,
+   "why": [
+    "n_dsts=5 (normal <= 4)",
+    "n_dports=5 (normal <= 3)",
+    "new_edges=3 (normal <= 0)",
+    "new_dsts=3 (normal <= 0)",
+    "new_ports=3 (normal <= 0)",
+    "rel_flows=1.93443 (normal <= 1.47754)"
+   ],
+   "best_score_vs_threshold": 2.31
+  },
+  {
+   "name": "web brute force",
+   "src": "shop/webclient",
+   "caught": true,
+   "minutes_to_detect": 0,
+   "why": [
+    "n_flows=808 (normal <= 421.28)",
+    "n_conns=270 (normal <= 128)",
+    "rel_flows=2.16622 (normal <= 1.47754)"
+   ],
+   "best_score_vs_threshold": 1.28
+  },
+  {
+   "name": "miner beacon",
+   "src": "shop/worker",
+   "caught": true,
+   "minutes_to_detect": 0,
+   "why": [
+    "n_dports=4 (normal <= 3)",
+    "new_edges=2 (normal <= 0)",
+    "new_dsts=2 (normal <= 0)",
+    "new_ports=2 (normal <= 0)",
+    "unanswered=8 (normal <= 0)"
+   ],
+   "best_score_vs_threshold": 2.16
+  },
+  {
+   "name": "dns tunnelling",
+   "src": "shop/batch",
+   "caught": true,
+   "minutes_to_detect": 0,
+   "why": [
+    "n_flows=472 (normal <= 421.28)",
+    "n_conns=436 (normal <= 128)",
+    "rel_flows=7.7377 (normal <= 1.47754)"
+   ],
+   "best_score_vs_threshold": 1.28
+  },
+  {
+   "name": "ssh brute force",
+   "src": "shop/worker",
+   "caught": true,
+   "minutes_to_detect": 0,
+   "why": [
+    "n_flows=598 (normal <= 421.28)",
+    "n_conns=514 (normal <= 128)",
+    "new_edges=2 (normal <= 0)",
+    "new_dsts=2 (normal <= 0)",
+    "new_ports=1 (normal <= 0)",
+    "rel_flows=5.11111 (normal <= 1.47754)",
+    "resets=474 (normal <= 0)"
+   ],
+   "best_score_vs_threshold": 2.9
+  }
+ ],
+ "false_alarms": [],
+ "false_alarm_minutes_per_hour": 0.0,
+ "false_alarm_workloads": [],
+ "normal_workload_minutes": 341,
+ "auc": 0.905
+}

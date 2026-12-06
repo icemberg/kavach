@@ -729,3 +729,74 @@ caption says "second session, after a fix"). Kept for the record: `runs/console_
 - *The console showed "Fix receipt undefined"* for a message without an incident; such a message is now a plain line.
 
 Tests: Python 3.12 **537 passed, 5 skipped**; the browser test 64/64.
+
+## 24. The network models, re-checked, and a replacement trained on the cluster's own traffic (2026-12-06/07)
+
+**Why the four network models never fired live.** Across 27 live demo runs, the flow ANN, the per-flow
+IsolationForest and the traffic GNN+LSTM never contributed to an incident, and the flow RandomForest raised 2 signals.
+All four depend on byte counts and flow durations, and Hubble reports neither: Kavach fills both with 0 for every live
+flow. They were also trained on another network's labelled attacks (AssureMOSS Feb-2022). Almost every live
+incident came from rules and live statistics (attack rules 42, TCP handshake 25, disk forecast 18, root-cause
+localizer 17, events 17, service contract 17, Service endpoints 13, pod status 11).
+
+**What research says** (four literature reviews, sources checked; notes in `.context`, not in the repository):
+models trained on one network lose about half of their F1 on another (Layeghy & Portmann 2023; Cantone et al. 2024);
+models trained on benign traffic only lose the least (Verkerken et al., JNSM 2022); traffic foundation models need
+packets or bytes that Hubble does not give, and their gains come largely from shortcuts (SIGCOMM 2025); even good
+detectors on unseen enterprise traffic reach high AUC with very low precision (Wang et al. 2025).
+
+**Bake-off under deployment rules** (`tools/model_bakeoff.py`, `runs/model_bakeoff_20261206-190746.json`): only
+features Hubble gives (per source host and minute: counts of flows, peers and ports, no bytes); learned-normal models
+see only the cluster's own normal traffic before the test window and set their threshold from it (no labels);
+supervised models are trained on the other captures' labels; every model has the same alarm budget (0.5 % of
+normal host-minutes where its threshold is set); results per attacker host; 12 attacker hosts in three captures.
+
+| Model | Attackers caught | Innocent hosts | AUC Feb-22 / May-22 |
+|---|---|---|---|
+| IsolationForest, counts (learned normal) | 5/12 | 20 | 0.93 / 0.91 |
+| **IsolationForest, counts + novelty (learned normal)** | **12/12** | 45 | **0.95 / 0.96** |
+| ECOD-style tails, counts + novelty (learned normal) | 12/12 | 58 | 0.97 / 0.94 |
+| Gradient boosting, counts + novelty (other captures' labels) | 9/12 | 47 | 0.94 / 0.97 |
+| Logistic regression, counts + novelty (other captures' labels) | 6/12 | 19 | 0.52 / 0.86 |
+
+"Novelty" = per host, against its own past: new (peer, port) pairs, new peers, new ports, a never-seen host, and
+flows against its usual median. It lifts the May-2022 AUC from 0.65 (the old flow ANN) to 0.96. But no model can act
+alone: when each host is scored by its most unusual minute, only 1, 2 and 3 of 12 attackers rank above the 0th, 1st
+and 3rd innocent host per capture (base rate: about 50 hosts x 90 minutes). Persistence (2 of 3 minutes) and scoring
+relative to the other hosts in the same minute did not help. So the model is a triage signal: it ranks workloads and
+starts investigations; a fix still needs another detector or a person.
+
+**The replacement** (`kavach/detectors/host_behaviour.py`): per source workload and minute, counts + novelty + TCP
+outcomes (SYNs with no answer, resets, policy drops), trained on the cluster's own normal traffic. Two scorers, each
+with half the alarm budget: an IsolationForest (unusual combinations) and a right-tail score per feature (how far a
+value is above everything seen in training). The second is needed: a feature that never varied in training (no new
+peers, no resets in a quiet cluster) gives an IsolationForest nothing to split on, so the forest ignores it; the unit
+test found this (a workload probing 12 new ports scored below the threshold). On the bake-off the two-part model
+catches 12/12 attackers with 52 innocent hosts (the tail part alone caught 4/4 on Feb-2022, the forest part 1/4).
+
+**Live test on the minikube shop** (`tools/host_behaviour_live.py`, `tools/host_behaviour_attacks.py`,
+`runs/host_behaviour_live_report.json`, recording `runs/hb2/`). Ten workloads (the shop plus
+`deploy/demo/normal-traffic.yaml`: a web app with a client, an API with a worker, a periodic reporter). Trained on
+about 57 minutes of normal traffic only (235 workload-minutes after the history-building third), then six attacks the
+current rules are not built for, each from a different workload, with normal traffic in between and after:
+
+| Attack | From | Caught by the new model | Why it fired | Today's rules on the same recording |
+|---|---|---|---|---|
+| slow port probe (under the scan rule's 10 ports per poll) | batch | yes, in the first minute | 16 new (peer, port) pairs, 6 peers | contract violation, volume surge |
+| lateral movement to services never used | batch | yes, first minute | 3 new pairs | contract violation, volume surge |
+| web brute force on known pages | webclient | yes, first minute | flows 808 (normal <= 421), connections 270 (<= 128) | volume surge |
+| miner beacon to mining-pool ports (TEST-NET addresses) | worker | yes, first minute | 2 new peers, 4 ports | contract violation |
+| DNS tunnelling (random names to the cluster DNS) | batch | yes, first minute | connections 436 (<= 128), flows 7.7x usual | volume surge |
+| SSH brute force (refused port 22) | worker | yes, first minute | connections 514 (<= 128), new pairs | contract violation, volume surge |
+
+New model: **6/6 caught, 0 false alarms** in 57 test minutes (370 workload-minutes), AUC 0.905. Today's rules,
+replayed on the same recording with their own thresholds (`tools/host_behaviour_rules_check.py`): **also 6/6**, within
+0-10 s, 0 false alarms. So on this small, regular cluster with loud attacks, the learned service contract already
+catches what the new model catches; the new model is as good, not better. Where it did better is the busier, real
+AssureMOSS traffic above (12/12 attackers with 52 innocent hosts, against 10/12 with 70 for a plain novelty rule).
+
+**Verdict.** Replace the four network models (which cannot work on Hubble data) with the per-workload model, as a
+triage signal next to the service contract, with its explanations shown to the investigator and the approver. A fair
+test of its added value needs a busier, noisier cluster, longer training (24 h) and quieter attacks; it is not yet
+wired into the agent. Limits: one small cluster, about one hour of training, six attacks; the rules check is a replay
+of the thresholds on the recording, not the live detectors.
