@@ -96,6 +96,40 @@ def spectral_gate(x: np.ndarray, sr: int, reduce_db: float = 24.0, margin_db: fl
     return y[: len(x)]
 
 
+def shorten_pauses(x: np.ndarray, sr: int, longest_s: float = 0.9, keep_s: float = 0.5):
+    """A pause inside the speech longer than `longest_s` becomes `keep_s` long (found: the TTS stopped for 1.7 s after
+    "Built for production:", which sounds like the voice failing). The cut is a 15 ms crossfade."""
+    db = frame_db(x, sr, 10)
+    quiet = db < np.percentile(db, 90) - 22
+    hop = int(sr / 100)
+    half = int(keep_s / 2 * sr)
+    xf = int(0.015 * sr)
+    pieces, last, shortened = [], 0, []
+    k = 0
+    while k < len(quiet):
+        if quiet[k]:
+            j = k
+            while j < len(quiet) and quiet[j]:
+                j += 1
+            inside = k > 0 and j < len(quiet)
+            if inside and (j - k) / 100 > longest_s:
+                a, b = k * hop + half, j * hop - half  # keep the start and the end of the pause
+                head = x[last:a].copy()
+                tail_start = b
+                if len(head) > xf and b + xf < len(x):
+                    ramp = np.linspace(1, 0, xf)
+                    head[-xf:] = head[-xf:] * ramp + x[b:b + xf] * (1 - ramp)
+                    tail_start = b + xf
+                pieces.append(head)
+                last = tail_start
+                shortened.append((round(k / 100, 2), round((j - k) / 100, 2)))
+            k = j
+        else:
+            k += 1
+    pieces.append(x[last:])
+    return np.concatenate(pieces), shortened
+
+
 def fades(x: np.ndarray, sr: int, fade_in_ms: float = 12, fade_out_ms: float = 60) -> np.ndarray:
     y = x.copy()
     a, b = int(sr * fade_in_ms / 1000), int(sr * fade_out_ms / 1000)
@@ -109,11 +143,14 @@ def clean(src: Path, dst: Path) -> dict:
     before = frame_db(x, sr, 20)
     x2 = cut_end_click(x, sr)
     cut_ms = (len(x) - len(x2)) * 1000 / sr
-    y = fades(spectral_gate(x2, sr), sr)
+    y, shortened = shorten_pauses(spectral_gate(x2, sr), sr)
+    y = fades(y, sr)
     after = frame_db(y, sr, 20)
     write(dst, y, sr)
     gap = lambda d: float(np.percentile(d, 90) - np.percentile(d, 10))  # noqa: E731
-    return {"file": src.name, "end_click_cut_ms": round(cut_ms), "speech_minus_pauses_db": (round(gap(before), 1), round(gap(after), 1))}
+    return {"file": src.name, "end_click_cut_ms": round(cut_ms), "pauses_shortened_s": shortened,
+            "seconds": (round(len(x) / sr, 2), round(len(y) / sr, 2)),
+            "speech_minus_pauses_db": (round(gap(before), 1), round(gap(after), 1))}
 
 
 if __name__ == "__main__":

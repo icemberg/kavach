@@ -235,7 +235,11 @@ def build() -> int:
     work.mkdir(parents=True)
     clips, srt, t, missing_voice, starts = [], [], 0.0, [], []
     for i, sc in enumerate(scenes):
-        sid, dur = sc["id"], _duration(sc["id"], sc["text"])
+        sid = sc["id"]
+        wav = NARR / f"{sid}.wav"
+        # The cleaned voice (long pauses shortened, end click cut) sets the scene length, not the raw file.
+        voice = _voice(wav, work / f"{i:02d}_voice.wav") if wav.exists() else None
+        dur = _seconds(voice) + 0.6 if voice else _duration(sid, sc["text"])
         clips_here = sorted(Path(p) for p in glob.glob(str(CLIPS / sid / "*.mp4")))  # the real console, recorded live
         shots = sorted(Path(p) for p in glob.glob(str(SHOTS / sid / "*.png")))
         if clips_here:  # a recorded console clip replaces the console screenshot
@@ -271,10 +275,9 @@ def build() -> int:
         # The scene lasts exactly as long as its video; its audio is cut to the same number of samples, and all scenes
         # are joined as PCM and encoded once (per-scene AAC joined with -c copy can drop or click at every join).
         dur = _seconds(video)
-        wav = NARR / f"{sid}.wav"
         scene_audio = work / f"{i:02d}_audio.wav"
-        if wav.exists():
-            src = ["-i", str(_voice(wav, work / f"{i:02d}_voice.wav"))]
+        if voice:
+            src = ["-i", str(voice)]
         else:
             missing_voice.append(sid)
             src = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono"]
