@@ -49,4 +49,16 @@ th{color:#8d98a5;font-weight:400;font-size:26px;text-transform:uppercase;letter-
 .num{flex:1;background:#161b21;border:2px solid #2a323c;border-radius:18px;padding:34px}
 .num .big{font-size:120px}
 .num p{font-size:32px;margin-top:10px}
-</style></head><body><div class='kicker'>Safety first</div><h2>Kavach never acts alone on anything risky</h2><div class='steps'><div class='step'><svg width='120' height='120' viewBox='0 0 48 48' fill='none' stroke='#d99c55' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><circle cx='24' cy='15' r='8'/><path d='M8 43c2-10 8-15 16-15s14 5 16 15'/></svg><h3>A person decides</h3><p>every risky change waits for an approval</p></div><div class='step'><svg width='120' height='120' viewBox='0 0 48 48' fill='none' stroke='#d99c55' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M14 18H31a10 10 0 010 20H18'/><path d='M20 11l-7 7 7 7'/></svg><h3>Every change can be undone</h3><p>the undo is saved before the change</p></div><div class='step on'><svg width='120' height='120' viewBox='0 0 48 48' fill='none' stroke='#d99c55' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><circle cx='24' cy='24' r='18'/><circle cx='24' cy='24' r='10'/><circle cx='24' cy='24' r='2' fill='#d99c55'/></svg><h3>It tests itself</h3><p>fake attacks on its own safety checks; weaker checks mean a person decides everything</p></div></div></body></html>
+.flow{display:flex;gap:26px;align-items:stretch;margin-top:10px}
+.box{flex:1;background:#161b21;border:2px solid #2a323c;border-radius:18px;padding:30px 32px}
+.box .who{font-family:"Plex Mono";font-size:28px;color:#8d98a5;text-transform:uppercase;letter-spacing:.05em}
+.box .does{font-family:"Plex Cond";font-weight:700;font-size:54px;margin-top:10px}
+.box.bad{border-color:#f07a6e;background:#2a1614} .box.bad .does{color:#f07a6e}
+.warn{margin-top:40px;border:3px solid #f07a6e;border-radius:18px;padding:26px 34px;font-size:42px;color:#f3b0a8;background:#2a1614}
+.new{display:inline-block;align-self:flex-start;background:#52c48f;color:#0e1216;font-family:"Plex Mono";font-weight:700;font-size:28px;padding:6px 16px;
+     border-radius:8px;margin-bottom:22px;letter-spacing:.06em}
+.ev{display:flex;gap:22px;align-items:center;background:#161b21;border:2px solid #2a323c;border-radius:14px;padding:18px 26px;margin:12px 0}
+.ev .mark{font-family:"Plex Cond";font-weight:700;font-size:44px;width:56px;text-align:center}
+.ev code{font-family:"Plex Mono";font-size:26px;color:#d6dde4}
+.ev .src{font-family:"Plex Mono";font-size:22px;color:#8d98a5;margin-left:auto;white-space:nowrap}
+</style></head><body><div class='new'>NEW · 1 OF 4</div><h2>Proof you can check yourself</h2><div class='term'><span class='bronze'>$</span> python verify.py<br>&nbsp;&nbsp;attack connections blocked: <span class='ok'>102/102</span><br>&nbsp;&nbsp;normal connections cut:&nbsp;&nbsp;&nbsp;&nbsp; <span class='ok'>0/5</span><br>&nbsp;&nbsp;<b>THE PROOF HOLDS</b></div><p style='margin-top:30px'>Plain Python. No Kavach and no cluster needed. Change one byte and the check fails.</p></body></html>

@@ -1,13 +1,17 @@
 {
- "title": "Kavach in two minutes",
- "note": "One voice file per beat (docs/video/product/narration/<id>.wav), so each picture starts exactly with its words. Plain language for people who do not run Kubernetes every day.",
+ "title": "Kavach in three minutes",
+ "note": "One voice file per beat (docs/video/product/narration/<id>.wav), so each picture starts exactly with its words. Plain language. Claims of novelty follow the README table 'What is new' (checked against 16 existing tools); features that others also have are shown as features, not as new.",
  "scenes": [
   {"id": "a_problem", "beats": [
    {"id": "a1", "text": "Imagine it is two in the morning. Your online shop runs on Kubernetes, and something breaks."},
    {"id": "a2", "text": "Customers see errors. Someone has to wake up, find the cause, and fix it. Fast, and without making it worse."}
   ]},
+  {"id": "a_gap", "beats": [
+   {"id": "g_a", "text": "Most tools stop halfway. Monitoring tells you that something is wrong. An AI assistant explains it, or suggests a command. Then a tired person still has to act, and hope."},
+   {"id": "g_b", "text": "And an AI that can change your cluster is a new risk of its own."}
+  ]},
   {"id": "b_meet", "beats": [
-   {"id": "b1", "text": "Meet Kavach: an on-call assistant for Kubernetes."},
+   {"id": "b1", "text": "Meet Kavach: an on-call agent for Kubernetes."},
    {"id": "b2", "text": "It finds the problem, fixes it safely, and proves that the fix worked."}
   ]},
   {"id": "c_how", "beats": [
@@ -15,6 +19,11 @@
    {"id": "c2", "text": "Second, it understands. It finds the real cause, not only the symptom."},
    {"id": "c3", "text": "Third, it fixes safely. It picks from a short list of safe actions, tests the change, and asks a person before anything risky."},
    {"id": "c4", "text": "Fourth, it proves. It checks the cluster again, and if the problem is still there, it undoes the change."}
+  ]},
+  {"id": "c_agent", "beats": [
+   {"id": "ag1", "text": "Kavach is an agent, not a dashboard. It runs this loop by itself, every fifteen seconds, day and night, without waiting for anyone to ask."},
+   {"id": "ag2", "text": "When its rules are not sure, it sends an AI investigator, an open model on Superlinked SIE. Like an engineer, it reads the cluster with read-only tools, and finds the cause."},
+   {"id": "ag3", "text": "It remembers past incidents, so it never repeats a fix that already failed. And for anything risky, it stops and asks a person."}
   ]},
   {"id": "d_example", "beats": [
    {"id": "d1", "text": "Here is a real example, on a live cluster. A hacked pod starts to scan the shop."},
@@ -26,12 +35,16 @@
    {"id": "e2", "text": "A bad software update: it rolls it back."},
    {"id": "e3", "text": "And when only a human can fix it, like a typo in a setting, it tells the person exactly what to change."}
   ]},
+  {"id": "n_new", "beats": [
+   {"id": "n1", "text": "So what is new? First, proof you can check yourself. Every network fix comes with a proof file. Anyone can check it again with plain Python, without Kavach and without the cluster."},
+   {"id": "n2", "text": "Second, it attacks its own safety checks every six hours. If any check got weaker, Kavach takes away its own freedom to act, until the checks hold again."},
+   {"id": "n3", "text": "Third, it sees floods that flow logs miss. A flood of four hundred thousand packets showed up as only four flow events. Kavach also reads the packet counters in the kernel."},
+   {"id": "n4", "text": "And the AI cannot bluff. Its evidence is checked against the real tool output. If none of it matches, the answer is marked unsure, and a person decides."}
+  ]},
   {"id": "f_safety", "beats": [
-   {"id": "f1", "text": "Safety comes first. A person approves every risky change, and every change can be undone."},
-   {"id": "f2", "text": "Kavach also attacks its own safety checks with fake attacks, so they never get weaker without anyone noticing."}
+   {"id": "f1", "text": "Safety comes first. A person approves every risky change, and every change can be undone."}
   ]},
   {"id": "g_proof", "beats": [
-   {"id": "g1", "text": "You do not have to trust it. Each network fix comes with a proof file that anyone can check, with no Kavach installed."},
    {"id": "g2", "text": "On a live cluster, Kavach caught all seventeen problems we caused, with zero false alarms in one hundred and sixty normal checks."}
   ]},
   {"id": "h_try", "beats": [
