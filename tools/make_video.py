@@ -197,14 +197,19 @@ def _voice(wav: Path, out: Path) -> Path:
     cleaned = out.with_name(out.stem + "_clean.wav")
     clean(wav, cleaned)
     target = f"I={VOICE_LUFS}:TP=-1.5:LRA=7"
+    # loudnorm needs about 3 s to measure: a shorter line (found: a 2.8 s line came out 4 dB too quiet) is padded with
+    # silence for the measurement, which the gated loudness ignores, and cut back to its own length at the end.
+    seconds = _seconds(cleaned)
+    pad = "apad=whole_dur=4," if seconds < 4.0 else ""
     first = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(cleaned), "-af",
-                            f"{VOICE_CHAIN},loudnorm={target}:print_format=json", "-f", "null", "-"],
+                            f"{pad}{VOICE_CHAIN},loudnorm={target}:print_format=json", "-f", "null", "-"],
                            capture_output=True, text=True).stderr
     m = json.loads(first[first.rindex("{"):first.rindex("}") + 1])
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(cleaned), "-af",
-                    f"{VOICE_CHAIN},loudnorm={target}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
+                    f"{pad}{VOICE_CHAIN},loudnorm={target}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
                     f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:"
-                    f"linear=true,{VOICE_AFTER},aresample=48000,adelay={int(VOICE_LEAD_S * 1000)}",
+                    f"linear=true,{VOICE_AFTER},aresample=48000,adelay={int(VOICE_LEAD_S * 1000)},"
+                    f"atrim=end={seconds + VOICE_LEAD_S:.3f}",
                     "-ar", "48000", "-ac", "1", str(out)], check=True)
     return out
 

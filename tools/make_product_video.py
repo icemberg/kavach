@@ -172,7 +172,7 @@ VISUALS = {
     "d2": [("clip", ("scene 2 request", -1, "scene 2 approved", 1.5, DECIDE, "Kavach asks a person first"), 1.0)],
     "d3": [("clip", ("scene 2 approved", 1.5, "scene 2 end", 3, CARD, "Fixed, then proved on the cluster"), 0.55),
            ("slide", "d3_card", 0.45)],
-    "e2": [("slide", "e2", 0.45), ("clip", ("scene 6 request", -1, "scene 6 end", 3, CARD, "A bad update, rolled back"), 0.55)],
+    # e2 is one short line (about 3 s): a console clip would flash by, so it shows only the tile.
     "e3": [("clip", ("scene 7 end", -7, "scene 7 end", 3, CARD, "The exact edit, for a person"), 0.6), ("slide", "e3", 0.4)],
 }
 LABEL_FONT = "C\\:/Windows/Fonts/segoeuib.ttf"  # escaped for the ffmpeg filter
