@@ -175,26 +175,43 @@ def _duration(sid: str, text: str) -> float:
     if wav.exists():
         out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(wav)],
                              capture_output=True, text=True)
-        return float(out.stdout.strip()) + 0.6
+        return float(out.stdout.strip()) + 0.6 + VOICE_LEAD_S
     return len(text.split()) / 2.6 + 0.6
 
 
 VOICE_LUFS = -14.0  # web video level; the raw TTS output is about -40 LUFS
-VOICE_CHAIN = "highpass=f=70,acompressor=threshold=-24dB:ratio=3:attack=5:release=120"  # clear, even speech
+# Before the gain: the band of speech only, and a gentle compressor. The old chain (a 3:1 compressor at -24 dB, then
+# +27 dB) lifted the TTS hiss and rumble between words to an audible level (measured 2026-12-06).
+VOICE_CHAIN = "highpass=f=80,lowpass=f=10500,acompressor=threshold=-30dB:ratio=2:attack=8:release=150"
+# After the gain: a downward expander lowers what is left between words (at most 20 dB), then a safety limiter.
+VOICE_AFTER = "agate=threshold=0.010:ratio=2.5:range=0.1:attack=4:release=200:knee=4,alimiter=limit=0.84:level=false"
+VOICE_LEAD_S = 0.2  # the voice starts this long after the scene cut: no first syllable is lost at a join
 
 
 def _voice(wav: Path, out: Path) -> Path:
-    """Two-pass loudness correction of one narration scene to VOICE_LUFS (linear: no pumping)."""
+    """One narration scene, ready for the video: the decoder's end click cut and the steady noise removed
+    (tools/voice_clean.py), then a two-pass linear loudness correction to VOICE_LUFS (no pumping)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    from voice_clean import clean
+
+    cleaned = out.with_name(out.stem + "_clean.wav")
+    clean(wav, cleaned)
     target = f"I={VOICE_LUFS}:TP=-1.5:LRA=7"
-    first = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(wav), "-af",
+    first = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(cleaned), "-af",
                             f"{VOICE_CHAIN},loudnorm={target}:print_format=json", "-f", "null", "-"],
                            capture_output=True, text=True).stderr
     m = json.loads(first[first.rindex("{"):first.rindex("}") + 1])
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav), "-af",
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(cleaned), "-af",
                     f"{VOICE_CHAIN},loudnorm={target}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:"
                     f"measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:"
-                    "linear=true,aresample=48000", "-ar", "48000", str(out)], check=True)
+                    f"linear=true,{VOICE_AFTER},aresample=48000,adelay={int(VOICE_LEAD_S * 1000)}",
+                    "-ar", "48000", "-ac", "1", str(out)], check=True)
     return out
+
+
+def _seconds(path: Path) -> float:
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                                capture_output=True, text=True).stdout.strip())
 
 
 def _loudness(path: Path, start: float = 0.0, length: Optional[float] = None) -> float:
@@ -251,18 +268,20 @@ def build() -> int:
         listing.write_text("".join(f"file '{p.as_posix()}'\n" for p in parts), encoding="utf-8")
         video = work / f"{i:02d}_v.mp4"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(video)], check=True)
+        # The scene lasts exactly as long as its video; its audio is cut to the same number of samples, and all scenes
+        # are joined as PCM and encoded once (per-scene AAC joined with -c copy can drop or click at every join).
+        dur = _seconds(video)
         wav = NARR / f"{sid}.wav"
-        if wav.exists():  # the voice, corrected to VOICE_LUFS
-            audio = ["-i", str(_voice(wav, work / f"{i:02d}_voice.wav"))]
+        scene_audio = work / f"{i:02d}_audio.wav"
+        if wav.exists():
+            src = ["-i", str(_voice(wav, work / f"{i:02d}_voice.wav"))]
         else:
-            audio = ["-f", "lavfi", "-t", f"{dur:.2f}", "-i", "anullsrc=r=48000:cl=mono"]
-        if not wav.exists():
             missing_voice.append(sid)
-        clip = work / f"{i:02d}_av.mp4"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), *audio, "-c:v", "copy", "-c:a", "aac",
-                        "-b:a", "160k", "-af", "apad", "-t", f"{dur:.2f}", str(clip)], check=True)
-        clips.append(clip)
-        starts.append((sid, t, dur - 0.6))
+            src = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono"]
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *src, "-af", f"apad,atrim=end_sample={int(round(dur * 48000))}",
+                        "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(scene_audio)], check=True)
+        clips.append((video, scene_audio))
+        starts.append((sid, t + VOICE_LEAD_S, dur - 0.6 - VOICE_LEAD_S))
         words, line, cues = sc["text"].split(), [], []
         for w in words:  # captions of about 9 words
             line.append(w)
@@ -270,22 +289,27 @@ def build() -> int:
                 cues.append(" ".join(line)); line = []
         if line:
             cues.append(" ".join(line))
-        step = (dur - 0.6) / max(1, len(cues))
+        step = (dur - 0.6 - VOICE_LEAD_S) / max(1, len(cues))
         for k, cue in enumerate(cues):
-            srt.append((t + k * step, t + (k + 1) * step, cue))
+            srt.append((t + VOICE_LEAD_S + k * step, t + VOICE_LEAD_S + (k + 1) * step, cue))
         t += dur
     listing = work / "all.txt"
-    listing.write_text("".join(f"file '{c.as_posix()}'\n" for c in clips), encoding="utf-8")
+    listing.write_text("".join(f"file '{v.as_posix()}'\n" for v, _a in clips), encoding="utf-8")
     joined = work / "joined.mp4"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(joined)], check=True)
+    audio_list = work / "audio.txt"
+    audio_list.write_text("".join(f"file '{a.as_posix()}'\n" for _v, a in clips), encoding="utf-8")
+    track = work / "voice_track.wav"  # one continuous track, sample-exact per scene
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(audio_list), "-c", "copy", str(track)], check=True)
     srt_path = work / "captions.srt"
     srt_path.write_text("".join(f"{n + 1}\n{_srt_time(a)} --> {_srt_time(b)}\n{c}\n\n" for n, (a, b, c) in enumerate(srt)), encoding="utf-8")
     out = VID / "kavach-demo.mp4"
     style = "FontName=Segoe UI,FontSize=22,PrimaryColour=&H00F0ECE8,OutlineColour=&H00161210,BorderStyle=3,Outline=6,MarginV=14"
     sub = srt_path.as_posix().replace(":", "\\:")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-vf", f"subtitles='{sub}':force_style='{style}'",
-                    "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac", "-b:a", "160k",
-                    "-movflags", "+faststart", str(out)], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-i", str(track), "-map", "0:v", "-map", "1:a",
+                    "-vf", f"subtitles='{sub}':force_style='{style}'",
+                    "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+                    "-shortest", "-movflags", "+faststart", str(out)], check=True)
     gif = ROOT / "docs" / "assets" / "kavach-demo.gif"
     pal = work / "pal.png"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-t", "14", "-i", str(out), "-vf",
