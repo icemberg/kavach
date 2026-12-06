@@ -20,3 +20,5 @@ docs/video/reference/
 .env
 # runs/ is ignored; the evidence files the docs cite are added on purpose (git add -f)
 .claude/
+docs/video/product/_build/
+docs/video/product/narration/*.wav

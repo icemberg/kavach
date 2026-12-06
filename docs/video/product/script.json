@@ -1,0 +1,42 @@
+{
+ "title": "Kavach in two minutes",
+ "note": "One voice file per beat (docs/video/product/narration/<id>.wav), so each picture starts exactly with its words. Plain language for people who do not run Kubernetes every day.",
+ "scenes": [
+  {"id": "a_problem", "beats": [
+   {"id": "a1", "text": "Imagine it is two in the morning. Your online shop runs on Kubernetes, and something breaks."},
+   {"id": "a2", "text": "Customers see errors. Someone has to wake up, find the cause, and fix it. Fast, and without making it worse."}
+  ]},
+  {"id": "b_meet", "beats": [
+   {"id": "b1", "text": "Meet Kavach: an on-call assistant for Kubernetes."},
+   {"id": "b2", "text": "It finds the problem, fixes it safely, and proves that the fix worked."}
+  ]},
+  {"id": "c_how", "beats": [
+   {"id": "c1", "text": "It works in four steps. First, it watches: network traffic, events, logs and resource use, all the time."},
+   {"id": "c2", "text": "Second, it understands. It finds the real cause, not only the symptom."},
+   {"id": "c3", "text": "Third, it fixes safely. It picks from a short list of safe actions, tests the change, and asks a person before anything risky."},
+   {"id": "c4", "text": "Fourth, it proves. It checks the cluster again, and if the problem is still there, it undoes the change."}
+  ]},
+  {"id": "d_example", "beats": [
+   {"id": "d1", "text": "Here is a real example, on a live cluster. A hacked pod starts to scan the shop."},
+   {"id": "d2", "text": "Kavach sees it in seconds, and asks a person to approve isolating that pod."},
+   {"id": "d3", "text": "After the fix, it proves that all one hundred and two attack connections are now blocked."}
+  ]},
+  {"id": "e_more", "beats": [
+   {"id": "e1", "text": "It handles many kinds of trouble. A memory leak, or a disk that fills up: it raises the limit before the crash."},
+   {"id": "e2", "text": "A bad software update: it rolls it back."},
+   {"id": "e3", "text": "And when only a human can fix it, like a typo in a setting, it tells the person exactly what to change."}
+  ]},
+  {"id": "f_safety", "beats": [
+   {"id": "f1", "text": "Safety comes first. A person approves every risky change, and every change can be undone."},
+   {"id": "f2", "text": "Kavach also attacks its own safety checks with fake attacks, so they never get weaker without anyone noticing."}
+  ]},
+  {"id": "g_proof", "beats": [
+   {"id": "g1", "text": "You do not have to trust it. Each network fix comes with a proof file that anyone can check, with no Kavach installed."},
+   {"id": "g2", "text": "On a live cluster, Kavach caught all seventeen problems we caused, with zero false alarms in one hundred and sixty normal checks."}
+  ]},
+  {"id": "h_try", "beats": [
+   {"id": "h1", "text": "Kavach is open source, under the Apache license. Try it on your own computer with one Docker command."},
+   {"id": "h2", "text": "Kavach: it fixes what it can prove, and it asks a person when it cannot."}
+  ]}
+ ]
+}
