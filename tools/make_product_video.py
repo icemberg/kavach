@@ -200,7 +200,9 @@ def _still(png: Path, seconds: float, out: Path, fade_in: bool, fade_out: bool) 
         fades.append("fade=t=in:st=0:d=0.35:color=0e1216")
     if fade_out:
         fades.append(f"fade=t=out:st={max(0.0, seconds - 0.35):.3f}:d=0.35:color=0e1216")
-    vf = ",".join([f"scale={W}:{H}", f"fps={FPS}", "format=yuv420p"] + fades)
+    # yuv420p LAST: a fade with a colour makes ffmpeg switch to yuv444p, and an H.264 "High 4:4:4" file does not play
+    # in most players (found: "unsupported encoding").
+    vf = ",".join([f"scale={W}:{H}", f"fps={FPS}"] + fades + ["format=yuv420p"])
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS), "-i", str(png), "-t", f"{seconds:.3f}",
                     "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(out)], check=True)
     return out
@@ -220,10 +222,21 @@ def _clip(raw: Path, marks: list, spec, seconds: float, out: Path, fade_in: bool
     tag = (f"drawtext=fontfile='{LABEL_FONT}':text='{text}':fontsize=46:fontcolor=0xd99c55:box=1:boxcolor=0x0e1216@1.0:"
            "boxborderw=22:x=24:y=50")
     vf = ",".join([f"setpts=(PTS-STARTPTS)/{speed:.4f}", f"crop={w}:{h}:{x}:{y}", f"scale={W}:{H}:flags=lanczos",
-                   f"fps={FPS}", "tpad=stop_mode=clone:stop_duration=30", tag, "format=yuv420p"] + fades)
+                   f"fps={FPS}", "tpad=stop_mode=clone:stop_duration=30", tag] + fades + ["format=yuv420p"])
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", str(raw), "-vf", vf,
                     "-t", f"{seconds:.3f}", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(out)], check=True)
     return out
+
+
+def _check_playable(path: Path) -> None:
+    """Fail the build unless the file is the format every player supports: H.264 High (or lower), 4:2:0, AAC."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,profile,pix_fmt", "-of", "json", str(path)],
+                         capture_output=True, text=True).stdout
+    streams = json.loads(out)["streams"]
+    video = next(s for s in streams if s.get("pix_fmt"))
+    audio = [s for s in streams if s["codec_name"] == "aac"]
+    if video["codec_name"] != "h264" or video["pix_fmt"] != "yuv420p" or video["profile"] not in ("High", "Main", "Constrained Baseline") or not audio:
+        raise SystemExit(f"{path} is not widely playable: {streams}")
 
 
 def build() -> int:
@@ -288,8 +301,11 @@ def build() -> int:
     style = "FontName=Segoe UI,FontSize=20,PrimaryColour=&H00F0ECE8,OutlineColour=&H00161210,BorderStyle=3,Outline=6,MarginV=16"
     sub = srt_path.as_posix().replace(":", "\\:")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-i", str(track), "-map", "0:v", "-map", "1:a",
-                    "-vf", f"subtitles='{sub}':force_style='{style}'", "-c:v", "libx264", "-preset", "medium", "-crf", "22",
-                    "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(OUT)], check=True)
+                    "-vf", f"subtitles='{sub}':force_style='{style}',format=yuv420p", "-c:v", "libx264", "-preset", "medium",
+                    "-crf", "22", "-pix_fmt", "yuv420p", "-profile:v", "high", "-level:v", "4.0",
+                    "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest", "-movflags", "+faststart", str(OUT)],
+                   check=True)
+    _check_playable(OUT)
     if missing:
         print(f"PREVIEW {OUT} ({t:.0f} s): no voice yet for {len(missing)} beats; captions show the words")
         return 0
