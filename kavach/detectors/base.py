@@ -22,6 +22,8 @@ log = logging.getLogger(__name__)
 class FlowBatch:
     flows: Sequence[FlowRecord]
     window_s: Optional[float] = None  # seconds since the previous poll (None: not known)
+    handshakes: Sequence[object] = ()  # TCP attempts of this poll (HandshakeStat), when the source has them
+    dropped: Optional[Dict[tuple, int]] = None  # policy drops of this poll, by flow tuple
 
 
 @dataclass(frozen=True)

@@ -69,3 +69,94 @@ def test_model_round_trips_through_a_file(tmp_path):
     n = hb.HostBehaviourModel.load(tmp_path / "m.joblib")
     assert n.threshold == m.threshold and n.meta["warm_minutes"] == 30
     assert np.allclose(n.score(rows[:5]), m.score(rows[:5]))
+
+
+# ------------------------------------------------------------------ the live detector
+from kavach.detectors.base import FlowBatch  # noqa: E402
+from kavach.domain.models import FlowRecord  # noqa: E402
+
+WORKLOADS = {"10.0.0.1": "shop/loadgen", "10.0.0.2": "shop/frontend", "10.0.0.3": "shop/cart", "10.0.0.4": "shop/redis",
+             "10.0.0.5": "shop/batch"}
+
+
+def flow(src, dst, dport, sport=40000, packets=1):
+    return FlowRecord("x", src, dst, sport, dport, "tcp", 0.0, 0.0, 0.0, packets)
+
+
+def normal_poll(rnd):
+    return [flow("10.0.0.1", "10.0.0.2", 80, 40000 + rnd.randint(0, 999), rnd.randint(3, 5)),
+            flow("10.0.0.2", "10.0.0.3", 8080, 41000 + rnd.randint(0, 999), rnd.randint(3, 5)),
+            flow("10.0.0.3", "10.0.0.4", 6379, 42000, rnd.randint(2, 4)),
+            flow("10.0.0.5", "10.0.0.4", 6379, 43000 + rnd.randint(0, 99), 1)]
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def make(warm=12):
+    clock = Clock()
+    d = hb.HostBehaviourDetector(None, warm_minutes=warm, min_rows=10, resolve=WORKLOADS.get, clock=clock)
+    return d, clock
+
+
+def run(d, clock, minutes, poll=normal_poll, seed=3):
+    rnd = random.Random(seed)
+    out = []
+    for _ in range(minutes * 4):  # a poll every 15 s
+        out += d.detect(FlowBatch(poll(rnd)))
+        clock.t += 15
+    return out
+
+
+def test_the_detector_is_silent_while_it_learns_then_fits_a_model():
+    d, clock = make(warm=12)
+    assert run(d, clock, 12) == [] and d.learning
+    run(d, clock, 1)
+    assert not d.learning and d.model.meta["warm_minutes"] == 12
+
+
+def test_after_learning_normal_minutes_are_usual_and_lateral_movement_is_flagged_with_reasons():
+    d, clock = make(warm=12)
+    run(d, clock, 13)
+    normal = [s for s in run(d, clock, 10, seed=9) if s.is_anomaly]
+    assert len(normal) <= 1  # the alarm budget is 0.5 % of normal minutes per part
+
+    def attack(rnd):  # the batch job starts calling the frontend and the cart, and probes ports
+        return normal_poll(rnd) + [flow("10.0.0.5", "10.0.0.2", 80), flow("10.0.0.5", "10.0.0.3", 8080),
+                                   flow("10.0.0.5", "10.0.0.2", 22), flow("10.0.0.5", "10.0.0.2", 3306)]
+    out = run(d, clock, 2, poll=attack)
+    hit = [s for s in out if s.is_anomaly and s.evidence["workload"] == "shop/batch"]
+    assert hit and hit[0].label == "UnusualBehaviour" and hit[0].subject.name == "10.0.0.5"
+    assert any(w.startswith("new_edges=") for w in hit[0].evidence["why"])
+
+
+def test_tcp_outcomes_and_drops_reach_the_features():
+    from kavach.domain.models import HandshakeStat
+
+    d, clock = make()
+    d.detect(FlowBatch([flow("10.0.0.5", "10.0.0.2", 22)],
+                       handshakes=[HandshakeStat("10.0.0.5", "10.0.0.2", 22, syn=5, synack=0, rst=4)],
+                       dropped={("10.0.0.5", 40000, "10.0.0.9", 6379, "tcp"): 3}))
+    w = d.window["shop/batch"]
+    assert (w.unanswered, w.resets, w.drops) == (1, 4, 3)
+
+
+def test_a_saved_state_is_used_after_a_restart(tmp_path):
+    d, clock = make(warm=12)
+    d.state_path = tmp_path / "hb.joblib"
+    run(d, clock, 13)
+    assert d.state_path.exists()
+    e = hb.HostBehaviourDetector(None, warm_minutes=12, state_path=tmp_path / "hb.joblib", resolve=WORKLOADS.get)
+    e.load()
+    assert not e.learning and "shop/batch" in e.history.edges
+
+
+def test_the_registry_uses_it_in_place_of_the_per_flow_isolation_forest():
+    from kavach.bootstrap import DETECTORS
+
+    assert "host_behaviour" in DETECTORS and "flow_isolation_forest" not in DETECTORS

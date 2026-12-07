@@ -256,7 +256,9 @@ class Controller:
             if window is None and self._flows_polled_at is not None:
                 window = now - self._flows_polled_at
             self._flows_polled_at = now
-            flow_signals = self.registry.run(FlowBatch(flows, window_s=window))
+            flow_signals = self.registry.run(FlowBatch(
+                flows, window_s=window, handshakes=list(getattr(self.sources.flows, "last_handshakes", None) or ()),
+                dropped=dict(getattr(self.sources.flows, "last_dropped", None) or {})))
             signals += flow_signals
             # The connectivity baseline must not learn an attacker's scan as "working" traffic.
             attackers = {s.subject.name for s in flow_signals if s.is_anomaly and s.subject.kind is SubjectKind.IP}

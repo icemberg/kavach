@@ -184,3 +184,118 @@ def feature_rows(windows: Dict[int, Dict[str, Window]], learn_until: Optional[in
 
 def read_jsonl(path: Path) -> List[dict]:
     return [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+# ------------------------------------------------------------------ the live detector
+import time  # noqa: E402
+
+from kavach.detectors.base import Detector, FlowBatch  # noqa: E402
+from kavach.domain.models import Domain, Signal, Subject, SubjectKind  # noqa: E402
+
+
+class HostBehaviourDetector(Detector):
+    """Learns each workload's normal traffic during a warm-up, then scores every workload every minute.
+
+    Replaces the per-flow IsolationForest (`flow_isolation_forest`), which needed byte counts and durations that
+    Hubble does not report. Same role: one vote among the detectors, never enough alone to open an incident
+    (it is not in the correlator's `sufficient_alone`), because no model reaches a low enough false-alarm rate per
+    host on unseen traffic (docs/DETECTION_EVAL.md section 24). Its alarms say why ("16 new (peer, port) pairs")."""
+
+    name = "host_behaviour"
+    domain = Domain.NETWORK
+    consumes = FlowBatch
+
+    def __init__(self, repo, warm_minutes: int = 60, budget: float = 0.005, min_rows: int = 30,
+                 state_path: Optional[Path] = None, resolve=None, clock=time.time):
+        super().__init__(repo)
+        self.warm_minutes, self.budget, self.min_rows = warm_minutes, budget, min_rows
+        self.state_path = Path(state_path) if state_path else None
+        self.resolve, self.clock = resolve, clock
+        self.history = History()
+        self.model: Optional[HostBehaviourModel] = None
+        self.train_rows: List[dict] = []
+        self.started: Optional[int] = None
+        self.minute: Optional[int] = None
+        self.window: Dict[str, Window] = defaultdict(Window)
+        self.ips: Dict[str, str] = {}  # workload -> a pod IP seen this window (the correlator maps it to the pod)
+
+    def _load(self) -> None:  # a restart with a saved state does not learn again
+        if self.state_path and self.state_path.exists():
+            import joblib
+
+            d = joblib.load(self.state_path)
+            self.model, self.history = d["model"], d["history"]
+
+    def _save(self) -> None:
+        if self.state_path:
+            import joblib
+
+            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            joblib.dump({"model": self.model, "history": self.history}, self.state_path)
+
+    def _who(self, ip: str) -> Optional[str]:
+        return self.resolve(ip) if self.resolve else None
+
+    @property
+    def learning(self) -> bool:
+        return self.model is None
+
+    def _detect(self, batch: FlowBatch) -> List[Signal]:
+        from kavach.detectors.contract import is_request
+
+        minute = int(self.clock() // 60)
+        if self.started is None:
+            self.started = minute
+        out: List[Signal] = []
+        if self.minute is not None and minute != self.minute:
+            out = self._close(self.minute)
+        self.minute = minute
+        for f in batch.flows:
+            if not is_request(f):
+                continue
+            src = self._who(f.src_ip)
+            if not src:
+                continue
+            dst = self._who(f.dst_ip) or f"ip:{f.dst_ip}"
+            w = self.window[src]
+            w.flows[(dst, int(f.dst_port))] += max(1, int(f.packets or 1))
+            w.conns[(dst, int(f.dst_port))] += 1
+            self.ips[src] = f.src_ip
+        for h in batch.handshakes or ():
+            src = self._who(h.src)
+            if src:
+                self.window[src].unanswered += max(0, h.syn - h.synack - h.rst)
+                self.window[src].resets += h.rst
+        for k, n in (batch.dropped or {}).items():
+            src = self._who(k[0])
+            if src:
+                self.window[src].drops += int(n)
+        return out
+
+    def _close(self, minute: int) -> List[Signal]:
+        done = list(self.window.items())
+        self.window = defaultdict(Window)
+        rows = [{"src": src, **self.history.features(src, w)} for src, w in done]
+        if self.model is None:
+            if minute >= self.started + self.warm_minutes // 3:  # the first third only builds the history
+                self.train_rows.extend(rows)
+            for src, w in done:
+                self.history.learn(src, w)
+            if minute + 1 >= self.started + self.warm_minutes and len(self.train_rows) >= self.min_rows:
+                self.model = HostBehaviourModel(budget=self.budget).fit(self.train_rows, warm_minutes=self.warm_minutes)
+                self._save()
+            return []
+        if not rows:
+            return []
+        out = []
+        for row, score in zip(rows, self.model.score(rows)):
+            ip = self.ips.get(row["src"])
+            if not ip:
+                continue
+            alarm = bool(score >= 1.0)
+            out.append(Signal(self.name, Domain.NETWORK, Subject(SubjectKind.IP, ip), round(float(min(1.0, score / 2)), 4),
+                              alarm, "UnusualBehaviour" if alarm else "UsualBehaviour",
+                              {"workload": row["src"], "score": round(float(score), 3),
+                               "why": self.model.explain(row) if alarm else []}))
+        self.ips = {}
+        return out

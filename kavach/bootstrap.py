@@ -14,13 +14,14 @@ from kavach.controller import Controller, FlowWindow, Mode, Sources
 from kavach.correlation import Correlator, Diagnoser
 from kavach.detectors.base import DetectorRegistry
 from kavach.detectors.network import (
-    AttackTypeDetector, FlowAnnDetector, FlowIsolationForestDetector, FlowRandomForestDetector, TrafficGraphDetector,
+    AttackTypeDetector, FlowAnnDetector, FlowRandomForestDetector, TrafficGraphDetector,
 )
 from kavach.detectors.repository import ModelRepository
 from kavach.detectors.connection import ConnectionHealthDetector
 from kavach.detectors.packets import PacketRateDetector
 from kavach.detectors.forecast import ExhaustionForecastDetector
 from kavach.detectors.contract import ServiceContractDetector
+from kavach.detectors.host_behaviour import HostBehaviourDetector
 from kavach.detectors.service import EventStormDetector, LogErrorBurstDetector, ServiceEndpointsDetector
 from kavach.detectors.infra import ConnectivityDetector, DiskForecastDetector, NodeConditionDetector
 from kavach.detectors.workload import PodFailureDetector, PodStatusRuleDetector, ResourceAnomalyDetector
@@ -57,6 +58,10 @@ class Settings:
     runbooks_dir: str = str(ROOT / "runbooks")
     sie: str = "local"  # "local" (offline stand-in) | "serverless" (Superlinked SIE, spends credits)
     sie_max_requests_per_hour: int = 120
+    # Per-workload behaviour model: minutes of normal traffic it learns from before it scores (24 h = 1440 is
+    # better in production; 60 keeps a demo short), and where it keeps what it learned ('' = learn again on restart).
+    host_behaviour_warm_minutes: int = 60
+    host_behaviour_state: str = ""
     site_calibration: str = ""  # path to a SiteCalibration JSON made by `kavach calibrate`
     # "strict": a person approves EVERY change (hackathon rule, default).
     # "risk": LOW runs alone; "earned": MEDIUM remedies also earn automatic mode from verified fixes.
@@ -122,7 +127,9 @@ class Settings:
 DETECTORS = {
     "flow_ann": FlowAnnDetector,
     "flow_random_forest": FlowRandomForestDetector,
-    "flow_isolation_forest": FlowIsolationForestDetector,
+    # replaces flow_isolation_forest (per flow, needed bytes and durations Hubble does not report; never caught an
+    # attacker): learns each workload's own normal traffic (docs/DETECTION_EVAL.md section 24)
+    "host_behaviour": HostBehaviourDetector,
     "attack_type_rules": AttackTypeDetector,
     "traffic_gnn_lstm": TrafficGraphDetector,
     "pod_failure_lstm": PodFailureDetector,
@@ -146,6 +153,10 @@ def build_registry(settings: Settings) -> DetectorRegistry:
     reg = DetectorRegistry()
     for name in settings.detectors:
         reg.register(DETECTORS[name](repo))
+    hb = reg.get("host_behaviour")
+    if hb is not None:
+        hb.warm_minutes = settings.host_behaviour_warm_minutes
+        hb.state_path = Path(settings.host_behaviour_state) if settings.host_behaviour_state else None
     reg.load_all()
     if settings.site_calibration and Path(settings.site_calibration).exists():
         from kavach.detectors.calibration import SiteCalibration
@@ -284,6 +295,15 @@ def wire_registry(reg: DetectorRegistry, cluster: ClusterPort) -> DetectorRegist
             return f"{w[0]}/{w[1]}" if w else None
 
         contract.resolve = resolve
+    hb = reg.get("host_behaviour")
+    if hb is not None:
+        from kavach.rootcause import workload_of_ip
+
+        def workload(ip: str):
+            w = workload_of_ip(cluster, ip)
+            return f"{w[0]}/{w[1]}" if w else None
+
+        hb.resolve = workload
     return reg
 
 

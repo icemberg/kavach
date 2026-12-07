@@ -800,3 +800,13 @@ triage signal next to the service contract, with its explanations shown to the i
 test of its added value needs a busier, noisier cluster, longer training (24 h) and quieter attacks; it is not yet
 wired into the agent. Limits: one small cluster, about one hour of training, six attacks; the rules check is a replay
 of the thresholds on the recording, not the live detectors.
+
+**Swapped in (2026-12-07).** `host_behaviour` now replaces `flow_isolation_forest` in the detector set (still 18
+detectors; the old class and its file stay for the legacy equivalence test). Same role: one vote, never enough alone
+to open an incident. It learns for `host_behaviour_warm_minutes` (default 60; 1440 = 24 h is better in production) and
+can keep what it learned in `host_behaviour_state`. Live check inside the real agent (observe mode, warm-up shortened
+to 6 minutes on purpose, `runs/live-20261207-112919/`): during lateral movement from `batch` it flagged `batch` twice
+and joined the service contract on that incident. It also flagged the `reporter` job (it calls three services every
+2 minutes) four times, as did the service contract: 6 minutes hold too few of its cycles to learn them. With about
+57 minutes of training (the live test above) it had no false alarm, `reporter` included: the warm-up must cover the
+slowest regular job.

@@ -111,7 +111,7 @@ flowchart LR
 | Stage | What it does | Code |
 |---|---|---|
 | Sense | Hubble flows (forwarded and dropped), the kernel packet counters of every pod interface (read in the Cilium agent), pod status and events, logs, Service endpoints, metrics-server, kubelet disk stats, node conditions. A source that fails does not stop the loop. | `kavach/adapters/` |
-| Detect and predict | 18 detectors: 7 ML models (ANN, RandomForest, IsolationForest, GNN+LSTM, pod LSTM, CPU and memory gradient boosting), learned baselines (service contract, handshake time, packet rate, log errors), rules, and trend forecasts (memory, CPU, disk, latency, failures). Every model file is sha256-checked on load. | `kavach/detectors/` |
+| Detect and predict | 18 detectors: 7 ML models (ANN, RandomForest, a per-workload behaviour model that learns the cluster's own traffic, GNN+LSTM, pod LSTM, CPU and memory gradient boosting), learned baselines (service contract, handshake time, packet rate, log errors), rules, and trend forecasts (memory, CPU, disk, latency, failures). Every model file is sha256-checked on load. | `kavach/detectors/` |
 | Correlate | An incident opens when ≥ 2 detectors agree, or when a detector that is "sufficient alone" fires. | `kavach/correlation.py` |
 | Root cause | A service graph from real traffic folds the alarms of many clients into one incident on the dependency they share. | `kavach/rootcause.py` |
 | Diagnose | SIE models name the attack type and the failure reason, read facts from events, pick a runbook and recall similar past incidents. | `kavach/correlation.py` |
@@ -357,7 +357,8 @@ claude mcp add kavach-guard -- python -m kavach.mcp_server
 
 | Detector | Kind | Catches | Alone? |
 |---|---|---|---|
-| `flow_ann`, `flow_random_forest`, `flow_isolation_forest` | Keras ANN, RandomForest, IsolationForest on flow features | network anomalies | no |
+| `flow_ann`, `flow_random_forest` | Keras ANN, RandomForest on flow features | network anomalies | no |
+| `host_behaviour` | per workload and minute: IsolationForest + a per-feature tail score, trained on the cluster's own normal traffic (no labels); replaced the per-flow IsolationForest, which needed byte counts Hubble does not report (eval §24) | unusual workload behaviour, with the reason ("16 new peer/port pairs") | no |
 | `traffic_gnn_lstm` | PyTorch Geometric GNN + LSTM over traffic graphs | cluster-wide traffic anomalies | no (adds confidence) |
 | `attack_type_rules` | rules on requests (bytes, or packets when bytes are missing) | port scan, DDoS, ICMP flood | yes |
 | `service_contract` | learned allow-list of who talks to whom + volume baseline | scans, sweeps, new-service access, C2 beacons, DNS tunnels | yes |
