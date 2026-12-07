@@ -366,7 +366,7 @@ claude mcp add kavach-guard -- python -m kavach.mcp_server
 | `packet_rate` | kernel packet counters per pod vs its own rate | ICMP, UDP and other packet floods | yes |
 | `connectivity_baseline` | learned working connections + Hubble drops | lost connections | yes |
 | `pod_failure_lstm`, `pod_status_rules` | Keras LSTM; rules on status and events | failing pods; CrashLoop, OOM, bad image, probe, unschedulable | yes |
-| `resource_anomaly` | gradient boosting (CPU, memory) | CPU and memory pressure | yes |
+| `resource_anomaly` | gradient boosting (CPU, memory) | CPU and memory pressure | memory: yes; CPU: no, a supporting vote (alone it was noise; the CPU forecast catches a CPU hog first, eval §27) |
 | `exhaustion_forecast` | trend to the container limit | memory or CPU running out (prediction) | yes |
 | `disk_forecast` | trend on kubelet stats | disk nearly full or full soon (prediction) | yes |
 | `node_conditions` | node conditions | NotReady, pressure, cordon | yes |

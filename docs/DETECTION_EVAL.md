@@ -878,3 +878,17 @@ on the live cluster (section 12; 3 fault pods and 27 normal pods per target):
 | rule: utilization > 90 % | 3/3 | 0/3 | 0 |
 
 The current CPU/memory model stays; the notebook RandomForest is not added.
+
+## 27. The CPU model becomes a supporting vote (2026-12-07)
+
+Alone, `resource_anomaly:cpu` opened 3 incidents in the live demo runs, all noise (a busy test client, an attacker
+already quarantined). Before changing it, a live check (`runs/live-20261207-205817/`, observe mode, default
+detectors): a `cpuhog` pod (CPU limit 300m, `stress --cpu 2`, about 7 minutes). `exhaustion_forecast` fired first, 54 s
+after the hog started and before the CPU model, and then on 33 checks; the CPU model on 32, always together with it.
+So the CPU model no longer opens an incident alone (removed from the correlator's `sufficient_alone`); it adds
+confidence to the forecast. The memory model is unchanged (no live false alarm). Test:
+`tests/test_detector_defaults.py`.
+
+Also seen in that run: the service contract flagged the `reporter` job (three calls every 2 minutes) at minutes 5.1,
+7.1 and 9.1. A job with short bursts and a median of 0 between them looks like a volume surge; the contract's
+learning period (20 ticks, 5 minutes) is short for it. Open, for after the submission.

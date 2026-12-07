@@ -65,7 +65,10 @@ class Correlator:
     def __init__(self, cluster: ClusterPort, min_agreement: int = 2,
                  sufficient_alone: Sequence[str] = ("attack_type_rules", "pod_status_rules", "pod_failure_lstm",
                                                     "node_conditions", "disk_forecast", "connectivity_baseline",
-                                                    "resource_anomaly:cpu", "resource_anomaly:memory",
+                                                    # resource_anomaly:cpu is a supporting vote only: alone it opened 3 incidents
+                                                    # live, all noise; a real CPU hog is caught first by exhaustion_forecast
+                                                    # (54 s, before the CPU model; eval section 27)
+                                                    "resource_anomaly:memory",
                                                     # live: 5/5 attacks, 0 innocent hosts, 0/52 benign ticks
                                                     # (docs/DETECTION_EVAL.md section 11); network fixes are
                                                     # HIGH risk, so a person still approves every one
