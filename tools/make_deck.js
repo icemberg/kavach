@@ -151,7 +151,7 @@ pres.addSection({ title: "The product" });
     "Workflow, input, action and proof. These four lines are also the first lines of the README.");
   const cols = [["person", "Workflow", "The on-call job an engineer does by hand: find the problem, fix it, prove it."],
     ["eye", "Input", "Hubble flows, kernel packet counters, pod status, events, logs, Service endpoints, CPU, memory, disk and nodes."],
-    ["shield", "Action", "18 detectors, the root cause, a reversible fix from a fixed catalogue, guards and a dry run, then a person approves."],
+    ["shield", "Action", "15 detectors (18 exist), the root cause, a reversible fix from a fixed catalogue, guards and a dry run, then a person approves."],
     ["check", "Proof", "Checked on the live cluster, undone if it does not hold, a plain-English receipt, and a proof file anyone can check."]];
   cols.forEach(([ic, h, p], i) => {
     const x = 0.6 + i * 3.1;
@@ -165,7 +165,7 @@ pres.addSection({ title: "The product" });
 {
   const s = slide("The product", "How it works", "Four steps, every time",
     "Watch, understand, fix safely, prove. Each step uses the part that is best at it: detectors, rules and SIE models, a fixed catalogue with guards, and the cluster itself as the judge.");
-  const steps = [["eye", "1 · Watch", "18 detectors read flows, packet counters, events, logs and metrics every 15 s, and forecast trends."],
+  const steps = [["eye", "1 · Watch", "15 detectors read flows, packet counters, events, logs and metrics every 15 s, and forecast trends."],
     ["search", "2 · Understand", "One root cause behind many alarms: rules first, then SIE models; an LLM investigator when the rules are not sure."],
     ["shield", "3 · Fix safely", "One of 9 catalogue remedies, each with an undo, checked by guards and an API dry run, then a person approves."],
     ["check", "4 · Prove", "It replays the recorded attack against the new policy and watches the alarms go quiet. If not, it undoes the fix."]];
@@ -183,7 +183,7 @@ pres.addSection({ title: "The product" });
   const s = slide("The product", "Agentic", "An agent, not a dashboard",
     "Kavach runs its own loop every fifteen seconds, without anyone asking. Different parts decide different things. A model never writes a free-form change to the cluster, and the cluster, not a model, says whether a fix worked.");
   img(s, icon("loop"), 0.2, 2.05, 6.2, 4.09);
-  const rows = [["Is something wrong?", "18 detectors: every 15 s, no tokens"],
+  const rows = [["Is something wrong?", "15 detectors: every 15 s, no tokens"],
     ["What is the cause?", "rules and SIE models; the LLM investigator when unsure"],
     ["Which fix?", "the fixed catalogue (9); a model may only choose from it"],
     ["Is it safe?", "guards, the API dry run, the injection screen"],

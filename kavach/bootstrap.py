@@ -53,7 +53,8 @@ class Settings:
     verify_quiet_ticks: int = 2
     verify_deadline_ticks: int = 10  # >= 2 kubelet measurement cycles (volume stats ~1/min)
     flow_window_seconds: float = 600
-    detectors: List[str] = field(default_factory=lambda: list(DETECTORS))
+    # Every detector except the three legacy network models (OFF_BY_DEFAULT); list them here to turn them on.
+    detectors: List[str] = field(default_factory=lambda: [n for n in DETECTORS if n not in OFF_BY_DEFAULT])
     runbooks: Dict[str, str] = field(default_factory=dict)  # name -> text; empty = load runbooks_dir
     runbooks_dir: str = str(ROOT / "runbooks")
     sie: str = "local"  # "local" (offline stand-in) | "serverless" (Superlinked SIE, spends credits)
@@ -146,6 +147,13 @@ DETECTORS = {
     "service_endpoints": ServiceEndpointsDetector,
     "log_errors": LogErrorBurstDetector,
 }
+
+
+# Off by default (docs/DETECTION_EVAL.md section 25): they cannot work on Hubble data and only add noise live.
+# The flow ANN learned one network's IP addresses and ports; the flow RandomForest's only transferable signal was
+# bytes and durations, which Hubble does not report; the traffic GNN+LSTM flags every minute and names no host.
+# Retraining on Hubble's inputs gave 2-5 of 12 attackers (host_behaviour: 12/12). Kept for reproducibility.
+OFF_BY_DEFAULT = ("flow_ann", "flow_random_forest", "traffic_gnn_lstm")
 
 
 def build_registry(settings: Settings) -> DetectorRegistry:

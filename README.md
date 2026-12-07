@@ -4,7 +4,7 @@
 
 **Input:** Live cluster telemetry: Hubble network flows, kernel packet counters, pod status, Kubernetes events, application logs, Service endpoints, CPU, memory, disk and node conditions.
 
-**Action:** 18 detectors find and predict the problem. Kavach finds the root cause (an LLM investigator on Superlinked SIE reads the cluster when the rules are not sure), picks a reversible fix from a fixed catalogue, checks it with safety guards and a dry run, and applies it only after a person approves.
+**Action:** 18 detectors (15 on by default) find and predict the problem. Kavach finds the root cause (an LLM investigator on Superlinked SIE reads the cluster when the rules are not sure), picks a reversible fix from a fixed catalogue, checks it with safety guards and a dry run, and applies it only after a person approves.
 
 **Proof:** Kavach checks every fix on the live cluster, undoes it automatically if it does not hold, and writes a plain-English fix receipt. It also attacks its own guards every 6 hours and takes away all autonomy if one got weaker.
 
@@ -83,7 +83,7 @@ flowchart LR
       B[pods · events · logs<br/>endpoints · metrics · disks · nodes]
     end
     subgraph detect["Detect and predict"]
-      C[18 detectors<br/>ML models · learned baselines<br/>rules · trend forecasts]
+      C[18 detectors, 15 on by default<br/>ML models · learned baselines<br/>rules · trend forecasts]
     end
     subgraph reason["Reason"]
       D[correlate + root cause<br/>service graph]
@@ -111,7 +111,7 @@ flowchart LR
 | Stage | What it does | Code |
 |---|---|---|
 | Sense | Hubble flows (forwarded and dropped), the kernel packet counters of every pod interface (read in the Cilium agent), pod status and events, logs, Service endpoints, metrics-server, kubelet disk stats, node conditions. A source that fails does not stop the loop. | `kavach/adapters/` |
-| Detect and predict | 18 detectors: 7 ML models (ANN, RandomForest, a per-workload behaviour model that learns the cluster's own traffic, GNN+LSTM, pod LSTM, CPU and memory gradient boosting), learned baselines (service contract, handshake time, packet rate, log errors), rules, and trend forecasts (memory, CPU, disk, latency, failures). Every model file is sha256-checked on load. | `kavach/detectors/` |
+| Detect and predict | 18 detectors, 15 on by default: ML models (a per-workload behaviour model that learns the cluster's own traffic, pod LSTM, CPU and memory gradient boosting; the legacy flow ANN, flow RandomForest and traffic GNN+LSTM are off by default because they cannot work on Hubble data, eval §25), learned baselines (service contract, handshake time, packet rate, log errors), rules, and trend forecasts (memory, CPU, disk, latency, failures). Every model file is sha256-checked on load. | `kavach/detectors/` |
 | Correlate | An incident opens when ≥ 2 detectors agree, or when a detector that is "sufficient alone" fires. | `kavach/correlation.py` |
 | Root cause | A service graph from real traffic folds the alarms of many clients into one incident on the dependency they share. | `kavach/rootcause.py` |
 | Diagnose | SIE models name the attack type and the failure reason, read facts from events, pick a runbook and recall similar past incidents. | `kavach/correlation.py` |
@@ -130,7 +130,7 @@ Track 2 asks for an agent that does real engineering work end to end and proves 
 
 | Decision | Who decides | Why this part |
 |---|---|---|
-| Is something wrong? Will it break soon? | 18 detectors | fast, cheap, run every 15 s, no tokens |
+| Is something wrong? Will it break soon? | 15 detectors on by default | fast, cheap, run every 15 s, no tokens |
 | What kind of failure or attack is it? | rules first, then SIE classify, extract, decide | typed facts from the API server beat a guess; SIE handles the varied wording |
 | What is the root cause when the rules are not sure? | **the LLM investigator** (open model on SIE) | open-ended reasoning over real cluster state, with tool calls |
 | Which fix? | the fixed catalogue (9 remedies); the LLM may only choose from it | a model never writes free-form changes to a production cluster |
@@ -353,13 +353,13 @@ claude mcp add kavach-guard -- python -m kavach.mcp_server
 ```
 
 <details>
-<summary><b>Detection catalogue (18 detectors)</b></summary>
+<summary><b>Detection catalogue (18 detectors, 15 on by default)</b></summary>
 
 | Detector | Kind | Catches | Alone? |
 |---|---|---|---|
-| `flow_ann`, `flow_random_forest` | Keras ANN, RandomForest on flow features | network anomalies | no |
+| `flow_ann`, `flow_random_forest` | Keras ANN, RandomForest on flow features. **Off by default** (eval §25): the ANN learned one network's IP addresses and ports; the RandomForest's only transferable signal was bytes and durations, which Hubble does not report | network anomalies | no |
 | `host_behaviour` | per workload and minute: IsolationForest + a per-feature tail score, trained on the cluster's own normal traffic (no labels); replaced the per-flow IsolationForest, which needed byte counts Hubble does not report (eval §24) | unusual workload behaviour, with the reason ("16 new peer/port pairs") | no |
-| `traffic_gnn_lstm` | PyTorch Geometric GNN + LSTM over traffic graphs | cluster-wide traffic anomalies | no (adds confidence) |
+| `traffic_gnn_lstm` | PyTorch Geometric GNN + LSTM over traffic graphs. **Off by default** (eval §25): its threshold flags every minute and it names no host | cluster-wide traffic anomalies | no (adds confidence) |
 | `attack_type_rules` | rules on requests (bytes, or packets when bytes are missing) | port scan, DDoS, ICMP flood | yes |
 | `service_contract` | learned allow-list of who talks to whom + volume baseline | scans, sweeps, new-service access, C2 beacons, DNS tunnels | yes |
 | `tcp_handshake` | Hubble TCP flags + learned handshake time and load per server | refused, unanswered, slow; rising latency and failures (prediction); fan-out; SYN flood; distributed flood | yes |

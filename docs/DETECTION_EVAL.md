@@ -843,3 +843,6 @@ but a third to a half of normal minutes still raise it, and it cannot name a hos
 
 **Verdict.** None of the three can be fixed into a useful live detector with the data Hubble gives and the labels that
 exist. Their job is done by `host_behaviour` (per workload, learned on the cluster) and the service contract.
+
+**Decision (2026-12-07).** The three stay in Kavach but are off by default (`OFF_BY_DEFAULT` in `kavach/bootstrap.py`;
+list them in `detectors` to turn them on): 18 detectors exist, 15 run. Tests: `tests/test_detector_defaults.py`.
