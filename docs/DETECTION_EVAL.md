@@ -846,3 +846,35 @@ exist. Their job is done by `host_behaviour` (per workload, learned on the clust
 
 **Decision (2026-12-07).** The three stay in Kavach but are off by default (`OFF_BY_DEFAULT` in `kavach/bootstrap.py`;
 list them in `detectors` to turn them on): 18 detectors exist, 15 run. Tests: `tests/test_detector_defaults.py`.
+
+## 26. What each model in the original project was built for, checked in its code (2026-12-07)
+
+| Original model | Code | Trained on | Built for | In Kavach |
+|---|---|---|---|---|
+| ANN | `src/training.py` (`ANNTrainer`), `src/main.py` | AssureMOSS network flows | network attacks (benign / malicious) | `flow_ann`, off by default (section 25) |
+| RandomForest #1 | `src/training.py` (`RandomForestTrainer`), `data-preprocess1.ipynb` | AssureMOSS network flows | network attacks | `flow_random_forest`, off by default (section 25) |
+| IsolationForest | `src/training.py` (`IsolationForestTrainer`), `data-preprocess1.ipynb` | AssureMOSS network flows | network anomalies, unsupervised | replaced by `host_behaviour` (section 24) |
+| GNN + LSTM | `hybrid_model/`, `hybrid*.ipynb` | AssureMOSS network flows | attack minutes in traffic graphs | `traffic_gnn_lstm`, off by default (section 25) |
+| **RandomForest #2** | **`resource.ipynb`, `samp.ipynb`** | **synthetic `kubernetes_resource_allocation_dataset.csv`** | **CPU and memory anomalies** | not taken over: Kavach reproduced `finalcode.ipynb` instead (below) |
+| XGBoost / LightGBM / logistic regression | `finalcode.ipynb`, `logistic.ipynb` | the same synthetic dataset | CPU and memory anomalies | `resource_anomaly` (gradient boosting, rescaled and site-calibrated) |
+| LSTM | `Pod_Failure_Issues_Phase_2.ipynb` | synthetic `k8s_raw_dataset.csv` | pod failures | `pod_failure_lstm` |
+| DQN | `hybrid_model/RL.py` | - | not a detector (no weights saved) | parked |
+
+So the original project had two RandomForests: one for network attacks, one for CPU and memory. The section-25
+evaluation judged the network one on network data, its own task.
+
+**The CPU/memory RandomForest on real faults** (`tools/resource_rf_check.py`, `runs/resource_rf_check_20261207-182952.json`).
+`resource.ipynb` labels `cpu_anomaly = cpu_utilization > its 95th percentile` while `cpu_utilization` is an input
+(the model relearns a threshold), and it ran SMOTE before the train/test split; it reported F1 about 0.99. In that
+synthetic dataset the 95th percentile of utilization is 3.53 for CPU and 6.38 for memory: usage at 353 % and 638 % of
+the limit, which cannot happen on Kubernetes (CPU is throttled at its limit; a pod is OOM-killed at 100 % of its memory
+limit). Retrained as in the notebook (balanced class weights instead of SMOTE) and tested on the real faults injected
+on the live cluster (section 12; 3 fault pods and 27 normal pods per target):
+
+| Model | CPU fault pods caught | Memory fault pods caught | False alarm pods |
+|---|---|---|---|
+| Kavach's current model (gradient boosting, from `finalcode.ipynb`) | 3/3 | 3/3 | 0 |
+| RandomForest from `resource.ipynb` | 0/3 | 0/3 | 0 |
+| rule: utilization > 90 % | 3/3 | 0/3 | 0 |
+
+The current CPU/memory model stays; the notebook RandomForest is not added.

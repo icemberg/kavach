@@ -1,0 +1,25 @@
+{
+ "train_rows": 15000,
+ "real_samples": 346,
+ "real_data": "real_resource_20261202-012739.csv",
+ "cpu_anomaly": {
+  "notebook label threshold (95th percentile of utilization)": 3.532,
+  "random forest (resource.ipynb)": "0/3 fault pods, 0/27 false alarm pods",
+  "rule: utilization > 90 %": "3/3 fault pods, 0/27 false alarm pods",
+  "random forest top features": {
+   "cpu_utilization": 0.583,
+   "cpu_limit": 0.283,
+   "cpu_usage": 0.112
+  }
+ },
+ "memory_anomaly": {
+  "notebook label threshold (95th percentile of utilization)": 6.384,
+  "random forest (resource.ipynb)": "0/3 fault pods, 0/27 false alarm pods",
+  "rule: utilization > 90 %": "0/3 fault pods, 0/27 false alarm pods",
+  "random forest top features": {
+   "memory_utilization": 0.556,
+   "memory_limit": 0.358,
+   "memory_usage": 0.068
+  }
+ }
+}
