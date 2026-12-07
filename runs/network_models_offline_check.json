@@ -1,0 +1,81 @@
+{
+ "feb22 (tuning capture)": {
+  "flows": 300000,
+  "malicious": 80765,
+  "flows as Hubble sees them": 298220,
+  "flow_ann": {
+   "AUC with real inputs": 0.928,
+   "AUC as Hubble sees it (bytes, duration = 0)": 0.924,
+   "flagged share real / Hubble": [
+    0.2179,
+    0.2209
+   ],
+   "distinct scores real / Hubble": [
+    70077,
+    25547
+   ]
+  },
+  "flow_random_forest": {
+   "AUC with real inputs": 0.957,
+   "AUC as Hubble sees it (bytes, duration = 0)": 0.927,
+   "flagged share real / Hubble": [
+    0.2211,
+    0.2327
+   ],
+   "distinct scores real / Hubble": [
+    5208,
+    891
+   ]
+  },
+  "traffic_gnn_lstm (per minute)": {
+   "AUC with real inputs": 0.825,
+   "AUC as Hubble sees it (bytes = 0)": 0.797,
+   "minutes": 108,
+   "attack minutes": 42
+  }
+ },
+ "may22 (held out)": {
+  "flows": 300000,
+  "malicious": 39633,
+  "flows as Hubble sees them": 300000,
+  "flow_ann": {
+   "AUC with real inputs": 0.612,
+   "AUC as Hubble sees it (bytes, duration = 0)": 0.602,
+   "flagged share real / Hubble": [
+    0.0238,
+    0.0244
+   ],
+   "distinct scores real / Hubble": [
+    86477,
+    53480
+   ]
+  },
+  "flow_random_forest": {
+   "AUC with real inputs": 0.792,
+   "AUC as Hubble sees it (bytes, duration = 0)": 0.512,
+   "flagged share real / Hubble": [
+    0.0302,
+    0.1441
+   ],
+   "distinct scores real / Hubble": [
+    10966,
+    1070
+   ]
+  },
+  "traffic_gnn_lstm (per minute)": {
+   "AUC with real inputs": 0.727,
+   "AUC as Hubble sees it (bytes = 0)": 0.724,
+   "minutes": 87,
+   "attack minutes": 72
+  }
+ },
+ "random_forest_feature_importance": {
+  "_source_destination_port": 0.33,
+  "_source_source_port": 0.322,
+  "session_bytes_total": 0.09,
+  "session_duration_total": 0.089,
+  "_source_event_duration": 0.084,
+  "_source_network_bytes": 0.083,
+  "protocol_numeric": 0.003
+ }
+}

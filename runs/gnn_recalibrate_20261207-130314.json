@@ -1,0 +1,32 @@
+{
+ "feb22": {
+  "warm-up normal minutes": 52,
+  "test minutes": 56,
+  "test AUC": 0.604,
+  "old threshold (AssureMOSS Feb-2022)": {
+   "threshold": 0.002195417881011963,
+   "attack minutes caught": "42/42",
+   "normal minutes flagged": "14/14"
+  },
+  "site threshold (own normal minutes, 0.5 %)": {
+   "threshold": 0.024533,
+   "attack minutes caught": "29/42",
+   "normal minutes flagged": "8/14"
+  }
+ },
+ "may22": {
+  "warm-up normal minutes": 79,
+  "test minutes": 90,
+  "test AUC": 0.77,
+  "old threshold (AssureMOSS Feb-2022)": {
+   "threshold": 0.002195417881011963,
+   "attack minutes caught": "72/72",
+   "normal minutes flagged": "18/18"
+  },
+  "site threshold (own normal minutes, 0.5 %)": {
+   "threshold": 0.016729,
+   "attack minutes caught": "55/72",
+   "normal minutes flagged": "6/18"
+  }
+ }
+}

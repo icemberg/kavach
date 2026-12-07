@@ -810,3 +810,36 @@ and joined the service contract on that incident. It also flagged the `reporter`
 2 minutes) four times, as did the service contract: 6 minutes hold too few of its cycles to learn them. With about
 57 minutes of training (the live test above) it had no false alarm, `reporter` included: the warm-up must cover the
 slowest regular job.
+
+## 25. Why the flow ANN, the flow RandomForest and the traffic GNN+LSTM do not work, and whether they can be fixed (2026-12-07)
+
+**Live** (`tools/network_models_check.py live`, `runs/network_models_live_check.json`): 2,032 Hubble flows of normal
+traffic. Bytes, duration and both session totals are 0 for 100 % of flows (Hubble does not report them). The models
+are not silent: the ANN flags 2.5 % and the RandomForest 5.6 % of normal flows as attacks, and the GNN's scores
+(0.0035, 0.0023, 0.0022) sit on its threshold (0.0022). They never opened an incident only because a second
+detector must agree.
+
+**Offline** (`tools/network_models_check.py offline`, `runs/network_models_offline_check.json`): AUC with the real
+inputs, and as Hubble sees them (bytes and duration 0):
+
+| Model | Feb-2022 (tuned on it): real -> Hubble | May-2022 (unseen): real -> Hubble | Cause |
+|---|---|---|---|
+| flow ANN | 0.928 -> 0.924 | 0.61 -> 0.60 | bytes hardly matter; it learned one network's IP addresses and ports, which mean nothing elsewhere (live pods use 10.244.x.x) |
+| flow RandomForest | 0.957 -> 0.927 | 0.79 -> **0.51** | importance: ports 65 %, bytes and durations 35 %; bytes and durations were its only signal that transferred |
+| traffic GNN+LSTM (per minute) | 0.825 -> 0.797 | 0.73 -> 0.72 | bytes barely matter (graph shape does); it names no host, and its threshold flags every minute (below) |
+
+**Fix 1, retrain the flow models on identity-free Hubble inputs** (`tools/flow_models_retrain.py`,
+`runs/flow_models_retrain_20261207-130226.json`): protocol, port classes, and per-minute context (flows, peers and
+ports of the source and of the pair, sources of the destination); trained on the other captures' labels; the bake-off
+rules and budget. RandomForest 2/12 attackers (17 innocent hosts), MLP 4/12 (24), gradient boosting 5/12 (30), against
+12/12 (52) for `host_behaviour`. Correct inputs do not make a per-flow model trained on other networks' attacks
+transfer; this matches the literature in section 24.
+
+**Fix 2, set the GNN's threshold from the cluster's own normal minutes** (`tools/gnn_recalibrate.py`,
+`runs/gnn_recalibrate_20261207-130314.json`, bytes 0): with the old threshold it flags every minute (Feb-2022: 42/42
+attack and 14/14 normal minutes; May-2022: 72/72 and 18/18). With a threshold from the capture's own normal warm-up
+(0.5 %): Feb-2022 29/42 attack and 8/14 normal minutes, May-2022 55/72 and 6/18; per-minute AUC 0.60 and 0.77. Better,
+but a third to a half of normal minutes still raise it, and it cannot name a host.
+
+**Verdict.** None of the three can be fixed into a useful live detector with the data Hubble gives and the labels that
+exist. Their job is done by `host_behaviour` (per workload, learned on the cluster) and the service contract.

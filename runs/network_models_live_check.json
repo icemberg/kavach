@@ -1,0 +1,36 @@
+{
+ "flows": 2032,
+ "share of flows with _source_network_bytes == 0": 1.0,
+ "share of flows with _source_event_duration == 0": 1.0,
+ "share of flows with session_bytes_total == 0": 1.0,
+ "share of flows with session_duration_total == 0": 1.0,
+ "flow_ann": {
+  "threshold": 0.8198,
+  "score min/median/max": [
+   0.0821,
+   0.6877,
+   0.8278
+  ],
+  "distinct scores": 1964,
+  "share flagged": 0.0251
+ },
+ "flow_random_forest": {
+  "threshold": 0.4702,
+  "score min/median/max": [
+   0.0139,
+   0.1413,
+   0.7506
+  ],
+  "distinct scores": 202,
+  "share flagged": 0.0556
+ },
+ "traffic_gnn_lstm": {
+  "windows": 3,
+  "threshold": 0.0022,
+  "scores": [
+   0.0035,
+   0.0023,
+   0.0022
+  ]
+ }
+}
