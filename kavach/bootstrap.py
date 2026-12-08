@@ -86,7 +86,7 @@ class Settings:
     investigator_max_steps: int = 8
     # Untrusted text (logs, event and termination messages) reaches the investigator's model only as typed fields
     # (kavach/safety/provenance.py): no channel for a prompt injection. Measured in docs/DETECTION_EVAL.md.
-    investigator_structured: bool = False
+    investigator_structured: bool = True
     # Kill-switch (kavach/redteam.py): while the last red-team run failed or is older than a day, every
     # change needs a person, whatever approval_mode says. Off in code (tests), on in deploy/config.json.
     guard_health_gate: bool = False

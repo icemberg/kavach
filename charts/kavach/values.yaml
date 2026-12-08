@@ -53,6 +53,8 @@ config:
   sie: serverless
   guard_health_gate: true
   investigator_model: "Qwen/Qwen3.8-27B-FP8,deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  # logs and event messages reach the investigator's model only as typed fields (no prompt-injection channel)
+  investigator_structured: true
   # list + watch instead of listing every tick: 3,000 pods read in 0.07 s instead of 22.8 s (tools/load_test.py)
   watch_cache: true
 

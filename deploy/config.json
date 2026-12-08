@@ -13,5 +13,6 @@
   "approval_mode": "strict",
   "sie": "serverless",
   "guard_health_gate": true,
-  "investigator_model": "Qwen/Qwen3.8-27B-FP8,deepseek-ai/DeepSeek-V4.1-Flash-1017"
+  "investigator_model": "Qwen/Qwen3.8-27B-FP8,deepseek-ai/DeepSeek-V4.1-Flash-1017",
+  "investigator_structured": true
 }

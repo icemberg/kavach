@@ -748,6 +748,15 @@ class Controller:
         workload = self._workload(incident)
         if workload:
             out.append(("Deployment", workload, ns))
+        # Objects Kubernetes itself names in its event messages (typed slots, kavach/safety/provenance.py), when the
+        # API confirms they exist: "exceeded quota: team-quota" names the quota a person will raise.
+        from kavach.safety.provenance import typed
+
+        for s in incident.signals:
+            for text in s.evidence.get("events", []) or []:
+                slot = typed(str(text), set()).get("slots", {})
+                if slot.get("quota") and self.cluster.get("ResourceQuota", slot["quota"], ns) is not None:
+                    out.append(("ResourceQuota", slot["quota"], ns))
         services = getattr(self.cluster, "services_for_pod", None)
         if services and incident.subject.kind is SubjectKind.POD:
             try:

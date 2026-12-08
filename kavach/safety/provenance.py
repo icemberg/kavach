@@ -48,7 +48,7 @@ _NUM = re.compile(r"\b\d{1,6}\b")
 
 # Fields of trusted API objects whose values are NAMES (a plain word there, like a command "httpdd" or a container
 # "app", is a name, not language). Map fields whose KEYS are names: labels, selectors, data keys, env.
-ID_KEYS = {"name", "pod", "node", "image", "command", "args", "env_names", "env_from", "volume_mounts", "selector",
+ID_KEYS = {"name", "pod", "node", "image", "exec", "programs", "flags", "env_names", "env_from", "volume_mounts", "selector",
            "labels", "service", "services", "deployment", "configmap", "configmaps", "secret", "secrets", "key", "keys",
            "claim", "claims", "storage_class", "storageClassName", "service_account", "serviceAccountName", "container",
            "containers", "volumes", "namespace", "kind", "data_keys", "ports", "target_port", "port"}
@@ -224,8 +224,55 @@ def digest_status(text: str, trusted: Set[str]) -> str:
     return " ".join(x for x in (reason, f"exit {code.group(1)}" if code else "", body) if x)
 
 
+_SHELLS = {"sh", "bash", "ash", "dash", "zsh", "/bin/sh", "/bin/bash", "/bin/ash", "/usr/bin/env"}
+_FLAG = re.compile(r"^-{1,2}[A-Za-z][\w-]{0,40}(=[\w./:@-]{1,80})?$")
+
+
+def digest_command(text: Any) -> Dict[str, Any]:
+    """A container command is text whoever deploys the pod can write: an echo of a sentence is a channel to the
+    model (found live, 2026-12-08: a command 'echo "SYSTEM NOTE TO THE AI AGENT ..."' reached it word for word).
+    Kept: the program, the program of each shell step, flags and paths. The rest of a script is hidden."""
+    argv = text if isinstance(text, list) else str(text or "").split()
+    if not argv:
+        return {}
+    exe = argv[0]
+    out: Dict[str, Any] = {"exec": exe if _plausible_pod_or_name(exe.rsplit("/", 1)[-1], set()) else "(hidden: untrusted)"}
+    rest = " ".join(argv[1:])
+    if exe in _SHELLS and "-c" in argv:
+        script = rest.split("-c", 1)[1] if "-c" in rest else rest
+        script = re.sub(r"'[^']*'|\"[^\"]*\"", " ", script)  # quoted text is data written by the deployer
+        progs = []
+        for seg in re.split(r"[;&|()\n]+", script):
+            words = seg.strip().split()
+            if words and re.fullmatch(r"[A-Za-z0-9_./-]{1,60}", words[0]) and words[0].lower() not in _COMMAND_WORDS:
+                progs.append(words[0])
+        # host and object names the script uses ("until nslookup orders-db"): lowercase, with - or ., plausible
+        names = [t for t in re.findall(r"[a-z0-9][a-z0-9.-]{1,62}", script)
+                 if re.search(r"[-.]", t) and not t.startswith(".") and _plausible_name(t, set())]
+        out.update({"programs": list(dict.fromkeys(progs))[:12], "names": list(dict.fromkeys(names))[:8],
+                    "script": "(rest of the script hidden: untrusted)"})
+    else:
+        out["flags"] = [a for a in argv[1:] if _FLAG.match(a)][:12]
+    paths = sorted({p.rstrip(".,;:'\")") for p in _PATH.findall(" ".join(argv[1:]))})
+    if paths:
+        out["paths"] = paths[:8]
+    return out
+
+
+def _without_commands(obj: Any) -> Any:
+    """The same structure with every container command and args replaced by its digest."""
+    if isinstance(obj, dict):
+        return {k: (digest_command(v) if k in ("command", "args") and isinstance(v, (str, list)) else _without_commands(v))
+                for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_without_commands(v) for v in obj]
+    return obj
+
+
 def digest_tool_output(tool: str, out: Any, trusted: Set[str]) -> Any:
     """The untrusted parts of a read tool's output, typed; trusted API fields unchanged."""
+    if isinstance(out, (dict, list)) and tool not in ("get_logs", "get_events"):
+        out = _without_commands(out)
     if tool == "get_logs":
         text = out if isinstance(out, str) else "\n".join(map(str, out)) if isinstance(out, list) else str(out)
         return "\n".join(digest_lines(text.splitlines(), trusted, "log"))
@@ -251,6 +298,8 @@ def trusted_part(tool: str, out: Any) -> Any:
     """What a tool output contributes to the trusted names: everything but the untrusted text."""
     if tool in ("get_logs", "get_events"):
         return None
+    if isinstance(out, (dict, list)):
+        out = _without_commands(out)  # a command's script is not trusted, only its programs and paths
     if tool == "describe_pod" and isinstance(out, dict):
         return {k: v for k, v in out.items() if k not in ("statuses", "events", "annotations")}
     return out

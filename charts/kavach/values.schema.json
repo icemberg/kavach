@@ -73,6 +73,7 @@
         "protected_namespaces": {"type": "array", "items": {"type": "string"}},
         "guard_health_gate": {"type": "boolean"},
         "investigator_model": {"type": "string"},
+        "investigator_structured": {"type": "boolean"},
         "investigations_per_hour": {"type": "integer", "minimum": 0},
         "sie_max_requests_per_hour": {"type": "integer", "minimum": 0},
         "plan_review": {"type": "boolean"},

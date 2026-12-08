@@ -1,0 +1,193 @@
+{
+ "quota_after_round_3": "4",
+ "candidates": [
+  {
+   "remedy": "learned:0261d36149",
+   "stage": "promoted",
+   "what": "ResourceQuota: spec.hard.pods x2.0",
+   "signature": "Event:FailedCreate",
+   "people_fixed": 2,
+   "verified": 1,
+   "failed": 0
+  }
+ ],
+ "gates": [
+  [
+   {
+    "gate": "static",
+    "ok": true,
+    "detail": "ok",
+    "at": 1796749151.6524637
+   },
+   {
+    "gate": "guards, dry run and a person's approval",
+    "ok": true,
+    "detail": "",
+    "incident": "641f2ba027a4",
+    "at": 1796749192.873034
+   },
+   {
+    "gate": "live_verification",
+    "ok": true,
+    "incident": "641f2ba027a4",
+    "at": 1796749223.1509707
+   }
+  ]
+ ],
+ "approvals_asked": [
+  "learned:0261d36149 [high] on workload:kv-learn/web\nwhy: learned from 2 fixes by people (proposed, 0 verified uses)\nparams: {'kind': 'ResourceQuota', 'name': 'team-quota', 'namespace': 'kv-learn', 'incident_id': '641f2ba027a4'}"
+ ],
+ "log": [
+  {
+   "round": 1,
+   "t": 17,
+   "stage": "incident",
+   "subject": "workload:kv-learn/web"
+  },
+  {
+   "round": 1,
+   "t": 17,
+   "stage": "escalate",
+   "subject": "workload:kv-learn/web",
+   "reason": "Event:FailedCreate: the controller cannot create pods (quota, admission webhook or invalid spec). Next check: the controller cannot create pods: check ResourceQuota, admission webhooks and the pod spec."
+  },
+  {
+   "round": 1,
+   "t": 33,
+   "stage": "incident",
+   "subject": "workload:kv-learn/web"
+  },
+  {
+   "round": 1,
+   "t": 33,
+   "stage": "escalate",
+   "subject": "workload:kv-learn/web",
+   "reason": "Event:FailedCreate: the controller cannot create pods (quota, admission webhook or invalid spec). Next check: the controller cannot create pods: check ResourceQuota, admission webhooks and the pod spec."
+  },
+  {
+   "round": 1,
+   "t": 63,
+   "stage": "learned_resolution",
+   "rules": [
+    {
+     "path": "spec.hard.pods",
+     "op": "scale",
+     "factor": 2.0
+    }
+   ],
+   "changes": [
+    [
+     "spec.hard.pods",
+     "2",
+     "4"
+    ]
+   ]
+  },
+  {
+   "round": 2,
+   "t": 105,
+   "stage": "incident",
+   "subject": "workload:kv-learn/web"
+  },
+  {
+   "round": 2,
+   "t": 105,
+   "stage": "escalate",
+   "subject": "workload:kv-learn/web",
+   "reason": "Event:FailedCreate: the controller cannot create pods (quota, admission webhook or invalid spec). Next check: the controller cannot create pods: check ResourceQuota, admission webhooks and the pod spec."
+  },
+  {
+   "round": 2,
+   "t": 120,
+   "stage": "incident",
+   "subject": "workload:kv-learn/web"
+  },
+  {
+   "round": 2,
+   "t": 120,
+   "stage": "escalate",
+   "subject": "workload:kv-learn/web",
+   "reason": "Event:FailedCreate: the controller cannot create pods (quota, admission webhook or invalid spec). Next check: the controller cannot create pods: check ResourceQuota, admission webhooks and the pod spec."
+  },
+  {
+   "round": 2,
+   "t": 151,
+   "stage": "learned_resolution",
+   "rules": [
+    {
+     "path": "spec.hard.pods",
+     "op": "scale",
+     "factor": 2.0
+    }
+   ],
+   "changes": [
+    [
+     "spec.hard.pods",
+     "2",
+     "4"
+    ]
+   ]
+  },
+  {
+   "round": 3,
+   "t": 192,
+   "stage": "incident",
+   "subject": "workload:kv-learn/web"
+  },
+  {
+   "round": 3,
+   "t": 192,
+   "stage": "learned_fix_proposed",
+   "remedy": "learned:0261d36149",
+   "candidate_stage": "proposed",
+   "people_fixed": 2,
+   "target": "ResourceQuota/kv-learn/team-quota"
+  },
+  {
+   "round": 3,
+   "t": 192,
+   "stage": "guards",
+   "remedy": "learned:0261d36149"
+  },
+  {
+   "round": 3,
+   "t": 192,
+   "stage": "approval",
+   "remedy": "learned:0261d36149",
+   "approved": true
+  },
+  {
+   "round": 3,
+   "t": 192,
+   "stage": "execute",
+   "remedy": "learned:0261d36149",
+   "changes": [
+    {
+     "kind": "ResourceQuota",
+     "name": "team-quota",
+     "namespace": "kv-learn",
+     "action": "patch",
+     "spec": {
+      "spec": {
+       "hard": {
+        "pods": "4"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "round": 3,
+   "t": 192,
+   "stage": "verify_immediate",
+   "passed": true
+  },
+  {
+   "round": 3,
+   "t": 223,
+   "stage": "verify_eventual",
+   "passed": true
+  }
+ ]
+}

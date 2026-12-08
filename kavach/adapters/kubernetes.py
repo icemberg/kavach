@@ -21,6 +21,8 @@ _API_VERSION = {
     "Node": "v1",
     "NetworkPolicy": "networking.k8s.io/v1",
     "Ingress": "networking.k8s.io/v1",
+    "ResourceQuota": "v1",  # learned fixes (kavach/learning.py); a write still needs RBAC that allows it
+    "LimitRange": "v1",
 }
 
 
