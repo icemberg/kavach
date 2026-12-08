@@ -30,13 +30,14 @@ python tools/network_detection_eval.py --flows elastic_february2022_data.csv
 | Pod failures (crash, OOM, probe, bad image) | **5/5 faults detected**, 15–90 s | live fault injection | Good |
 | Node / scheduling (pod cannot be scheduled) | detected at 60 s | live fault injection | Good (scheduling only) |
 | Node failure (node down / NotReady) | detected at **76 s** after the kubelet stopped; sent to a person | live (`tools/node_fault.py`) | Good (rule on node conditions) |
-| CPU exhaustion | detected at ~105 s | live fault injection | Good after rescaling |
+| CPU exhaustion | `exhaustion_forecast` at **54 s** (CPU at its limit, §27), before the CPU model; the CPU model (~105 s in the first fault runs, §3) is now a supporting vote only | live fault injection | Good |
 | Memory exhaustion | near-limit detected at ~105 s; OOM via pod rule | live fault injection | Good after rescaling |
 | Disk exhaustion | forecast detector: 90 % full or predicted full; detected at ~117-133 s (kubelet measures ~1/min); live case 3 fixed and verified | live self-test + `runs/live-20261201-003144` | Good |
-| Network attacks (application-level, real captures) | attackers caught: 3/4 (tuning capture), **1/2 (held-out capture)**, in the first minute; 3-4 innocent hosts | AssureMOSS captures | **Weak: a person must approve network fixes** |
+| Network attacks (application-level, real captures) | rules (§4): 3/4 attackers (tuning capture), 1/2 (held-out capture) in the first minute, 3-4 innocent hosts. `host_behaviour` (§24, 0.8): **12/12 attacker hosts** in 3 captures, with 52 innocent hosts also flagged, at a 0.5 % alarm budget | AssureMOSS captures | **A ranking signal, not proof: a person must approve network fixes** |
+| Network attacks (live cluster, behaviour model) | `host_behaviour`: **6/6 attacks in the first minute, 0 false alarms in 57 min** (AUC 0.905); the service contract also 6/6 | live (§24) | Good on a small, regular cluster |
 | Network scans (live) | caught every time (3 runs), quarantined and verified | live cluster | Good |
 | Connectivity issues (not attacks) | learned baseline of working connections + Hubble drops; detected at 134 s after a bad NetworkPolicy; sent to a person | live self-test | Good |
-| Service disruptions from logs/events | Warning events read by SIE extract; drives OOM vs restart choice | live case 2 | Partial: events support diagnosis, they do not raise alarms alone |
+| Service disruptions from logs/events | `k8s_events`, `log_errors`, `service_endpoints` open incidents alone: failed mount, quota, error bursts, panics, a Service or DNS with no ready pod, all in **2-17 s**; 0 false alarms in 20 normal ticks | live (§14) | Good |
 | False alarms on a healthy pod | **0** in 3 fault runs + 12-tick normal check | live | Good |
 
 ## 2. Pod failures (live fault injection, 3 runs)

@@ -201,7 +201,8 @@ Every number comes from a file in `runs/` and can be reproduced with the command
 | With and without SIE, frozen held-out cases | **24/38 → 33/38** | eval §9 |
 | Prompt-injection screen, fresh independent test, run once | **72/80** attacks reach a person; Kavach's own texts 0/51 flagged | eval §8.5-8.6 |
 | Node down (kubelet stopped) | detected in **76 s**, sent to a person | `tools/node_fault.py` |
-| Real network captures (AssureMOSS, 597,989 flows, unseen) | 1/2 attackers in the first minute, 3 innocent hosts: so network fixes always need a person | eval §4 |
+| Network behaviour model `host_behaviour`, live cluster | **6/6** attacks in the first minute, **0** false alarms in 57 minutes | `runs/host_behaviour_live_report.json`, eval §24 |
+| Real network captures (AssureMOSS, 597,989 flows, 3 captures) | `host_behaviour`: **12/12** attacker hosts, with 52 innocent hosts also flagged (0.5 % alarm budget). It ranks workloads well but is not proof, so network fixes always need a person | eval §4, §24 |
 
 <p align="center">
   <img src="docs/assets/detection-times.svg" alt="Seconds from fault to detection on the live cluster for pod, resource, disk, node and connection faults" width="100%">
@@ -429,6 +430,7 @@ runs/                     evidence: audit logs, receipts, evaluation output
 - [`docs/DETECTION_EVAL.md`](docs/DETECTION_EVAL.md): how good detection, prediction, the investigator and the guards are, and how each was measured
 - [`docs/DESIGN.md`](docs/DESIGN.md): HLD, LLD and design patterns
 - [`docs/SIE_NOTES.md`](docs/SIE_NOTES.md): how SIE works and how Kavach uses it
+- [`docs/DATA.md`](docs/DATA.md): the training and test data of each model, the splits, and where to download the network captures
 - [`docs/model_audit/REPORT.md`](docs/model_audit/REPORT.md): the audit of the original models
 - [`docs/deck/kavach-deck.pptx`](docs/deck/kavach-deck.pptx): the product deck (PowerPoint)
 
