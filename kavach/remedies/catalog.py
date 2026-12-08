@@ -270,6 +270,12 @@ class RemedyCatalog:
     def names(self) -> List[str]:
         return sorted(self._by_name)
 
+    def register(self, remedy: Remedy) -> None:
+        """Add a remedy at run time (a learned fix, kavach/learning.py). Built-in remedies cannot be replaced."""
+        if remedy.name in self._by_name and not remedy.name.startswith("learned:"):
+            raise RemedyError(f"'{remedy.name}' is a built-in remedy")
+        self._by_name[remedy.name] = remedy
+
     def get(self, name: str) -> Remedy:
         if name not in self._by_name:
             raise RemedyError(f"'{name}' is not in the remedy catalogue")

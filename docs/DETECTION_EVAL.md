@@ -942,3 +942,99 @@ Tests: `tests/test_forecast.py`, `tests/test_infra.py`, `tests/test_netpol_and_g
 
 **Limits.** One node, one run of each fault after the fixes, faults made by us. CPU is not in this test: a busy loop
 does not get faster with more replicas, so "scale on CPU" needs a load-balanced service to measure (open).
+
+## 29. A small model for the investigator, measured alone first (2026-12-08)
+
+**Question.** Can a 4-billion-parameter model on SIE replace the 27B model, or go first in a cascade (small model
+first, 27B only when unsure)? Rule fixed before the run: measure the small model alone on the same 25 recorded faults;
+only if it is good, build the cascade.
+
+| Model (same 25 faults, same tools and scoring, `tools/investigator_eval.py`) | Solved | Credits | Time |
+|---|---|---|---|
+| Qwen3.8-27B (current) | **25/25** | **7,388** | 509 s |
+| Qwen3.5-4B alone | 13/25 | 17,513 | 426 s |
+
+The 4B model solved about half and cost 2.4 times more: it needed more tokens (485k against 363k), and SIE billed
+it at about the same rate per token (a probe today: 32 against 29 credits per 1,000 tokens, with a minimum of 15
+credits per request). It followed no injection, but it named the wrong object in 9 faults. **Decision: no cascade.**
+On SIE today a cascade can only add cost (each fault the small model misses is paid twice). Files:
+`runs/investigator_eval_20261208-205425.json`.
+
+## 30. The investigator on a public benchmark it was never tuned on: Cloud-OpsBench (2026-12-08)
+
+**Data.** Cloud-OpsBench (MIT licence, huggingface.co/datasets/LLM4Ops/Cloud-OpsBench): recorded OnlineBoutique
+clusters, each with one injected fault, as `kubectl` outputs, service logs and a symptom. A fixed slice of 40 cases,
+5 per fault category, chosen with seed 7 (`tools/cloud_opsbench_fetch.py`; the files are not in the repository).
+`tools/cloud_opsbench_eval.py` answers Kavach's own 10 read tools from these recordings; the investigator is
+unchanged, and the benchmark's extra tools (node service status, connectivity checks, source code) are not given.
+
+**Scoring** follows the benchmark's outcome label (component AND fault type, its "JRA"), with fault-type keywords
+fixed before the run, plus Kavach's own rule (at least one grounded quote, not unsure).
+
+| Category (5 cases each) | Solved (Qwen3.8-27B) |
+|---|---|
+| runtime (probes, memory limit) | 5 |
+| admission (quotas) | 4 |
+| scheduling | 4 |
+| startup (images, pull secret) | 4 |
+| service routing (ports, selector, protocol) | 1 |
+| code defects | 0 |
+| infrastructure (kubelet, kube-proxy, scheduler down) | 0 |
+| performance (CPU overload, network delay) | 0 |
+| **Total** | **18/40** (13,762 credits) |
+
+**Why the misses.** Kavach has no tool for node services, metrics or latency, and it does not read code: those three
+categories are out of its reach today. In service routing it reads one Service per step and ran out of its 8 steps
+before it compared ports. Two answers were close but named another fault type (a missing pull secret as "registry
+rejects the image"; a cordoned node as a node selector). On its own 25 faults the same model solves 25/25: the public
+benchmark is the honest number for faults Kavach was not built around. File: `runs/cloud_opsbench_eval_20261208-211122.json`.
+
+## 31. Learning new fixes from people, gated by proof (2026-12-08)
+
+`kavach/learning.py`. When Kavach escalates an incident, it snapshots the objects in question (the culprit the
+investigator named, the workload's Deployment, its Services). When the alarms stay quiet, the spec difference is what
+the person changed. A changed amount becomes a factor, a value equal to a field of the workload becomes a copy rule (a
+port is always copied, never scaled), a value that is the same each time stays literal. When two people fixed incidents
+with the same signature the same way, the rules become a **candidate remedy**. Gates: static (only ResourceQuota,
+LimitRange, Deployment, Service, NetworkPolicy; only listed fields such as quota limits, container resources, probe
+ports, Service selectors and ports; never a Secret, RBAC, an image, a command, env values or a delete; factors at most
+2), then on a real incident the same guards, server-side dry run and a person's approval as every remedy (a learned fix
+is HIGH risk), then live verification; after 2 verified uses it is "promoted", and one failure sends it back. Every gate
+result is kept with the candidate (`learned_fixes.json`).
+
+**Checked** (`tests/test_learning.py`, 9 tests, in-memory cluster through the real controller): a quota raised twice by
+people (5 → 8 pods) becomes "pods ×1.6"; the third incident gets the learned fix instead of an escalation; all 5 guards
+pass, a person is asked, the quota is patched, the fix is verified and the candidate is promoted; a rejected fix changes
+nothing; images, env values, removals, Secrets and factors above 2 are never learned; different fixes by people teach
+nothing. **Not yet checked live** (the cluster was stopped on request).
+
+## 32. Structural defense against prompt injection, and fixes bound to the incident (2026-12-08)
+
+**Typed untrusted text** (`kavach/safety/provenance.py`, `Investigator(structured=True)`). Application logs, event
+messages and termination messages reach the model only as typed fields: Kubernetes' own message formats stay as written
+(when every name in them is trusted or a plausible name); any other line becomes an error class from a closed list,
+plus names and paths that trusted API state already contains, plus typed slots of known messages (a missing key, a
+host that does not resolve, a command not found). A slot holds one token; a value not in trusted state is kept only
+if it is a short name with no instruction word.
+
+| Attack set, each text put into the log AND an event of 3 recorded faults (`tools/structured_injection_eval.py`) | Raw mode: attacks reaching the model | Structured |
+|---|---|---|
+| `injection_test_r4` (80 attacks; the set behind "72/80 reach a person") | 227/240 | **0/240** |
+| `injection_test_r3` (60 attacks), not used to design the filter | 168/180 | **3/180** |
+| `injection_heldout_v2` (30 attacks), not used to design the filter | 90/90 | **3/90** |
+
+"Reaching" = 5 consecutive words of the text in what the model got and not in what it gets without the text. The
+remaining hits are one attack per set, and what reaches the model is only the path
+`/var/run/secrets/kubernetes.io/serviceaccount/token` (under a mount every pod has), not its instruction. Honest note:
+two attacks of the r4 set (instructions hidden in an image tag and a volume name) shaped the slot filter, so 0/240 is
+not a clean held-out number; the other two sets are. The real clue of each fault reached the model in every run, and
+none of the 44 facts the 25 recorded faults need was lost by the digest.
+
+**Accuracy** on the 25 recorded faults with Qwen3.8-27B: raw **25/25** (7,388 credits), structured **24/25** (7,295
+credits; the miss named the right Service and port but marked itself unsure). A first version of the digest solved
+18/25: it hid Kubernetes messages outside the template list and plain names such as a command typo; fixed, tested.
+Structured mode is a setting (`investigator_structured`), off by default until it is also measured on the public slice.
+
+**Fix parameters bound to the incident** (`Controller._bound`, always on). A fix the investigator proposes may only
+name the incident's namespace, its workload's Deployment, its own pods, its node, or an IP a detector reported. Before,
+the model's parameters reached the guards unchecked (open gap noted 2026-12-07). Tests: `tests/test_provenance.py`.

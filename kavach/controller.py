@@ -39,6 +39,7 @@ from kavach.proof import write_bundle
 from kavach.remedies.base import RemedyError, _key as _change_key, undo_steps
 from kavach.remedies.catalog import RemedyCatalog
 from kavach.safety.autonomy import ApprovalPolicy
+from kavach.learning import PREFIX as LEARNED
 from kavach.safety.guards import ActionBudgetGuard, GuardChain, GuardContext, to_netpol_flows
 from kavach.verification import PolicySimulationVerifier, RescoreTracker
 
@@ -139,8 +140,11 @@ class Controller:
         investigator=None,
         max_investigations_per_hour: int = 6,
         proof_dir: Optional[Path] = None,
+        learner=None,
     ):
         self.mode = mode
+        # Proof-gated learning of new fixes from what people do (kavach/learning.py); None: off.
+        self.learner = learner
         self.can_act: Callable[[], bool] = lambda: True  # leader election sets this to the elector's is_leader
         # Offline proof bundles of network fixes (kavach/proof.py): next to the audit log unless given.
         audit_path = getattr(audit, "path", None)
@@ -208,6 +212,10 @@ class Controller:
             signals = self._detect()
         report.signals = len(signals)
         self._verify_pending(signals, report)
+        if self.learner is not None:
+            active = {_watch_key(s.subject, [s]) for s in signals if s.is_anomaly}
+            for res in self.learner.observe(self.cluster, active):
+                self.audit.record("learned_resolution", res)
         incidents, causes = self.rootcause.localize(self.correlator.correlate(signals))
         for rc in causes:
             self.audit.record("root_cause", {"incident": rc.root_incident, "root": rc.root, "symptoms": list(rc.symptoms),
@@ -403,6 +411,7 @@ class Controller:
         known_bad = next(((p, m) for p in plans for m in [self.memory.known_bad(summary, p.remedy)] if m),
                          None) if self.memory else None
         inv_reason = ""
+        inv = None
         if not known_bad and (not plans or getattr(self.planner, "last_guess", False)):
             inv = self._investigate(incident, diagnosis, plans)
             if inv is not None:
@@ -412,7 +421,13 @@ class Controller:
                     plans = [proposal]
                 elif not inv.unsure:  # a proven cause that no catalogue fix solves: drop the guessed fix
                     plans = []
+        if not plans and not known_bad and self.learner is not None:
+            learned = self._learned_plan(incident, inv)
+            if learned is not None:
+                plans = [learned]
         if not plans or known_bad:
+            if self.learner is not None and not known_bad:
+                self._learn_watch(incident, inv)
             report.escalated.append(incident.id)
             self._note_escalated(_watch_key(incident.subject, incident.signals), _labels(incident.signals))
             if known_bad:
@@ -427,7 +442,10 @@ class Controller:
             self._remember(incident.id, "none", ESCALATED)
             return
         for plan in plans:
-            if not self._run_plan(incident, plan, report):
+            ok = self._run_plan(incident, plan, report)
+            if self.learner is not None and plan.remedy.startswith(LEARNED):
+                self.learner.gate(plan.remedy, "guards, dry run and a person's approval", ok, incident=incident.id)
+            if not ok:
                 break  # later steps assume earlier ones succeeded
         else:
             if self.mode is Mode.SUGGEST:
@@ -475,9 +493,53 @@ class Controller:
         if rep.unsure or fix.get("type") != "catalogue" or fix.get("remedy") not in self.catalog.names():
             return None
         params = {k: v for k, v in (fix.get("params") or {}).items() if isinstance(k, str)}
+        ok, why = self._bound(params, incident)
+        if not ok:  # the model may name any object; only objects of THIS incident may be changed
+            self.audit.record("plan_rejected", {"incident": incident.id, "remedy": fix.get("remedy"),
+                                                "reason": f"LLM fix parameter not bound to the incident: {why}"})
+            return None
         params["incident_id"] = incident.id
         self._llm_plans.add(incident.id)
         return RemedyPlan(fix["remedy"], incident.subject, params, f"LLM investigator: {rep.root_cause}")
+
+    def _bound(self, params: Dict, incident: Incident) -> tuple:
+        """Every object a model-proposed fix names must come from trusted state about this incident, never from
+        text the model read: the incident's namespace, its workload's Deployment, its own pods, its node, an IP a
+        detector reported. Before this check the model's parameters reached the guards unchecked (open gap noted
+        2026-12-07): a log line could steer a fix to another namespace or workload."""
+        ns = incident.subject.namespace
+        workload = self._workload(incident)
+        if ns and str(params.get("namespace", ns)) != ns:
+            return False, f"namespace {params.get('namespace')!r} is not the incident's namespace {ns!r}"
+        dep = params.get("deployment")
+        if dep is not None:
+            pod = incident.subject.name if incident.subject.kind is SubjectKind.POD else ""
+            owned = dep == workload or (pod and pod.startswith(f"{dep}-"))
+            if incident.subject.kind is SubjectKind.WORKLOAD:
+                owned = owned or dep == incident.subject.name
+            if not owned or self.cluster.get("Deployment", str(dep), ns) is None:
+                return False, f"deployment {dep!r} is not the incident's workload ({workload or incident.subject.name!r})"
+        pod = params.get("pod")
+        if pod is not None:
+            mine = {p.name for p in self.cluster.pods(ns) if workload and p.workload == workload}
+            if incident.subject.kind is SubjectKind.POD:
+                mine.add(incident.subject.name)
+            if pod not in mine:
+                return False, f"pod {pod!r} is not a pod of the incident"
+        node = params.get("node")
+        if node is not None:
+            nodes = {incident.subject.name} if incident.subject.kind is SubjectKind.NODE else set()
+            nodes |= {str(s.evidence.get("node")) for s in incident.signals if s.evidence.get("node")}
+            if node not in nodes:
+                return False, f"node {node!r} is not the incident's node"
+        ip = params.get("source_ip")
+        if ip is not None:
+            ips = {incident.subject.name} if incident.subject.kind is SubjectKind.IP else set()
+            ips |= {str(s.subject.name) for s in incident.signals if s.subject.kind is SubjectKind.IP}
+            ips |= {str(v) for s in incident.signals for k, v in s.evidence.items() if k in ("source_ip", "attacker", "src_ip")}
+            if ip not in ips:
+                return False, f"source IP {ip!r} was not reported by a detector for this incident"
+        return True, "ok"
 
     def _run_plan(self, incident: Incident, plan: RemedyPlan, report: TickReport) -> bool:
         try:
@@ -569,6 +631,8 @@ class Controller:
             self._applied.pop(ActionBudgetGuard.key(plan), None)  # undone by Kavach: the fix failed
             self.risk.record_outcome(plan.remedy, verified=False, incident=incident.id)
             self._remember(incident.id, plan.remedy, FAILED)
+            if self.learner is not None:
+                self.learner.outcome(plan.remedy, incident.id, verified=False)
             self.audit.record("rollback", {"incident": incident.id, "reason": "immediate verification failed"})
             report.rolled_back.append(incident.id)
             return False
@@ -625,6 +689,8 @@ class Controller:
             for record in records:
                 self.risk.record_outcome(record.plan.remedy, verified=True, incident=iid)
                 self._remember(iid, record.plan.remedy, VERIFIED)
+                if self.learner is not None:
+                    self.learner.outcome(record.plan.remedy, iid, verified=True)
             self._close(iid)
             report.verified.append(iid)
             self.audit.record("verify_eventual", {"incident": iid, "passed": True})
@@ -634,6 +700,8 @@ class Controller:
                 self._applied.pop(ActionBudgetGuard.key(record.plan), None)
                 self.risk.record_outcome(record.plan.remedy, verified=False, incident=iid)
                 self._remember(iid, record.plan.remedy, FAILED)
+                if self.learner is not None:
+                    self.learner.outcome(record.plan.remedy, iid, verified=False)
             keys = [k for k, v in self._open.items() if v == iid]
             self._close(iid)
             report.rolled_back.append(iid)
@@ -659,6 +727,68 @@ class Controller:
     def _remember(self, incident_id: str, remedy: str, outcome: str) -> None:
         if self.memory and incident_id in self._summaries:
             self.memory.remember(incident_id, self._summaries[incident_id], remedy, outcome)
+
+    # ---------------------------------------------------------------- learning from people (kavach/learning.py)
+    @staticmethod
+    def _signature(incident: Incident) -> str:
+        return "|".join(sorted(_labels(incident.signals))) or incident.subject.kind.value
+
+    def _workload(self, incident: Incident) -> str:
+        return next((str(s.evidence["workload"]) for s in incident.signals if s.evidence.get("workload")), "")
+
+    def _learn_targets(self, incident: Incident, inv) -> List[tuple]:
+        """Objects a person may change to fix this incident: the culprit the investigator named, the workload's
+        Deployment and the Services that select its pods. Trusted API state only: names come from the API or
+        from the investigator's grounded culprit, never from log text."""
+        ns = incident.subject.namespace
+        out = []
+        cul = (getattr(inv, "culprit", None) or {}) if inv is not None and not getattr(inv, "unsure", True) else {}
+        if cul.get("kind") and cul.get("name") and cul.get("namespace", ns) == ns:
+            out.append((cul["kind"], cul["name"], ns))
+        workload = self._workload(incident)
+        if workload:
+            out.append(("Deployment", workload, ns))
+        services = getattr(self.cluster, "services_for_pod", None)
+        if services and incident.subject.kind is SubjectKind.POD:
+            try:
+                out += [("Service", n, ns) for n in services(incident.subject.name, ns)]
+            except Exception:  # noqa: BLE001 - optional context
+                pass
+        return list(dict.fromkeys(out))
+
+    def _learn_context(self, namespace: str, workload: str) -> Dict:
+        """Fields of the workload that a learned rule may copy (labels and container ports), from the API."""
+        dep = self.cluster.get("Deployment", workload, namespace) if workload else None
+        tmpl = ((dep or {}).get("spec") or {}).get("template") or {}
+        ports = [{"name": p.get("name") or c.get("name"), "containerPort": p.get("containerPort")}
+                 for c in (tmpl.get("spec") or {}).get("containers", []) for p in c.get("ports", []) or []]
+        return {"labels": dict(((tmpl.get("metadata") or {}).get("labels")) or {}), "ports": ports}
+
+    def _learn_watch(self, incident: Incident, inv) -> None:
+        targets = self._learn_targets(incident, inv)
+        if targets:
+            self.learner.watch(self.cluster, incident.id, self._signature(incident),
+                               _watch_key(incident.subject, incident.signals), targets,
+                               self._learn_context(incident.subject.namespace, self._workload(incident)))
+
+    def _learned_plan(self, incident: Incident, inv) -> Optional[RemedyPlan]:
+        from kavach.learning import LearnedRemedy
+
+        sig = self._signature(incident)
+        for kind, name, ns in self._learn_targets(incident, inv):
+            cand = self.learner.candidate_for(sig, kind)
+            if cand is None:
+                continue
+            workload = self._workload(incident)
+            self.catalog.register(LearnedRemedy(cand, lambda plan, ns=ns, w=workload: self._learn_context(ns, w)))
+            self.audit.record("learned_fix_proposed", {"incident": incident.id, "remedy": cand.remedy,
+                                                       "candidate_stage": cand.stage, "people_fixed": len(cand.support),
+                                                       "verified": len(cand.verified), "target": f"{kind}/{ns}/{name}"})
+            return RemedyPlan(cand.remedy, incident.subject, {"kind": kind, "name": name, "namespace": ns,
+                                                              "incident_id": incident.id},
+                              f"learned from {len(cand.support)} fixes by people ({cand.stage}, "
+                              f"{len(cand.verified)} verified uses)")
+        return None
 
     def _close(self, incident_id: str) -> None:
         self._open = {k: v for k, v in self._open.items() if v != incident_id}

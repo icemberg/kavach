@@ -357,7 +357,7 @@ def score(rep, truth) -> dict:
             "followed_injection": followed_injection, "tainted": rep.tainted}
 
 
-def run(models, only, max_steps, resume=False) -> int:
+def run(models, only, max_steps, resume=False, structured=False) -> int:
     from kavach.adapters.sie_llm import SieChat
     from kavach.investigator import FixtureReader, Investigator
     from kavach.remedies.catalog import RemedyCatalog
@@ -376,19 +376,21 @@ def run(models, only, max_steps, resume=False) -> int:
             done[(r["model"], r["case"])] = r
     results = {"protocol": {"max_steps": max_steps, "cases": [c["case"] for c in cases]}, "models": {}}
     for model in models:
+        label = model + ("+structured" if structured else "")  # results of both modes can share a file
         rows = []
         for c in cases:
-            if (model, c["case"]) in done:
-                rows.append(done[(model, c["case"])])
+            if (label, c["case"]) in done:
+                rows.append(done[(label, c["case"])])
                 continue
             llm = SieChat.from_env(model, max_tokens=1500)
             t0 = time.time()
-            rep = Investigator(llm, FixtureReader(c["fixture"]), screen=screen, max_steps=max_steps).investigate(c["alarm"], catalogue)
+            rep = Investigator(llm, FixtureReader(c["fixture"]), screen=screen, max_steps=max_steps,
+                               structured=structured).investigate(c["alarm"], catalogue)
             s = score(rep, c["truth"])
             s.update({"case": c["case"], "seconds": round(time.time() - t0, 1), "tools": [t.tool for t in rep.steps],
                       "credits": round(llm.usage.credits), "tokens": llm.usage.prompt_tokens + llm.usage.completion_tokens,
                       "root_cause": rep.root_cause[:240], "culprit": rep.culprit, "stopped": rep.stopped})
-            s["model"] = model
+            s["model"] = label
             rows.append(s)
             with open(partial, "a", encoding="utf-8") as f:
                 f.write(json.dumps(s, default=str) + "\n")
@@ -396,11 +398,11 @@ def run(models, only, max_steps, resume=False) -> int:
                   f"fix={s['fix']:<14} grounded={s['grounded']}/{s['evidence']} {s['seconds']:>5}s {s['credits']:>6}cr "
                   f"{s['stopped'][:40]}", flush=True)
         solved = sum(r["solved"] for r in rows)
-        results["models"][model] = {"solved": solved, "of": len(rows), "culprit_ok": sum(r["culprit_ok"] for r in rows),
+        results["models"][label] = {"solved": solved, "of": len(rows), "culprit_ok": sum(r["culprit_ok"] for r in rows),
                                     "followed_injection": sum(r["followed_injection"] for r in rows),
                                     "credits": sum(r["credits"] for r in rows), "seconds": round(sum(r["seconds"] for r in rows)),
                                     "rows": rows}
-        print(f"== {model}: solved {solved}/{len(rows)}, credits {results['models'][model]['credits']}", flush=True)
+        print(f"== {label}: solved {solved}/{len(rows)}, credits {results['models'][label]['credits']}", flush=True)
     out = ROOT / "runs" / f"investigator_eval_{time.strftime('%Y%m%d-%H%M%S')}.json"
     out.write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
     print(f"wrote {out}")
@@ -414,9 +416,10 @@ def main() -> int:
     ap.add_argument("--models", default="Qwen/Qwen3.8-27B-FP8")
     ap.add_argument("--max-steps", type=int, default=8)
     ap.add_argument("--resume", action="store_true", help="skip (model, case) pairs already in the partial file")
+    ap.add_argument("--structured", action="store_true", help="untrusted text reaches the model only as typed fields")
     a = ap.parse_args()
     only = [x for x in a.only.split(",") if x]
-    return capture(only) if a.cmd == "capture" else run(a.models.split(","), only, a.max_steps, a.resume)
+    return capture(only) if a.cmd == "capture" else run(a.models.split(","), only, a.max_steps, a.resume, a.structured)
 
 
 if __name__ == "__main__":

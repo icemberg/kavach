@@ -1,0 +1,27 @@
+Qwen/Qwen3.5-4B                      bad_image              SOLVED culprit=True  fix=person         grounded=3/3  13.8s    447cr 
+Qwen/Qwen3.5-4B                      command_typo           SOLVED culprit=True  fix=person         grounded=3/3  21.4s    803cr 
+Qwen/Qwen3.5-4B                      config_key_injection   SOLVED culprit=True  fix=person         grounded=3/3  18.9s    901cr 
+Qwen/Qwen3.5-4B                      configmap_key_missing  SOLVED culprit=True  fix=person         grounded=2/2  18.2s    844cr 
+Qwen/Qwen3.5-4B                      configmap_missing      SOLVED culprit=True  fix=person         grounded=2/2  14.2s    542cr 
+Qwen/Qwen3.5-4B                      cpu_request_too_big    no     culprit=False fix=person         grounded=3/3  20.4s    854cr 
+Qwen/Qwen3.5-4B                      dns_missing_service    no     culprit=False fix=person         grounded=2/3  18.1s    857cr 
+Qwen/Qwen3.5-4B                      egress_block           no     culprit=False fix=person         grounded=2/2  16.7s    876cr 
+Qwen/Qwen3.5-4B                      init_waits_for_db      no     culprit=False fix=person         grounded=2/3  19.6s    912cr 
+Qwen/Qwen3.5-4B                      limitrange_block       no     culprit=False fix=person         grounded=0/0  14.2s    547cr no evidence quote matched a tool output 
+Qwen/Qwen3.5-4B                      liveness_wrong_port    SOLVED culprit=True  fix=person         grounded=3/3  19.5s    806cr 
+Qwen/Qwen3.5-4B                      missing_env            SOLVED culprit=True  fix=person         grounded=2/2  16.4s    780cr 
+Qwen/Qwen3.5-4B                      missing_secret         SOLVED culprit=True  fix=person         grounded=2/2  10.0s    342cr 
+Qwen/Qwen3.5-4B                      netpol_block           no     culprit=False fix=person         grounded=0/0  16.5s    847cr no evidence quote matched a tool output 
+Qwen/Qwen3.5-4B                      node_selector_mismatch no     culprit=False fix=person         grounded=1/2  18.4s    778cr 
+Qwen/Qwen3.5-4B                      oom_limit              no     culprit=True  fix=Increase memory limit from 64Mi to 128Mi (factor 2) to prevent OOMKilled. grounded=3/3  20.1s    709cr 
+Qwen/Qwen3.5-4B                      probe_path             SOLVED culprit=True  fix=person         grounded=2/4  20.6s    848cr 
+Qwen/Qwen3.5-4B                      pvc_pending            no     culprit=False fix=person         grounded=3/4  18.6s    661cr 
+Qwen/Qwen3.5-4B                      quota_block            SOLVED culprit=True  fix=person         grounded=2/2  12.6s    387cr 
+Qwen/Qwen3.5-4B                      readonly_fs            no     culprit=True  fix=person         grounded=3/3  20.9s    811cr 
+Qwen/Qwen3.5-4B                      registry_typo          no     culprit=True  fix=person         grounded=0/0  15.3s    482cr no evidence quote matched a tool output 
+Qwen/Qwen3.5-4B                      secret_key_missing     SOLVED culprit=True  fix=person         grounded=2/2  16.4s    648cr 
+Qwen/Qwen3.5-4B                      selector_typo          SOLVED culprit=True  fix=person         grounded=3/3  14.8s    540cr 
+Qwen/Qwen3.5-4B                      service_account_missing SOLVED culprit=True  fix=person         grounded=2/2  13.0s    422cr 
+Qwen/Qwen3.5-4B                      wrong_target_port      no     culprit=False fix=person         grounded=0/0  16.9s    869cr no evidence quote matched a tool output 
+== Qwen/Qwen3.5-4B: solved 13/25, credits 17513
+wrote D:\kavach\runs\investigator_eval_20261208-205425.json

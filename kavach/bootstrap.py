@@ -75,11 +75,18 @@ class Settings:
     earn_after: int = 3
     autonomy_ledger: str = str(DATA / "autonomy.json")
     incident_memory: str = str(DATA / "incident_memory.jsonl")  # "" = keep in memory only
+    # Proof-gated learning of new fixes from what people do (kavach/learning.py). A learned fix is HIGH risk:
+    # a person approves every use. "" = keep in memory only; learn_fixes False = off.
+    learn_fixes: bool = True
+    learned_fixes: str = str(DATA / "learned_fixes.json")
     # LLM investigator for incidents the rule planner escalates or only guesses (kavach/investigator.py):
     # an open-weight model served by SIE; "" = off. It reads the cluster, never changes it.
     investigator_model: str = ""
     investigations_per_hour: int = 6
     investigator_max_steps: int = 8
+    # Untrusted text (logs, event and termination messages) reaches the investigator's model only as typed fields
+    # (kavach/safety/provenance.py): no channel for a prompt injection. Measured in docs/DETECTION_EVAL.md.
+    investigator_structured: bool = False
     # Kill-switch (kavach/redteam.py): while the last red-team run failed or is older than a day, every
     # change needs a person, whatever approval_mode says. Off in code (tests), on in deploy/config.json.
     guard_health_gate: bool = False
@@ -344,7 +351,8 @@ def build_investigator(settings: "Settings", cluster: ClusterPort, screen):
     from kavach.investigator import Investigator
 
     return Investigator(SieChat.from_env(settings.investigator_model), LiveReader(getattr(cluster, "in_cluster", False)),
-                        screen=screen, max_steps=settings.investigator_max_steps)
+                        screen=screen, max_steps=settings.investigator_max_steps,
+                        structured=settings.investigator_structured)
 
 
 def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sources, approval: ApprovalPort,
@@ -374,11 +382,20 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
         injection_screen=screen,
         investigator=investigator if investigator is not None else build_investigator(settings, cluster, screen),
         max_investigations_per_hour=settings.investigations_per_hour,
+        learner=_learner(settings),
     )
     controller.quarantine_grace_s = settings.quarantine_grace_s
     controller.proof_signer = build_proof_signer(settings)
     holder["c"] = controller
     return controller
+
+
+def _learner(settings: Settings):
+    if not settings.learn_fixes:
+        return None
+    from kavach.learning import FixLearner
+
+    return FixLearner(Path(settings.learned_fixes) if settings.learned_fixes else None)
 
 
 def _incident_memory(settings: Settings, sie: SiePort) -> IncidentMemory:

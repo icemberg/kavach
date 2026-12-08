@@ -42,3 +42,13 @@ def normal_traffic(ts: float = 1_700_000_000.0) -> List[FlowRecord]:
         flow("10.0.0.20", "10.0.0.30", 6379, ts),   # cart -> redis
         flow("10.0.0.66", "10.0.0.30", 6379, ts),   # batch -> redis (legit before compromise)
     ]
+
+
+@pytest.fixture(autouse=True)
+def _learner_in_memory(monkeypatch):
+    """The learner of new fixes (kavach/learning.py) keeps its file in the data folder: tests use memory only,
+    so one test's learned fixes never reach another test."""
+    import kavach.bootstrap as boot
+    from kavach.learning import FixLearner
+
+    monkeypatch.setattr(boot, "_learner", lambda settings: FixLearner(None) if settings.learn_fixes else None)
