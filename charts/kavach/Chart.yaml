@@ -4,8 +4,8 @@ description: >-
   Kavach, an on-call agent for Kubernetes: it detects, finds the cause, asks a person and proves each fix.
   Default mode is suggest (nothing in the cluster changes without a person).
 type: application
-version: 0.7.0
-appVersion: "0.7"
+version: 0.8.0
+appVersion: "0.8"
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/icemberg/kavach
 sources:

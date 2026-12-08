@@ -55,11 +55,11 @@ Pick the depth you want. None of these needs a Python install except the last.
 | Time | You need | Run | What you get |
 |---|---|---|---|
 | 30 s | any Python 3 | `python -I runs/demo-20261203-224901/proofs/fac6593c78ed/verify.py` | a recorded network fix checked again, offline and without Kavach: 102/102 attack flows denied, 0/5 benign flows cut |
-| 2 min | Docker | `docker run --rm -p 127.0.0.1:8766:8766 ghcr.io/icemberg/kavach:0.7 preview --host 0.0.0.0`, then open <http://127.0.0.1:8766> | the web console with stand-in scenes: run a scene, approve or reject the fix, read its receipt, try the Guard tools, and browse the recorded live runs. Accounts `viewer`, `operator`, `approver`, `admin`; password `Kavach-preview-2026` (preview only) |
+| 2 min | Docker | `docker run --rm -p 127.0.0.1:8766:8766 ghcr.io/icemberg/kavach:0.8 preview --host 0.0.0.0`, then open <http://127.0.0.1:8766> | the web console with stand-in scenes: run a scene, approve or reject the fix, read its receipt, try the Guard tools, and browse the recorded live runs. Accounts `viewer`, `operator`, `approver`, `admin`; password `Kavach-preview-2026` (preview only) |
 | about 15 min the first time, then 1 min | Docker with 8 GB of memory, minikube, kubectl | `./demo.sh` (Windows PowerShell: `.\demo.ps1`) | Kavach on a real cluster on your machine: it creates minikube with Cilium and Hubble, deploys the demo shop, starts the console and prints its address with a one-time password. Run the ten scenes and approve each fix. `./demo.sh stop` / `./demo.sh delete` when done |
 | 10 min | Python 3.12 | see [Quickstart](#quickstart) | everything: the CLI, the tests, the evaluations |
 
-The image is about 256 MB to download. To build it yourself instead: `docker build -t ghcr.io/icemberg/kavach:0.7 .` (a few minutes); `demo.sh` and `demo.ps1` do this on their own when they cannot download it. With `SIE_API_KEY` set in your shell, the live demo uses Superlinked SIE and the LLM investigator; without it, Kavach uses local stand-ins.
+The image is about 256 MB to download. To build it yourself instead: `docker build -t ghcr.io/icemberg/kavach:0.8 .` (a few minutes); `demo.sh` and `demo.ps1` do this on their own when they cannot download it. With `SIE_API_KEY` set in your shell, the live demo uses Superlinked SIE and the LLM investigator; without it, Kavach uses local stand-ins.
 
 ## Contents
 
@@ -305,8 +305,8 @@ node tests/e2e/console_e2e.mjs --python python           # browser test, headles
 ## Run Kavach inside the cluster
 
 ```bash
-docker build -t ghcr.io/icemberg/kavach:0.7 .               # Python 3.12, CPU only, 722 MB, non-root, read-only root fs
-minikube -p kavach image load ghcr.io/icemberg/kavach:0.7
+docker build -t ghcr.io/icemberg/kavach:0.8 .               # Python 3.12, CPU only, 722 MB, non-root, read-only root fs
+minikube -p kavach image load ghcr.io/icemberg/kavach:0.8
 kubectl create namespace kavach
 kubectl apply -f deploy/rbac.yaml -f deploy/kavach.yaml
 kubectl -n kavach create secret generic kavach-sie --from-literal=SIE_API_KEY=<your key>   # optional
