@@ -286,6 +286,12 @@ def digest_tool_output(tool: str, out: Any, trusted: Set[str]) -> Any:
     """The untrusted parts of a read tool's output, typed; trusted API fields unchanged."""
     if isinstance(out, (dict, list)) and tool not in ("get_logs", "get_events"):
         out = _without_commands(out)
+    if tool == "error_summary" and isinstance(out, dict):
+        d = dict(out)
+        d["services_with_errors"] = [
+            {**r, "most_common": ["; ".join(digest_lines([re.sub(r"^x\d+ ", "", f)], trusted, "line")) for f in r.get("most_common", [])]}
+            for r in out.get("services_with_errors", [])]
+        return d
     if tool == "get_logs":
         text = out if isinstance(out, str) else "\n".join(map(str, out)) if isinstance(out, list) else str(out)
         return "\n".join(digest_lines(text.splitlines(), trusted, "log"))
@@ -311,6 +317,9 @@ def trusted_part(tool: str, out: Any) -> Any:
     """What a tool output contributes to the trusted names: everything but the untrusted text."""
     if tool in ("get_logs", "get_events"):
         return None
+    if tool == "error_summary" and isinstance(out, dict):
+        return {"services": [r.get("service") for r in out.get("services_with_errors", [])],
+                "quiet": out.get("services_without_errors", [])}
     if isinstance(out, (dict, list)):
         out = _without_commands(out)  # a command's script is not trusted, only its programs and paths
     if tool == "describe_pod" and isinstance(out, dict):

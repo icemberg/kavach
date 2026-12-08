@@ -243,3 +243,99 @@ class LiveReader:
         lr = [{"limitrange": r.metadata.name, "limits": [x.to_dict() for x in r.spec.limits or []]}
               for r in self.core.list_namespaced_limit_range(namespace).items]
         return {"resource_quotas": q, "limit_ranges": lr}
+
+    # ------------------------------------------------------------------ wide views (kavach/diagnostics.py)
+    def _pod_rows(self, namespace: str) -> List[Dict[str, Any]]:
+        rows = []
+        for p in self.core.list_namespaced_pod(namespace).items:
+            sts = p.status.container_statuses or []
+            rows.append({"name": p.metadata.name, "labels": dict(p.metadata.labels or {}), "phase": p.status.phase,
+                         "ready": bool(sts) and all(s.ready for s in sts), "node": p.spec.node_name or "",
+                         "containers": [{"name": c.name, "ports": [{"name": cp.name, "containerPort": cp.container_port,
+                                                                    "protocol": cp.protocol} for cp in c.ports or []]}
+                                        for c in p.spec.containers]})
+        return rows
+
+    def check_service_wiring(self, namespace: str) -> Dict[str, Any]:
+        from kavach.diagnostics import service_wiring
+
+        services = []
+        for s in self.core.list_namespaced_service(namespace).items:
+            ready = None
+            try:
+                ep = self.core.read_namespaced_endpoints(s.metadata.name, namespace)
+                ready = sum(len(sub.addresses or []) for sub in ep.subsets or [])
+            except Exception:  # noqa: BLE001 - no Endpoints object: unknown
+                pass
+            services.append({"name": s.metadata.name, "selector": dict(s.spec.selector or {}), "ready_endpoints": ready,
+                             "ports": [{"name": sp.name or "", "port": sp.port, "protocol": sp.protocol,
+                                        "targetPort": sp.target_port if sp.target_port is not None else sp.port}
+                                       for sp in s.spec.ports or []]})
+        return service_wiring(services, self._pod_rows(namespace))
+
+    def node_health(self) -> Dict[str, Any]:
+        import datetime as _dt
+
+        from kavach.diagnostics import node_health
+
+        leases = {}
+        try:
+            from kubernetes import client as _c
+
+            for lease in _c.CoordinationV1Api().list_namespaced_lease("kube-node-lease").items:
+                if lease.spec.renew_time:
+                    leases[lease.metadata.name] = int((_dt.datetime.now(_dt.timezone.utc) - lease.spec.renew_time).total_seconds())
+        except Exception:  # noqa: BLE001 - heartbeats are optional detail
+            pass
+        nodes = []
+        for n in self.core.list_node().items:
+            conds = {c.type: c.status for c in n.status.conditions or []}
+            ready = next((c for c in n.status.conditions or [] if c.type == "Ready"), None)
+            nodes.append({"name": n.metadata.name, "ready": conds.get("Ready", "Unknown"), "conditions": conds,
+                          "ready_reason": (ready.reason if ready is not None and ready.status != "True" else ""),
+                          "unschedulable": bool(n.spec.unschedulable), "heartbeat_age_s": leases.get(n.metadata.name),
+                          "taints": [f"{t.key}={t.value}:{t.effect}" for t in n.spec.taints or []]})
+        system = []
+        for p in self.core.list_namespaced_pod("kube-system").items:
+            sts = p.status.container_statuses or []
+            system.append({"name": p.metadata.name, "node": p.spec.node_name or "", "phase": p.status.phase,
+                           "ready": bool(sts) and all(s.ready for s in sts)})
+        return node_health(nodes, system)
+
+    def resource_usage(self, namespace: str) -> Dict[str, Any]:
+        from kubernetes import client as _c
+
+        from kavach.adapters.k8s_sources import cpu_cores, memory_mib
+        from kavach.diagnostics import resource_usage
+
+        usage = {}
+        try:
+            for item in _c.CustomObjectsApi().list_namespaced_custom_object("metrics.k8s.io", "v1beta1", namespace, "pods")["items"]:
+                cs = item.get("containers", [])
+                usage[item["metadata"]["name"]] = (sum(cpu_cores(c["usage"]["cpu"]) for c in cs) * 1000,
+                                                   sum(memory_mib(c["usage"]["memory"]) for c in cs))
+        except Exception:  # noqa: BLE001 - no metrics-server: limits only
+            pass
+        rows = []
+        for p in self.core.list_namespaced_pod(namespace).items:
+            req = [c.resources.requests or {} for c in p.spec.containers]
+            lim = [c.resources.limits or {} for c in p.spec.containers]
+            cpu, mem = usage.get(p.metadata.name, (None, None))
+            rows.append({"pod": p.metadata.name, "cpu_m": round(cpu) if cpu is not None else None,
+                         "cpu_request_m": round(sum(cpu_cores(r.get("cpu")) for r in req) * 1000) or None,
+                         "cpu_limit_m": round(sum(cpu_cores(x.get("cpu")) for x in lim) * 1000) or None,
+                         "mem_mi": round(mem, 1) if mem is not None else None,
+                         "mem_limit_mi": round(sum(memory_mib(x.get("memory")) for x in lim), 1) or None})
+        return resource_usage(rows)
+
+    def error_summary(self, namespace: str) -> Dict[str, Any]:
+        from kavach.diagnostics import error_summary
+
+        logs = {}
+        for p in self.core.list_namespaced_pod(namespace).items[:40]:
+            try:
+                logs[p.metadata.name] = self.core.read_namespaced_pod_log(p.metadata.name, namespace, tail_lines=200,
+                                                                          container=p.spec.containers[0].name)
+            except Exception:  # noqa: BLE001 - a pod without logs yet
+                continue
+        return error_summary(logs)

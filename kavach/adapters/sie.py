@@ -92,7 +92,11 @@ def http_transport(base_url: str, api_key: str) -> Transport:
                 if e.code in (429, 503) and retry and time.time() + float(retry) <= deadline:
                     time.sleep(float(retry))
                     continue
-                raise SieUnavailable(f"HTTP {e.code} {code}") from None
+                try:  # the reason, e.g. a request longer than the model's context window (found 2026-12-09)
+                    detail = e.read().decode("utf-8", "replace")[:200]
+                except Exception:  # noqa: BLE001
+                    detail = ""
+                raise SieUnavailable(f"HTTP {e.code} {code} {detail}".strip()) from None
             except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError) as e:
                 # OSError covers socket.timeout (not a TimeoutError on Python 3.8), connection resets
                 # and refused connections; ValueError a body that is not JSON. All mean: fall back.

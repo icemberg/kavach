@@ -430,21 +430,22 @@ pres.addSection({ title: "Results and next steps" });
     [{ text: "Qwen3.5-4B alone", options: { color: LIGHT } }, { text: `${D.small.solved}/${D.small.of}`, options: { color: RED, bold: true } }, { text: D.small.credits.toLocaleString("en-US"), options: { color: RED } }]],
   { x: 0.6, y: 1.9, w: 5.9, colW: [3.5, 1.1, 1.3], fontSize: 14, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
     rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
-  const rows = [["Runtime, admission, scheduling, startup", `${[cat("runtime"), cat("admission"), cat("scheduling"), cat("startup")].join(" · ")}`],
-    ["Service routing", cat("service")], ["Node services, performance, code", `${[cat("infrastructure"), cat("performance"), cat("codedefect")].join(" · ")}`]];
-  s.addTable([[{ text: `PUBLIC BENCHMARK: ${b.solved}/${b.of} SOLVED`, options: head }, { text: "SOLVED", options: head }],
+  const rows = [["Admission, node components", `${[cat("admission"), cat("infrastructure")].join(" · ")}`],
+    ["Runtime, service routing, startup, scheduling", `${[cat("runtime"), cat("service"), cat("startup"), cat("scheduling")].join(" · ")}`],
+    ["Performance, code defects", `${[cat("performance"), cat("codedefect")].join(" · ")}`]];
+  s.addTable([[{ text: `PUBLIC BENCHMARK, HELD-OUT SET: ${b.solved}/${b.of}`, options: head }, { text: "SOLVED", options: head }],
     ...rows.map(([a, v]) => [{ text: a, options: { color: LIGHT } }, { text: v, options: { color: BRONZE, bold: true } }])],
   { x: 6.8, y: 1.9, w: 5.9, colW: [3.8, 2.1], fontSize: 14, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
     rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
-  txt(s, "The small model was worse and more expensive, so Kavach keeps the 27B model. The benchmark shows where tools are still missing: node services, metrics and source code.",
+  txt(s, "The small model was worse and more expensive, so Kavach keeps the 27B model. On 40 public cases it never saw, the investigator names the right component in 34 and solves 24; it does not read source code yet.",
     0.6, 4.6, 12.1, 0.8, { size: 16, color: MUTED });
-  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
+  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
 }
 {
   const s = slide("Results and next steps", "Next steps", "What we build next",
     "Four next steps, in this order. They are plans, not results: each one will be measured the same way as everything else in this deck, and reported only with its run files.");
-  const next = [["1", "Tools for what the benchmark showed", "Read node services (kubelet, kube-proxy), metrics and latency, so the investigator is not blind to infrastructure and performance faults."],
-    ["2", "Compare all Services at once", "Service routing faults failed because the investigator read one Service per step. One tool that compares every Service's ports and selector with its pods."],
+  const next = [["1", "Read the code path of an error", "Code defects are still 0/5: map a stack trace or an error line to the source file and the change that caused it."],
+    ["2", "Follow latency across services", "Performance faults are 1/5: the views show which services are slow, not which call path makes them slow."],
     ["3", "More fixes to learn", "Learned fixes work for quotas today. Next: limit ranges, probe ports and Service selectors, each with its own live check."],
     ["4", "Try it online", "The console preview as a hosted page, so anyone can try it without Docker."]];
   next.forEach(([n, h, p], i) => {

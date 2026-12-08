@@ -228,3 +228,17 @@ def test_a_shortened_quote_is_grounded_only_when_every_part_is_there():
     assert not _found('"readiness": null, "ports": [] ... "name": "httpd", "image": "busybox:1.36"', seen)  # wrong order
     assert not _found("busybox ... null", seen)  # fragments too short to mean anything
     assert _found('"image": "busybox:1.36"', seen) and not _found("", seen)
+
+
+def test_old_tool_answers_are_shortened_to_stay_inside_the_context_window():
+    """Found on the public benchmark (2026-12-09): the model's window is 8,192 tokens; after about six tool answers SIE
+    refused the request (prompt + answer > context) before the model could conclude."""
+    llm = FakeLLM([])
+    llm.max_tokens = 1500
+    inv = Investigator(llm, FixtureReader({}), context_tokens=8192)
+    big = json.dumps({"problems": ["node w2: kube-proxy on this node: inactive (dead)"], "nodes": ["x" * 9000]})
+    msgs = [{"role": "system", "content": "s"}] + [{"role": "tool", "tool_call_id": str(i), "content": big} for i in range(4)]
+    assert inv._fit(msgs, [])
+    assert json.loads(msgs[1]["content"])["problems"] == ["node w2: kube-proxy on this node: inactive (dead)"]
+    assert msgs[-1]["content"] == big and msgs[-2]["content"] == big   # the two newest answers stay whole
+    assert len(json.dumps(msgs)) <= (8192 - 1500 - 400) * Investigator.CHARS_PER_TOKEN

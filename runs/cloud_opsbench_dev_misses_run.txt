@@ -1,0 +1,17 @@
+admission_47           no     comp=False type=False grounded=4/5  25.4s   559cr | namespace/boutique namespace_service_quota_exceeded <- Service/currencyservice
+codedefect_18          no     comp=False type=False grounded=2/4  27.8s   624cr | app/checkoutservice code_missing_parameter <- Pod/redis-cart-64b9db6f79-8lpt4
+codedefect_71          no     comp=True  type=False grounded=2/4  25.8s   539cr | app/productcatalogservice code_missing_parameter <- Deployment/productcatalogservice
+codedefect_20          no     comp=True  type=False grounded=3/3  25.8s   710cr | app/checkoutservice code_excessive_file_reads <- Deployment/checkoutservice
+codedefect_51          no     comp=True  type=False grounded=4/4  13.8s   328cr | app/frontend code_excessive_file_reads <- Deployment/frontend
+codedefect_77          no     comp=True  type=False grounded=3/5  33.6s   642cr | app/productcatalogservice code_wrong_return <- Deployment/productcatalogservice
+infrastructure_12      SOLVED comp=True  type=True  grounded=2/6  16.8s   351cr | node/worker-02 kube_proxy_unavailable <- node/worker-02
+infrastructure_11      SOLVED comp=True  type=True  grounded=3/5  19.8s   432cr | node/worker-01 kube_proxy_unavailable <- node/worker-01
+infrastructure_14      SOLVED comp=True  type=True  grounded=2/4  17.2s   434cr | node/worker-02 kube_proxy_unavailable <- node/worker-02
+performance_21         no     comp=True  type=False grounded=5/5  28.4s   651cr | app/shippingservice pod_network_delay <- Deployment/shippingservice
+performance_16         no     comp=False type=True  grounded=4/5  31.0s   718cr | app/emailservice pod_network_delay <- Deployment/cartservice
+performance_25         no     comp=False type=True  grounded=2/3  28.0s   680cr | node/worker-02 node_network_delay <- Deployment/productcatalogservice
+scheduling_112         SOLVED comp=True  type=True  grounded=5/5  23.7s   618cr | app/adservice pod_anti_affinity_conflict <- Deployment/adservice
+service_41             SOLVED comp=True  type=True  grounded=2/4  16.5s   335cr | app/checkoutservice service_selector_mismatch <- Service/checkoutservice
+startup_42             no     comp=False type=False grounded=0/0  18.6s   543cr | app/adservice missing_image_pull_secret <- ?/?
+== Qwen/Qwen3.8-27B-FP8+structured: solved 5/15, JRA 5, component 10, credits 8164, by category {'admission': [0, 1], 'codedefect': [0, 5], 'infrastructure': [3, 3], 'performance': [0, 3], 'scheduling': [1, 1], 'service': [1, 1], 'startup': [0, 1]}
+wrote D:\kavach\runs\cloud_opsbench_eval_20261209-013019.json

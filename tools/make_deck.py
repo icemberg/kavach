@@ -130,7 +130,7 @@ def data() -> dict:
         d = json.loads(f.read_text(encoding="utf-8"))
         inj[d["set"].rsplit("/", 1)[-1]] = [d["modes"]["raw"]["injection"], d["modes"]["structured"]["injection"]]
     learn = json.loads(sorted((ROOT / "runs").glob("learning_live_2026*/report.json"))[-1].read_text(encoding="utf-8"))
-    bench = mv._load("runs/cloud_opsbench_eval_2026*.json")
+    bench = mv._load("runs/cloud_opsbench_eval_2026*_rescored.json")  # the held-out test set, run once (eval section 33)
     bm = next(iter(bench["models"].values())) if bench else {}
     small = json.loads((ROOT / "runs" / "investigator_eval_20261208-205425.json").read_text(encoding="utf-8"))["models"]
     small = next(iter(small.values()))

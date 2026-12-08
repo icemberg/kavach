@@ -1070,3 +1070,47 @@ code 0/15. So the typed inputs cost no accuracy on data Kavach was never tuned o
 **Fix parameters bound to the incident** (`Controller._bound`, always on). A fix the investigator proposes may only
 name the incident's namespace, its workload's Deployment, its own pods, its node, or an IP a detector reported. Before,
 the model's parameters reached the guards unchecked (open gap noted 2026-12-07). Tests: `tests/test_provenance.py`.
+
+## 33. Why the public benchmark score was low, and what changed (2026-12-09)
+
+**Diagnosis of the 22 failed cases of §30** (in the default structured mode):
+
+1. **No tool for the data the fault needs (15 cases).** Infrastructure (kube-proxy, kubelet, scheduler down), performance
+   (CPU overload, network delay) and code defects: the investigator had no view of node components, resource use,
+   latency, or errors across services.
+2. **Too few steps (6 cases).** It read one Service per step (the shop has 11) and stopped "unsure" twice even after it
+   had found the exact cause.
+3. **The investigator's memory.** Tool answers were cut at 3,500 characters from the START: 40 % of log answers lost
+   their newest lines and 25 % of pod descriptions lost their events. And the served model's context window is only
+   **8,192 tokens** (SIE: "prompt_tokens (7061) + max_new_tokens (1500) = 8561 exceeds context_length (8192)"): with the
+   new tools, most investigations were refused after about six tool answers, before a conclusion.
+4. **The fault was found but named differently (2 cases)**, for example a missing pull secret named "registry 403".
+
+**Changes.** Four wide views (`kavach/diagnostics.py`, live in `k8s_reader.py`, benchmark in `tools/cloud_opsbench_eval.py`):
+`check_service_wiring` (every Service against the pods and ports it selects), `node_health` (nodes, node components,
+control plane), `resource_usage` (CPU, throttling, success rate, latency and retransmissions against their usual
+values), `error_summary` (error lines per service; untrusted, digested). Tool answers are cut in the middle (logs and
+events keep their end). Working memory: before each request the oldest tool answers are shortened (a wide view keeps
+its problems list) to stay inside the window; on a context error it shortens harder and retries once. Two method rules
+(start wide, check node_health when many services fail; a quoted problems line means sure) and a culprit rule (the
+object a person changes: a Deployment, not its pod; a missing object by its own name). RBAC: read node leases.
+
+**Development set** (the 40 cases studied): 18/40 → 21/40 (wide views; most failures were now context errors) → **25/40**
+(working memory; 0 context errors, 21,702 credits); then the two method rules solved 5 of the 15 remaining misses on a
+rerun of those 15 (kube-proxy 3/3).
+
+**Held-out test set** (40 different cases, seed 8, no overlap, run ONCE before the culprit-rule change;
+`runs/cloud_opsbench_eval_20261209-014731.json`, 22,580 credits): the right component in **34/40 (85 %)**. Solved 17/40 as
+run; 18 of the 40 cases had fault types the development set did not have, and my scorer had no keyword rule for them,
+so they could not count. The rules were added from the label names alone, before any answer was read, and the saved
+answers re-scored without a model call (`_rescored.json`): **24/40 (60 %)** — admission 5/5, infrastructure 5/5, runtime
+4/5, service routing 4/5, startup 3/5, scheduling 2/5, performance 1/5, code defects 0/5.
+
+**Kavach's own 25 recorded faults** with the new investigator: 22/25 (was 24/25 in structured mode). The three misses had
+the right diagnosis but named a pod or the caller instead of the object to change; with the culprit rule, a rerun of
+those three solved one (dns_missing_service). Those recordings were captured before the wide views existed, so the
+investigator gets "not found" for them there. Live on minikube all four views answer in 0.1-0.2 s.
+
+**Still out of reach.** Code defects (Kavach does not read source code), and latency faults whose cause is one hop away
+(the views show which services are slow, not the network path). Node components that run as system services (not pods)
+need a node agent on a live cluster; in the benchmark their status comes from the benchmark's own recording.

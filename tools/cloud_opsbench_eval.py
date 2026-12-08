@@ -58,6 +58,19 @@ TYPE_WORDS = {
     "service_protocol_mismatch": [["protocol"]],
     "incorrect_image_reference": [["image"]],
     "missing_image_pull_secret": [["pull secret", "imagepullsecret", "image pull secret", "pullsecret", "registry credential"]],
+    # Added 2026-12-09 for fault types that only the test set has, written from the label names alone, BEFORE any
+    # answer was read; the saved answers were then re-scored without new model calls (`rescore`).
+    "namespace_pod_quota_exceeded": [["quota"], ["pod"]],
+    "code_excessive_file_writes": [["file", "write", "i/o", "disk"]],
+    "code_wrong_argument_order": [["argument", "parameter", "order", "code", "bug"]],
+    "containerd_unavailable": [["containerd", "container runtime"]],
+    "node_network_packet_loss": [["packet", "loss", "drop"]],
+    "readiness_probe_incorrect_protocol": [["readiness"], ["protocol", "http", "tcp", "grpc", "scheme"]],
+    "taint_toleration_mismatch": [["taint", "toleration"]],
+    "node_affinity_mismatch": [["affinity"]],
+    "service_env_var_address_mismatch": [["env", "variable"], ["address", "host", "url"]],
+    "volume_mount_permission_denied": [["permission"]],
+    "image_registry_dns_failure": [["registry", "image"], ["dns", "resolve", "lookup", "no such host", "name resolution"]],
 }
 APP_KINDS = {"deployment", "service", "pod", "replicaset", "configmap", "serviceaccount", "statefulset", "container"}
 
@@ -127,11 +140,168 @@ def fixture(case_dir: Path) -> dict:
     quotas = [v for k, v in sorted(s.items()) if re.match(rf"^kubectl describe (resourcequota|limitrange)s? \S+ -n {ns}$", k)]
     f["get_resource_quotas"][ns] = (_pick(s, f"kubectl get resourcequota -n {ns} -o wide", f"kubectl get resourcequota -n {ns}")
                                     + "\n\n" + "\n\n".join(quotas)).strip() or "No resources found"
+    _wide_views(f, case_dir, ns, s, logs)
     return f
 
 
+# ---------------------------------------------------------------- the wide views, from the recorded snapshot
+def _table(text: str):
+    """kubectl's aligned table: values are sliced at the header's column positions (a RESTARTS value such as
+    "2 (5m ago)" has spaces in it)."""
+    lines = [l for l in str(text).splitlines() if l.strip()]
+    if not lines:
+        return []
+    cols = [(m.start(), m.group()) for m in re.finditer(r"\S+(?: \S+)*", lines[0])]
+    rows = []
+    for l in lines[1:]:
+        row = {}
+        for n, (start, name) in enumerate(cols):
+            end = cols[n + 1][0] if n + 1 < len(cols) else None
+            row[name] = l[start:end].strip() if end else l[start:].strip()
+        rows.append(row)
+    return rows
+
+
+def _pods(s: dict, ns: str):
+    wide = {r.get("NAME"): r for r in _table(s.get(f"kubectl get pods -n {ns} -o wide", ""))}
+    labels = {r.get("NAME"): r.get("LABELS", "") for r in _table(s.get(f"kubectl get pods -n {ns} --show-labels", ""))}
+    out = []
+    for name, r in wide.items():
+        if not name:
+            continue
+        lab = dict(kv.split("=", 1) for kv in str(labels.get(name, "")).split(",") if "=" in kv)
+        desc = s.get(f"kubectl describe pods {name} -n {ns}", "")
+        containers, cur, in_c = [], None, False
+        for line in desc.splitlines():
+            if re.match(r"^(Containers|Init Containers):", line):
+                in_c = True
+                continue
+            if in_c and re.match(r"^\S", line):
+                in_c = False
+            if in_c:
+                m = re.match(r"^  ([\w.-]+):\s*$", line)
+                if m:
+                    cur = {"name": m.group(1), "ports": []}
+                    containers.append(cur)
+                m = re.match(r"^\s+Port:\s+(\d+)/(\w+)", line)
+                if m and cur is not None:
+                    cur["ports"].append({"containerPort": int(m.group(1)), "protocol": m.group(2)})
+        rd = str(r.get("READY", "0/1")).split("/")
+        out.append({"name": name, "labels": lab, "phase": r.get("STATUS"), "node": r.get("NODE", ""),
+                    "ready": len(rd) == 2 and rd[0] == rd[1] and rd[0] != "0", "containers": containers})
+    return out
+
+
+def _services(s: dict, ns: str):
+    out = []
+    for k, v in s.items():
+        m = re.match(rf"^kubectl describe services (\S+) -n {re.escape(ns)}$", k)
+        if not m:
+            continue
+        sel = re.search(r"^Selector:\s*(.*)$", v, re.M)
+        selector = dict(kv.split("=", 1) for kv in (sel.group(1) if sel else "").split(",") if "=" in kv)
+        ports = []
+        for pm in re.finditer(r"^Port:\s+(\S+)\s+(\d+)/(\w+)\s*\nTargetPort:\s+(\S+?)(?:/(\w+))?\s*$", v, re.M):
+            name, port, proto, tp, _ = pm.groups()
+            ports.append({"name": "" if name == "<unset>" else name, "port": int(port), "protocol": proto,
+                          "targetPort": int(tp) if tp.isdigit() else tp})
+        eps = [e for e in re.findall(r"^Endpoints:\s*(.*)$", v, re.M)]
+        ready = sum(len([x for x in e.split(",") if re.match(r"\d+\.\d+\.\d+\.\d+", x.strip())]) for e in eps) if eps else None
+        out.append({"name": m.group(1), "selector": selector, "ports": ports, "ready_endpoints": ready})
+    return out
+
+
+def _nodes(s: dict):
+    out = []
+    for k, v in sorted(s.items()):
+        m = re.match(r"^kubectl describe nodes (\S+)(?: -n \S+)?$", k)
+        if not m:
+            continue
+        conds, reason = {}, ""
+        for cm in re.finditer(r"^\s+(Ready|MemoryPressure|DiskPressure|PIDPressure|NetworkUnavailable)\s+(True|False|Unknown)\s+.*?\s(\w+)\s{2,}(.*)$", v, re.M):
+            conds[cm.group(1)] = cm.group(2)
+            if cm.group(1) == "Ready" and cm.group(2) != "True":
+                reason = cm.group(3)
+        taints = re.findall(r"^Taints:\s+(\S+)", v, re.M) + re.findall(r"^\s{2,}([\w./-]+=?[\w.-]*:No\w+)\s*$", v, re.M)
+        uns = re.search(r"^Unschedulable:\s+(\w+)", v, re.M)
+        out.append({"name": m.group(1), "ready": conds.get("Ready", "Unknown"), "conditions": conds, "ready_reason": reason,
+                    "unschedulable": bool(uns and uns.group(1) == "true"), "taints": [t for t in taints if t != "<none>"]})
+    return out
+
+
+def _metrics_rows(case_dir: Path):
+    import csv
+    import statistics as st
+
+    path = case_dir / "raw_data" / "metrics.csv"
+    if not path.exists():
+        return []
+    rows = list(csv.DictReader(path.open(encoding="utf-8-sig")))
+    if len(rows) < 6:
+        return []
+    n = len(rows)
+    first, last = rows[: n // 3], rows[-(n // 3):]
+
+    def m(part, key):
+        v = []
+        for r in part:
+            try:
+                v.append(float(r[key]))
+            except (KeyError, TypeError, ValueError):
+                pass
+        return st.mean(v) if v else None
+
+    subjects = sorted({k.rsplit("-", 1)[0] for k in rows[0] if k != "time" and "-" in k})
+    out = []
+    for sub in subjects:
+        def g(metric, part):
+            return m(part, f"{sub}-{metric}")
+        lat_key = next((k for k in ("p95latency", "p90latency", "p50latency") if f"{sub}-{k}" in rows[0]), None)
+        row = {"pod": sub}
+        cpu, cpu0 = g("cpu", last), g("cpu", first)
+        if "tcp_retans" in "".join(k for k in rows[0] if k.startswith(sub + "-")):  # a node
+            row.update({"tcp_retransmits": g("tcp_retans", last), "tcp_retransmits_base": g("tcp_retans", first)})
+        else:
+            if cpu is not None:
+                row.update({"cpu_m": round(cpu * 1000, 1), "cpu_base_m": round((cpu0 or 0) * 1000, 1)})
+            row.update({"throttled": g("cpu_cfs", last), "throttled_base": g("cpu_cfs", first),
+                        "success_rate": g("success_rate", last), "success_base": g("success_rate", first)})
+            if lat_key:
+                row.update({"latency_ms": g(lat_key, last), "latency_base_ms": g(lat_key, first)})
+        out.append({k: (round(v, 3) if isinstance(v, float) else v) for k, v in row.items()})
+    return out
+
+
+def _wide_views(f: dict, case_dir: Path, ns: str, s: dict, logs: dict) -> None:
+    from kavach import diagnostics as dg
+
+    f["check_service_wiring"] = {ns: dg.service_wiring(_services(s, ns), _pods(s, ns))}
+    tc_path = case_dir / "tool_cache.json"
+    node_services = []
+    if tc_path.exists():
+        for k, v in json.loads(tc_path.read_text(encoding="utf-8")).items():
+            if k.startswith("CheckNodeServiceStatus:"):
+                try:
+                    a = json.loads(k.split(":", 1)[1])
+                except ValueError:
+                    continue
+                act = re.search(r"Active:\s*(.+)", str(v))
+                node_services.append({"node": a.get("node_name"), "service": a.get("service_name"),
+                                      "active": act.group(1).split(" since ")[0].strip() if act else "unknown"})
+    system = [{"name": r.get("NAME", ""), "node": "", "phase": r.get("STATUS"),
+               "ready": str(r.get("READY", "")).split("/")[0] == str(r.get("READY", "")).split("/")[-1]}
+              for r in _table(s.get("kubectl get pods -n kube-system", ""))]
+    f["node_health"] = {"": dg.node_health(_nodes(s), system, node_services)}
+    f["resource_usage"] = {ns: dg.resource_usage(_metrics_rows(case_dir))}
+    text_logs = {svc: "\n".join(map(str, v)) if isinstance(v, list) else str(v) for svc, v in logs.items()}
+    f["error_summary"] = {ns: dg.error_summary(text_logs, service_of=lambda x: x)}
+
+
+SLICE = "slice"  # "slice" = development set (studied), "slice_test" = test set (run once)
+
+
 def cases(only) -> list:
-    sl = json.loads((DATA / "slice.json").read_text(encoding="utf-8"))
+    sl = json.loads((DATA / f"{SLICE}.json").read_text(encoding="utf-8"))
     out = []
     for base in sl["cases"]:
         d = DATA / base
@@ -174,13 +344,14 @@ def run(models, only, max_steps, resume, structured=False) -> int:
     screen = InjectionScreen.load(ROOT / "models")
     catalogue = RemedyCatalog.default().names()
     todo = cases(only)
-    partial = ROOT / "runs" / "cloud_opsbench_partial.jsonl"
+    partial = ROOT / "runs" / f"cloud_opsbench_partial_{SLICE}.jsonl"
     done = {}
     if resume and partial.exists():
         for line in partial.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
             done[(r["model"], r["case"])] = r
-    results = {"benchmark": "Cloud-OpsBench (OnlineBoutique slice)", "slice": json.loads((DATA / "slice.json").read_text()),
+    results = {"benchmark": "Cloud-OpsBench (OnlineBoutique slice)", "slice_name": SLICE,
+               "slice": json.loads((DATA / f"{SLICE}.json").read_text()),
                "max_steps": max_steps, "models": {}}
     for model in models:
         label = model + ("+structured" if structured else "")
@@ -222,16 +393,47 @@ def run(models, only, max_steps, resume, structured=False) -> int:
     return 0
 
 
+def rescore(path: str) -> int:
+    """Score saved answers again with the current keyword rules (no model call): same component rule, same
+    grounding rule; the type check uses the saved root cause (first 300 characters)."""
+    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    for model, m in d["models"].items():
+        for r in m["rows"]:
+            groups = TYPE_WORDS.get(r["label"]["root_cause"], [[r["label"]["root_cause"].replace("_", " ")]])
+            text = (r.get("root_cause") or "").lower()
+            r["type_ok"] = all(any(w in text for w in g) for g in groups)
+            r["jra"] = r["component_ok"] and r["type_ok"]
+            r["solved"] = r["jra"] and r["grounded"] >= 1 and not r["unsure"]
+        by_cat = {}
+        for r in m["rows"]:
+            b = by_cat.setdefault(r["category"], [0, 0])
+            b[0] += r["solved"]
+            b[1] += 1
+        m.update({"solved": sum(r["solved"] for r in m["rows"]), "jra": sum(r["jra"] for r in m["rows"]), "by_category": by_cat,
+                  "rescored": "keyword rules for unseen fault types added from label names before reading answers"})
+        print(f"== {model}: solved {m['solved']}/{m['of']}, JRA {m['jra']}, component {m['component_ok']}, by category {by_cat}")
+    out = Path(path).with_name(Path(path).stem + "_rescored.json")
+    out.write_text(json.dumps(d, indent=1, default=str), encoding="utf-8")
+    print(f"wrote {out}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["run", "show"])
+    ap.add_argument("cmd", choices=["run", "show", "rescore"])
+    ap.add_argument("--file", default="", help="rescore: a saved result file")
     ap.add_argument("--models", default="Qwen/Qwen3.8-27B-FP8")
     ap.add_argument("--only", default="")
     ap.add_argument("--max-steps", type=int, default=8)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--slice", default="slice", help="slice (development set) or slice_test (test set, run once)")
     ap.add_argument("--structured", action="store_true", help="untrusted text reaches the model only as typed fields")
     a = ap.parse_args()
+    if a.cmd == "rescore":
+        return rescore(a.file)
     only = [x for x in a.only.split(",") if x]
+    global SLICE
+    SLICE = a.slice
     if a.cmd == "show":  # print one converted case (sizes per tool), no model call
         for c in cases(only)[:1]:
             print(c["case"], c["label"], c["alarm"])

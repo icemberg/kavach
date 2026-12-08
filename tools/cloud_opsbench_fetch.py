@@ -21,7 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "external" / "cloud_opsbench"
 BASE = "https://huggingface.co/datasets/LLM4Ops/Cloud-OpsBench/resolve/main/"
-FILES = ("metadata.json", "raw_data/k8s_states.json", "raw_data/logs.json", "raw_data/alert.json", "tool_cache.json")
+FILES = ("metadata.json", "raw_data/k8s_states.json", "raw_data/logs.json", "raw_data/alert.json", "tool_cache.json",
+         "raw_data/metrics.csv")  # metrics.csv: only some cases have it (CPU and latency series)
 
 
 def get(path: str) -> bytes:
@@ -41,6 +42,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--per-category", type=int, default=5)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--name", default="slice", help="slice file name: slice (development set) or slice_test")
+    ap.add_argument("--exclude", default="", help="slice files whose cases must not be chosen (no overlap)")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     index_path = OUT / "index.jsonl"
@@ -51,6 +54,11 @@ def main() -> int:
     for r in rows:
         if str(r.get("system", "")).lower() in ("boutique", "onlineboutique", "online_boutique"):
             by_cat[r.get("category")].append(r)
+    taken = set()
+    for name in [x for x in a.exclude.split(",") if x]:
+        taken |= set(json.loads((OUT / f"{name}.json").read_text(encoding="utf-8"))["cases"])
+    for cat in by_cat:
+        by_cat[cat] = [r for r in by_cat[cat] if str(r["metadata_path"]).rsplit("/", 1)[0] not in taken]
     rng = random.Random(a.seed)
     chosen = []
     for cat in sorted(by_cat):
@@ -67,14 +75,15 @@ def main() -> int:
                 continue
             try:
                 data = get(f"{base}/{f}")
-            except Exception as e:  # noqa: BLE001 - alert.json or tool_cache.json can be missing in a case
-                print(f"  missing {base}/{f}: {str(e)[:80]}")
+            except Exception as e:  # noqa: BLE001 - alert.json, tool_cache.json or metrics.csv can be missing
+                if not f.endswith("metrics.csv"):
+                    print(f"  missing {base}/{f}: {str(e)[:80]}")
                 continue
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(data)
             total += len(data)
         print(f"{r.get('category'):15} {r.get('case_id')!s:6} {r.get('fault_object')!s:28} {r.get('root_cause')}")
-    (OUT / "slice.json").write_text(json.dumps({"seed": a.seed, "per_category": a.per_category,
+    (OUT / f"{a.name}.json").write_text(json.dumps({"seed": a.seed, "per_category": a.per_category, "excluded": a.exclude,
                                                 "cases": [str(r["metadata_path"]).rsplit("/", 1)[0] for r in chosen]},
                                                indent=1), encoding="utf-8")
     print(f"{len(chosen)} cases, {total / 2**20:.1f} MB in {OUT}")
