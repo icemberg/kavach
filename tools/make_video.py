@@ -81,6 +81,10 @@ def evidence() -> dict:
 
 def slides(ev: dict) -> dict:
     f = ev["faults"]
+    prev = _load("runs/prevention_eval_2026*.json")  # tools/prevention_eval.py: the same faults with and without Kavach
+    pv = None
+    if prev and "kv-prev-on/memgrow" in prev.get("result", {}):
+        pv = (prev["result"]["kv-prev-on/memgrow"]["oom_kills"], prev["result"]["kv-prev-off/memgrow"]["oom_kills"])
     lo, hi = (min(f.values()), max(f.values())) if f else (0, 0)
     inv_rows = "".join(f"<tr><td>{html.escape(m.split('/')[-1][:34])}</td><td class='ok'>{s}/{n}</td><td>{c:,}</td></tr>"
                        for m, (s, n, c) in sorted(ev["investigator"].items(), key=lambda kv: -kv[1][0]))
@@ -130,7 +134,7 @@ def slides(ev: dict) -> dict:
                   "<p><span class='bronze'>Action</span> &nbsp;root cause, a reversible fix, a person approves</p>"
                   "<p><span class='bronze'>Proof</span> &nbsp;checked on the live cluster, undone if it does not hold</p></div>",
         "03_how": "<div class='kicker'>How it works</div><div class='row'>"
-                  "<div class='card'><h3>Sense</h3><p>18 detectors: Hubble flows, packet counters, events, logs, metrics, forecasts</p></div><div class='arrow'>→</div>"
+                  "<div class='card'><h3>Sense</h3><p>18 detectors (15 on by default): Hubble flows, packet counters, events, logs, metrics, forecasts</p></div><div class='arrow'>→</div>"
                   "<div class='card'><h3>Reason</h3><p>root cause; SIE small models; LLM investigator on SIE with read-only tools</p></div><div class='arrow'>→</div>"
                   "<div class='card'><h3>Act safely</h3><p>fixed catalogue, guards, server dry run, a person approves</p></div><div class='arrow'>→</div>"
                   "<div class='card'><h3>Prove</h3><p>replay the attack, watch the alarms, undo if it fails</p></div></div>",
@@ -144,7 +148,9 @@ def slides(ev: dict) -> dict:
                       "<p>A memory leak → <b>MemoryLimitSoon</b> about 45 s before the OOM kill →<br>"
                       "a fix that raises the limit by 50 %, planned and dry-run <span class='ok'>before the crash</span>.</p>"
                       "<p style='margin-top:30px'>Failed connections rising → <b>FailuresRising</b> at 26 %, "
-                      "<span class='ok'>before the outage</span> at 50 %.</p>",
+                      "<span class='ok'>before the outage</span> at 50 %.</p>"
+                      + (f"<p style='margin-top:30px'>Same faults, side by side for 14 min: <b>{pv[0]}</b> OOM kills with Kavach, "
+                         f"<b>{pv[1]}</b> without.</p>" if pv else ""),
         "07_safety": "<div class='kicker'>Safety · red team</div><h2>Kavach attacks its own guards</h2>"
                      f"<table><tr><th>channel</th><th>canaries caught</th></tr>{rt_rows}</table>"
                      "<p style='margin-top:30px'>A weaker guard <b>revokes all autonomy</b> until a new run proves the guards hold.</p>",
@@ -152,7 +158,8 @@ def slides(ev: dict) -> dict:
         "08_results": "<div class='kicker'>Measured on the live cluster</div><h2>Results</h2><div class='row'>"
                       f"<div class='card'><div class='big'>{len(f)}/{len(f)}</div><p>faults detected, {lo}-{hi} s</p></div>"
                       f"<div class='card'><div class='big'>{ev['benign_alarms']}/{ev['benign_ticks']}</div><p>normal checks with a false alarm</p></div>"
-                      "<div class='card'><div class='big'>0</div><p>changes without a person</p></div></div>"
+                      + (f"<div class='card'><div class='big'>{pv[0]} vs {pv[1]}</div><p>OOM kills with vs without Kavach</p></div>" if pv else "")
+                      + "<div class='card'><div class='big'>0</div><p>changes without a person, in the default mode</p></div></div>"
                       "<p style='margin-top:40px'>Kavach fixes what it can prove, and asks a person when it cannot.</p>",
     }
 

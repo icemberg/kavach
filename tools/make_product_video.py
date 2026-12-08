@@ -113,7 +113,32 @@ def _tiles(shown: int) -> str:
     return f"<div class='kicker'>Many kinds of trouble</div><h2>Problem → what Kavach does</h2><div class='tiles'>{cells}</div>"
 
 
+def _prevention() -> str:
+    """The side-by-side prevention test (tools/prevention_eval.py); numbers read from its newest run."""
+    runs = sorted((ROOT / "runs").glob("prevention_eval_2026*.json"))
+    if not runs:
+        return ""
+    r = json.loads(runs[-1].read_text(encoding="utf-8"))["result"]
+
+    def row(app: str, what: str) -> str:
+        on, off = r[f"kv-prev-on/{app}"], r[f"kv-prev-off/{app}"]
+        n = on['oom_kills'] + on['evictions']
+        style = "class='ok'" if n == 0 else "style='color:#e3a64f'"  # fewer crashes is not "no crash"
+        return (f"<tr><td>{what}</td><td {style}>{n}</td>"
+                f"<td style='color:#f07a6e'>{off['oom_kills'] + off['evictions']}</td></tr>")
+
+    return ("<div class='kicker'>Measured on a live cluster · the same faults, side by side</div>"
+            "<h2>It prevents the crash</h2>"
+            "<table><tr><th>crashes in 14 minutes</th><th>with Kavach</th><th>without</th></tr>"
+            + row("memgrow", "an app that needs more memory")
+            + row("diskgrow", "a pod that fills its disk")
+            + row("memleak", "a real memory leak")
+            + "</table><p style='margin-top:26px'>A real leak only gets more time: Kavach raises the limit once, "
+              "then hands the leak to a person.</p>")
+
+
 def slides_html() -> dict:
+    prevention_html = _prevention()
     ev = mv.evidence()
     faults = len(ev["faults"])
     checks = (ev["benign_alarms"], ev["benign_ticks"])
@@ -217,8 +242,9 @@ def slides_html() -> dict:
               f"<div class='num'><div class='big'>{checks[0]}/{checks[1]}</div><p>normal checks with a false alarm</p></div>"
               + (f"<div class='num'><div class='big'>{e2e[0]}/{e2e[1]}</div><p>end-to-end checks in the real console</p></div>" if e2e[1] else "")
               + "</div>",
+        **({"g3": prevention_html} if prevention_html else {}),
         "h1": "<div class='kicker'>Open source · Apache-2.0</div><h2>Try it in two minutes</h2><div class='term' style='font-size:34px'>"
-              "docker run --rm -p 127.0.0.1:8766:8766 \\<br>&nbsp;&nbsp;ghcr.io/icemberg/kavach:0.7 preview --host 0.0.0.0</div>"
+              "docker run --rm -p 127.0.0.1:8766:8766 \\<br>&nbsp;&nbsp;ghcr.io/icemberg/kavach:0.8.1 preview --host 0.0.0.0</div>"
               "<p style='margin-top:34px'>Then open <b>http://127.0.0.1:8766</b> &nbsp;·&nbsp; github.com/icemberg/kavach</p>",
         "h2": f"<div class='center' style='display:flex;flex-direction:column'>{logo}<div class='hero' style='margin-top:30px'>Kavach</div>"
               "<p class='sub'>It fixes what it can prove,<br>and it asks a person when it cannot.</p></div>",

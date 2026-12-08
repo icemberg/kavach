@@ -45,7 +45,8 @@
    {"id": "f1", "text": "Safety comes first. A person approves every risky change, and every change can be undone."}
   ]},
   {"id": "g_proof", "beats": [
-   {"id": "g2", "text": "On a live cluster, Kavach caught all seventeen problems we caused, with zero false alarms in one hundred and sixty normal checks."}
+   {"id": "g2", "text": "On a live cluster, Kavach caught all seventeen problems we caused, with zero false alarms in one hundred and sixty normal checks."},
+   {"id": "g3", "text": "And it prevents the crash. We ran the same faults side by side. An app that needed more memory crashed four times without Kavach, and not once with it."}
   ]},
   {"id": "h_try", "beats": [
    {"id": "h1", "text": "Kavach is open source, under the Apache license. Try it on your own computer with one Docker command."},

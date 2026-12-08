@@ -270,6 +270,20 @@ pres.addSection({ title: "Proof and what is new" });
     txt(s, label, 9.6, y + 0.7, 2.9, 0.65, { size: 12, color: MUTED });
   });
 }
+if (D.prevention.length) {
+  const s = slide("Proof and what is new", "Measured on a live cluster · the same faults, side by side", "It prevents the crash",
+    `We ran the same faults in two namespaces at the same time, for ${D.prevention_minutes} minutes. In one, Kavach fixed problems on its own, up to medium risk; in the other, no agent ran. An app that needed more memory crashed ${D.prevention[0][2]} times without Kavach and ${D.prevention[0][1]} times with it. A real memory leak only gets more time: Kavach raises the limit once, then hands the leak to a person. The first runs of this test also found three product bugs, fixed before the final run.`);
+  const head = { bold: true, color: BRONZE, fill: { color: BG }, fontSize: 14 };
+  s.addTable([[{ text: "CRASHES (OOM KILLS OR EVICTIONS)", options: head }, { text: "WITH KAVACH", options: head }, { text: "WITHOUT", options: head }],
+    ...D.prevention.map(([what, on, off]) => [{ text: what, options: { color: LIGHT } },
+      { text: String(on), options: { color: on === 0 ? GREEN : BRONZE, bold: true, fontSize: 22 } },
+      { text: String(off), options: { color: RED, bold: true, fontSize: 22 } }])],
+  { x: 0.6, y: 1.95, w: 12.1, colW: [6.5, 2.8, 2.8], fontSize: 17, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
+    rowH: 0.75, valign: "middle", margin: 0.1, objectName: name("table") });
+  txt(s, "A bigger limit prevents the crash when the app needs a known, larger amount. For a real leak it only buys time, so Kavach raises it once and then asks a person.",
+    0.6, 5.3, 12.1, 0.7, { size: 16, color: MUTED });
+  txt(s, "Source: tools/prevention_eval.py · runs/prevention_eval_*.json · docs/DETECTION_EVAL.md §28", 0.6, 6.2, 12.1, 0.35, { size: 12, color: GREY });
+}
 {
   const s = slide("Proof and what is new", "What is new", "Four things we did not find in other tools",
     "We checked 16 existing tools before claiming anything. These four are new. Features that others also have, such as verify after a fix, a memory of failed fixes or an audit log, are not claimed as new.");
@@ -316,7 +330,7 @@ pres.addSection({ title: "Safety and scale" });
   const stats = [[`${D.load.list_s} s → ${D.load.watch_s} s`, `to read ${D.load.pods.toLocaleString("en-US")} pods with the watch cache`],
     [`${D.investigator.solved}/${D.investigator.of}`, "real faults solved by the AI investigator"],
     [`${D.cordon[0]}/${D.cordon[1]}`, "live checks: a sick node cordoned after approval, then undone"],
-    ["537", "automated tests, plus a 64-check browser test"]];
+    ["545", "automated tests, plus a 64-check browser test"]];
   stats.forEach(([big, label], i) => {
     const x = 0.6 + i * 3.07;
     card(s, x, 1.95, 2.85, 1.85);
@@ -370,7 +384,7 @@ pres.addSection({ title: "Results and next steps" });
 {
   const s = slide("Results and next steps", "Try it", "Three ways to try Kavach",
     "Two minutes with Docker, about fifteen minutes on your own laptop with a real cluster, or the Helm chart for a real cluster.");
-  const ways = [["play", "2 minutes · Docker", "The console with stand-in scenes", "docker run --rm \\\n  -p 127.0.0.1:8766:8766 \\\n  ghcr.io/icemberg/kavach:0.7 \\\n  preview --host 0.0.0.0"],
+  const ways = [["play", "2 minutes · Docker", "The console with stand-in scenes", "docker run --rm \\\n  -p 127.0.0.1:8766:8766 \\\n  ghcr.io/icemberg/kavach:0.8.1 \\\n  preview --host 0.0.0.0"],
     ["node", "15 minutes · your laptop", "minikube, Cilium, the demo shop and the console", "./demo.sh\nWindows: .\\demo.ps1"],
     ["stack", "Production · Helm", "the hardened agent on your cluster", "helm install kavach charts/kavach"]];
   ways.forEach(([ic, h, p, cmd], i) => {
@@ -380,11 +394,26 @@ pres.addSection({ title: "Results and next steps" });
     txt(s, h, x + 0.3, 3.15, 3.3, 0.45, { size: 20, bold: true });
     txt(s, p, x + 0.3, 3.6, 3.3, 0.5, { size: 14, color: MUTED });
     card(s, x + 0.3, 4.1, 3.25, 1.3, { fill: BG });
-    txt(s, cmd, x + 0.45, 4.15, 3.0, 1.2, { size: 11, font: MONO, color: BRONZE, valign: "middle" });
+    txt(s, cmd, x + 0.4, 4.15, 3.1, 1.2, { size: 10, font: MONO, color: BRONZE, valign: "middle" });
   });
   txt(s, [{ text: "Videos in docs/video/: ", options: { bold: true, color: LIGHT } },
-    { text: "the product video (3 min 25 s) · the narrated demo (2 min 55 s) · the whole console run (3 min 54 s)", options: { color: MUTED } }],
+    { text: "the product video (3 min 35 s) · the narrated demo (2 min 53 s) · the whole console run (3 min 54 s)", options: { color: MUTED } }],
   0.6, 5.85, 12.1, 0.45, { size: 15 });
+}
+{
+  const s = slide("Results and next steps", "Next steps", "What we build next",
+    "Four next steps, in this order. They are plans, not results: each one will be measured the same way as everything else in this deck, and reported only with its run files.");
+  const next = [["1", "A small model first", "Measure a 4-billion-parameter model alone on the recorded faults. Only if it is good: a 4B model with the SIE reranker first, the 27B model only when it is unsure. Report accuracy, cost per incident and how often it escalates."],
+    ["2", "A public benchmark", "Run the investigator on a slice of a public Kubernetes incident benchmark, so the result does not come only from our own cluster."],
+    ["3", "Learn new fixes, with proof", "Record what a person did to fix an escalated incident. After the same fix works several times, propose it as a new remedy; it joins the catalogue only after the dry run, the guards, the red team and live checks pass."],
+    ["4", "Logs never reach the planner", "Raw logs and events go only to SIE extraction models with no tools. The model that plans sees typed fields only, and a fix argument that comes from untrusted text is refused."]];
+  next.forEach(([n, h, p], i) => {
+    const x = 0.6 + (i % 2) * 6.15, y = 1.9 + Math.floor(i / 2) * 2.3;
+    card(s, x, y, 5.95, 2.1);
+    txt(s, n, x + 0.3, y + 0.2, 0.6, 0.6, { size: 28, bold: true, color: BRONZE });
+    txt(s, h, x + 1.0, y + 0.22, 4.7, 0.45, { size: 20, bold: true });
+    txt(s, p, x + 0.3, y + 0.85, 5.35, 1.15, { size: 13, color: LIGHT });
+  });
 }
 {
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "Results and next steps" });

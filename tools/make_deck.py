@@ -119,7 +119,13 @@ def data() -> dict:
     seen = _norm(" ".join(s["output"] for s in inv["steps"]))
     best = max(ev["investigator"].items(), key=lambda kv: kv[1][0])
     faults = sorted(((LABELS.get(k, k), v) for k, v in ev["faults"].items()), key=lambda kv: kv[1])
+    prev = mv._load("runs/prevention_eval_2026*.json")  # the same faults with and without Kavach
+    crashes = (lambda r: r["oom_kills"] + r["evictions"])
+    prevention = [[what, crashes(prev["result"][f"kv-prev-on/{app}"]), crashes(prev["result"][f"kv-prev-off/{app}"])]
+                  for app, what in (("memgrow", "An app that needs more memory"), ("diskgrow", "A pod that fills its disk"),
+                                    ("memleak", "A real memory leak"))] if prev else []
     return {
+        "prevention": prevention, "prevention_minutes": prev["minutes"] if prev else 0,
         "faults": faults, "benign": [ev["benign_alarms"], ev["benign_ticks"]],
         "investigator": {"model": best[0].split("/")[-1], "solved": best[1][0], "of": best[1][1]},
         "redteam": [[k.replace("_", " "), v[0], v[1]] for k, v in ev["redteam"].items()],
