@@ -559,14 +559,14 @@ class Controller:
             return True
 
         self.budget.commit(plan)
-        self._applied[f"{plan.subject.key()}|{plan.remedy}"] = list(record.changes)
+        self._applied[ActionBudgetGuard.key(plan)] = list(record.changes)
         report.executed.append(incident.id)
         attacker_ips = {plan.params["source_ip"]} if "source_ip" in plan.params else _pod_ips(self.cluster, incident.subject)
         check = self.policy_verifier.verify(record, self.flow_window.involving(attacker_ips))
         self.audit.record("verify_immediate", {"incident": incident.id, "passed": check.passed, "checks": check.checks, **check.details})
         if not check.passed:
             remedy.undo(self.cluster, record)
-            self._applied.pop(f"{plan.subject.key()}|{plan.remedy}", None)  # undone by Kavach: the fix failed
+            self._applied.pop(ActionBudgetGuard.key(plan), None)  # undone by Kavach: the fix failed
             self.risk.record_outcome(plan.remedy, verified=False, incident=incident.id)
             self._remember(incident.id, plan.remedy, FAILED)
             self.audit.record("rollback", {"incident": incident.id, "reason": "immediate verification failed"})
@@ -631,7 +631,7 @@ class Controller:
         for iid, records in failed:
             for record in reversed(records):
                 self.catalog.get(record.plan.remedy).undo(self.cluster, record)
-                self._applied.pop(f"{record.plan.subject.key()}|{record.plan.remedy}", None)
+                self._applied.pop(ActionBudgetGuard.key(record.plan), None)
                 self.risk.record_outcome(record.plan.remedy, verified=False, incident=iid)
                 self._remember(iid, record.plan.remedy, FAILED)
             keys = [k for k, v in self._open.items() if v == iid]

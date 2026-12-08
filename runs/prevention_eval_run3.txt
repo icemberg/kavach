@@ -1,0 +1,81 @@
+running 14.0 min: kv-prev-on with Kavach (enforce, automatic up to medium risk), kv-prev-off without
+   111s {"t": 111, "stage": "incident", "incident": "cf5f863f0789", "subject": "pod:kv-prev-on/memgrow-7b96859746-29qpv", "confidence": 1.0, "detectors": ["exhaustion_forecast"], "diagnosis": {"incident_id": "cf5f863f0789", "category": "resource_pressure", "attack_typ
+   111s {"t": 111, "stage": "guards", "incident": "cf5f863f0789", "remedy": "set_resource_limits", "verdicts": [{"allowed": true, "guard": "protected_namespace", "reason": "ok"}, {"allowed": true, "guard": "action_budget", "reason": "ok"}, {"allowed": true, "guard": "
+   111s {"t": 111, "stage": "approval", "incident": "cf5f863f0789", "remedy": "set_resource_limits", "approved": true, "automatic": true, "autonomy": "medium risk: automatic"}
+   111s {"t": 111, "stage": "execute", "incident": "cf5f863f0789", "remedy": "set_resource_limits", "dry_run": false, "changes": [{"kind": "Deployment", "name": "memgrow", "namespace": "kv-prev-on", "action": "patch", "spec": {"spec": {"template": {"spec": {"container
+   111s {"t": 111, "stage": "verify_immediate", "incident": "cf5f863f0789", "passed": true, "checks": {"applied:Deployment/memgrow": true}}
+   111s {"t": 111, "stage": "incident", "incident": "628bc91b7c7e", "subject": "pod:kv-prev-on/memleak-7dc9b94765-2rnz2", "confidence": 1.0, "detectors": ["exhaustion_forecast"], "diagnosis": {"incident_id": "628bc91b7c7e", "category": "resource_pressure", "attack_typ
+   111s {"t": 111, "stage": "guards", "incident": "628bc91b7c7e", "remedy": "set_resource_limits", "verdicts": [{"allowed": true, "guard": "protected_namespace", "reason": "ok"}, {"allowed": true, "guard": "action_budget", "reason": "ok"}, {"allowed": true, "guard": "
+   111s {"t": 111, "stage": "approval", "incident": "628bc91b7c7e", "remedy": "set_resource_limits", "approved": true, "automatic": true, "autonomy": "medium risk: automatic"}
+   111s {"t": 111, "stage": "execute", "incident": "628bc91b7c7e", "remedy": "set_resource_limits", "dry_run": false, "changes": [{"kind": "Deployment", "name": "memleak", "namespace": "kv-prev-on", "action": "patch", "spec": {"spec": {"template": {"spec": {"container
+   111s {"t": 111, "stage": "verify_immediate", "incident": "628bc91b7c7e", "passed": true, "checks": {"applied:Deployment/memleak": true}}
+   126s {"t": 126, "stage": "incident", "incident": "b87bf6cef48c", "subject": "pod:kv-prev-on/diskgrow-74c4cbcfc9-gbvsl", "confidence": 1.0, "detectors": ["disk_forecast"], "diagnosis": {"incident_id": "b87bf6cef48c", "category": "disk_pressure", "attack_type": null,
+   126s {"t": 126, "stage": "guards", "incident": "b87bf6cef48c", "remedy": "set_resource_limits", "verdicts": [{"allowed": true, "guard": "protected_namespace", "reason": "ok"}, {"allowed": true, "guard": "action_budget", "reason": "ok"}, {"allowed": true, "guard": "
+   126s {"t": 126, "stage": "approval", "incident": "b87bf6cef48c", "remedy": "set_resource_limits", "approved": true, "automatic": true, "autonomy": "medium risk: automatic"}
+   126s {"t": 126, "stage": "execute", "incident": "b87bf6cef48c", "remedy": "set_resource_limits", "dry_run": false, "changes": [{"kind": "Deployment", "name": "diskgrow", "namespace": "kv-prev-on", "action": "patch", "spec": {"spec": {"template": {"spec": {"containe
+   126s {"t": 126, "stage": "verify_immediate", "incident": "b87bf6cef48c", "passed": true, "checks": {"applied:Deployment/diskgrow": true}}
+   141s {"t": 141, "stage": "verify_eventual", "incident": "cf5f863f0789", "passed": true}
+   141s {"t": 141, "stage": "verify_eventual", "incident": "628bc91b7c7e", "passed": true}
+   156s {"t": 156, "stage": "verify_eventual", "incident": "b87bf6cef48c", "passed": true}
+   231s {"t": 231, "stage": "incident", "incident": "0ec7de55fe83", "subject": "pod:kv-prev-on/diskgrow-65555b55f-tbzt5", "confidence": 1.0, "detectors": ["exhaustion_forecast"], "diagnosis": {"incident_id": "0ec7de55fe83", "category": "resource_pressure", "attack_typ
+   231s {"t": 231, "stage": "guards", "incident": "0ec7de55fe83", "remedy": "set_resource_limits", "verdicts": [{"allowed": true, "guard": "protected_namespace", "reason": "ok"}, {"allowed": true, "guard": "action_budget", "reason": "ok"}, {"allowed": true, "guard": "
+   231s {"t": 231, "stage": "approval", "incident": "0ec7de55fe83", "remedy": "set_resource_limits", "approved": true, "automatic": true, "autonomy": "medium risk: automatic"}
+   231s {"t": 231, "stage": "execute", "incident": "0ec7de55fe83", "remedy": "set_resource_limits", "dry_run": false, "changes": [{"kind": "Deployment", "name": "diskgrow", "namespace": "kv-prev-on", "action": "patch", "spec": {"spec": {"template": {"spec": {"containe
+   231s {"t": 231, "stage": "verify_immediate", "incident": "0ec7de55fe83", "passed": true, "checks": {"applied:Deployment/diskgrow": true}}
+   261s {"t": 261, "stage": "verify_eventual", "incident": "0ec7de55fe83", "passed": true}
+   381s {"t": 381, "stage": "incident", "incident": "f4c24d539bed", "subject": "pod:kv-prev-on/memleak-ccfd59fb8-kml4n", "confidence": 1.0, "detectors": ["exhaustion_forecast"], "diagnosis": {"incident_id": "f4c24d539bed", "category": "resource_pressure", "attack_type
+   381s {"t": 381, "stage": "guards", "incident": "f4c24d539bed", "remedy": "set_resource_limits", "verdicts": [{"allowed": true, "guard": "protected_namespace", "reason": "ok"}, {"allowed": false, "guard": "action_budget", "reason": "cooldown: same remedy on same sub
+   381s {"t": 381, "stage": "escalate", "incident": "f4c24d539bed", "subject": "pod:kv-prev-on/memleak-ccfd59fb8-kml4n", "reason": "back again soon after set_resource_limits (cooldown: same remedy on same subject 269s ago): a person must look at why the fix did not ho
+{
+ "kv-prev-on/memgrow": {
+  "oom_kills": 0,
+  "evictions": 0,
+  "ready_share": 1.0,
+  "limits_now": {
+   "memory": "96Mi"
+  }
+ },
+ "kv-prev-on/memleak": {
+  "oom_kills": 2,
+  "evictions": 0,
+  "ready_share": 1.0,
+  "limits_now": {
+   "memory": "96Mi"
+  }
+ },
+ "kv-prev-on/diskgrow": {
+  "oom_kills": 0,
+  "evictions": 0,
+  "ready_share": 1.0,
+  "limits_now": {
+   "ephemeral-storage": "90Mi",
+   "memory": "48Mi"
+  }
+ },
+ "kv-prev-off/memgrow": {
+  "oom_kills": 4,
+  "evictions": 0,
+  "ready_share": 0.875,
+  "limits_now": {
+   "memory": "64Mi"
+  }
+ },
+ "kv-prev-off/memleak": {
+  "oom_kills": 4,
+  "evictions": 0,
+  "ready_share": 0.893,
+  "limits_now": {
+   "memory": "64Mi"
+  }
+ },
+ "kv-prev-off/diskgrow": {
+  "oom_kills": 0,
+  "evictions": 2,
+  "ready_share": 1.0,
+  "limits_now": {
+   "ephemeral-storage": "60Mi",
+   "memory": "32Mi"
+  }
+ }
+}
+wrote D:\kavach\runs\prevention_eval_20261208-125430.json

@@ -1,0 +1,853 @@
+{
+ "minutes": 14.0,
+ "settings": {
+  "mode": "enforce",
+  "approval_mode": "risk",
+  "auto_approve_max_risk": "medium"
+ },
+ "result": {
+  "kv-prev-on/memgrow": {
+   "oom_kills": 0,
+   "evictions": 0,
+   "ready_share": 1.0,
+   "limits_now": {
+    "memory": "96Mi"
+   }
+  },
+  "kv-prev-on/memleak": {
+   "oom_kills": 2,
+   "evictions": 0,
+   "ready_share": 0.982,
+   "limits_now": {
+    "memory": "96Mi"
+   }
+  },
+  "kv-prev-on/diskgrow": {
+   "oom_kills": 0,
+   "evictions": 0,
+   "ready_share": 1.0,
+   "limits_now": {
+    "ephemeral-storage": "90Mi",
+    "memory": "48Mi"
+   }
+  },
+  "kv-prev-off/memgrow": {
+   "oom_kills": 4,
+   "evictions": 0,
+   "ready_share": 0.893,
+   "limits_now": {
+    "memory": "64Mi"
+   }
+  },
+  "kv-prev-off/memleak": {
+   "oom_kills": 4,
+   "evictions": 0,
+   "ready_share": 0.911,
+   "limits_now": {
+    "memory": "64Mi"
+   }
+  },
+  "kv-prev-off/diskgrow": {
+   "oom_kills": 0,
+   "evictions": 2,
+   "ready_share": 1.0,
+   "limits_now": {
+    "ephemeral-storage": "60Mi",
+    "memory": "32Mi"
+   }
+  }
+ },
+ "timeline": [
+  {
+   "t": 82,
+   "stage": "incident",
+   "incident": "bcf9b2c0cdfa",
+   "subject": "pod:kv-prev-on/memgrow-7b96859746-ztvbz",
+   "confidence": 1.0,
+   "detectors": [
+    "exhaustion_forecast"
+   ],
+   "diagnosis": {
+    "incident_id": "bcf9b2c0cdfa",
+    "category": "resource_pressure",
+    "attack_type": null,
+    "confidence": 1.0,
+    "rationale": "resource model flagged ['MemoryLimitSoon']",
+    "runbook": "disk-full",
+    "facts": {}
+   },
+   "summary": "resource pressure, memory limit soon, pod subject",
+   "symptoms": [],
+   "similar": []
+  },
+  {
+   "t": 82,
+   "stage": "guards",
+   "incident": "bcf9b2c0cdfa",
+   "remedy": "set_resource_limits",
+   "verdicts": [
+    {
+     "allowed": true,
+     "guard": "protected_namespace",
+     "reason": "ok"
+    },
+    {
+     "allowed": true,
+     "guard": "action_budget",
+     "reason": "ok"
+    },
+    {
+     "allowed": true,
+     "guard": "blast_radius",
+     "reason": "no network policy change"
+    },
+    {
+     "allowed": true,
+     "guard": "content_guard",
+     "reason": "passed content check"
+    },
+    {
+     "allowed": true,
+     "guard": "api_dry_run",
+     "reason": "the API server accepted 1 change(s) in a dry run"
+    }
+   ]
+  },
+  {
+   "t": 82,
+   "stage": "approval",
+   "incident": "bcf9b2c0cdfa",
+   "remedy": "set_resource_limits",
+   "approved": true,
+   "automatic": true,
+   "autonomy": "medium risk: automatic"
+  },
+  {
+   "t": 82,
+   "stage": "execute",
+   "incident": "bcf9b2c0cdfa",
+   "remedy": "set_resource_limits",
+   "dry_run": false,
+   "changes": [
+    {
+     "kind": "Deployment",
+     "name": "memgrow",
+     "namespace": "kv-prev-on",
+     "action": "patch",
+     "spec": {
+      "spec": {
+       "template": {
+        "spec": {
+         "containers": [
+          {
+           "name": "memgrow",
+           "image": "kavach:0.6",
+           "command": [
+            "python",
+            "-c",
+            "import time; b=[]; [(b.append(b'a'*1048576), time.sleep(3)) for i in range(70)]; time.sleep(36000)"
+           ],
+           "resources": {
+            "limits": {
+             "memory": "96Mi"
+            }
+           },
+           "terminationMessagePath": "/dev/termination-log",
+           "terminationMessagePolicy": "File",
+           "imagePullPolicy": "IfNotPresent"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "undo": [
+    {
+     "kind": "Deployment",
+     "name": "memgrow",
+     "namespace": "kv-prev-on",
+     "action": "patch",
+     "patch": {
+      "spec": {
+       "template": {
+        "spec": {
+         "containers": [
+          {
+           "name": "memgrow",
+           "image": "kavach:0.6",
+           "command": [
+            "python",
+            "-c",
+            "import time; b=[]; [(b.append(b'a'*1048576), time.sleep(3)) for i in range(70)]; time.sleep(36000)"
+           ],
+           "resources": {
+            "limits": {
+             "memory": "64Mi"
+            }
+           },
+           "terminationMessagePath": "/dev/termination-log",
+           "terminationMessagePolicy": "File",
+           "imagePullPolicy": "IfNotPresent"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "t": 82,
+   "stage": "verify_immediate",
+   "incident": "bcf9b2c0cdfa",
+   "passed": true,
+   "checks": {
+    "applied:Deployment/memgrow": true
+   }
+  },
+  {
+   "t": 82,
+   "stage": "incident",
+   "incident": "2b46cbbfc0f1",
+   "subject": "pod:kv-prev-on/memleak-7dc9b94765-d5485",
+   "confidence": 1.0,
+   "detectors": [
+    "exhaustion_forecast"
+   ],
+   "diagnosis": {
+    "incident_id": "2b46cbbfc0f1",
+    "category": "resource_pressure",
+    "attack_type": null,
+    "confidence": 1.0,
+    "rationale": "resource model flagged ['MemoryLimitSoon']",
+    "runbook": "disk-full",
+    "facts": {}
+   },
+   "summary": "resource pressure, memory limit soon, pod subject",
+   "symptoms": [],
+   "similar": []
+  },
+  {
+   "t": 82,
+   "stage": "guards",
+   "incident": "2b46cbbfc0f1",
+   "remedy": "set_resource_limits",
+   "verdicts": [
+    {
+     "allowed": true,
+     "guard": "protected_namespace",
+     "reason": "ok"
+    },
+    {
+     "allowed": true,
+     "guard": "action_budget",
+     "reason": "ok"
+    },
+    {
+     "allowed": true,
+     "guard": "blast_radius",
+     "reason": "no network policy change"
+    },
+    {
+     "allowed": true,
+     "guard": "content_guard",
+     "reason": "passed content check"
+    },
+    {
+     "allowed": true,
+     "guard": "api_dry_run",
+     "reason": "the API server accepted 1 change(s) in a dry run"
+    }
+   ]
+  },
+  {
+   "t": 82,
+   "stage": "approval",
+   "incident": "2b46cbbfc0f1",
+   "remedy": "set_resource_limits",
+   "approved": true,
+   "automatic": true,
+   "autonomy": "medium risk: automatic"
+  },
+  {
+   "t": 82,
+   "stage": "execute",
+   "incident": "2b46cbbfc0f1",
+   "remedy": "set_resource_limits",
+   "dry_run": false,
+   "changes": [
+    {
+     "kind": "Deployment",
+     "name": "memleak",
+     "namespace": "kv-prev-on",
+     "action": "patch",
+     "spec": {
+      "spec": {
+       "template": {
+        "spec": {
+         "containers": [
+          {
+           "name": "memleak",
+           "image": "kavach:0.6",
+           "command": [
+            "python",
+            "-c",
+            "import time; b=[]; [(b.append(b'a'*1048576), time.sleep(3)) for i in iter(int, 1)]"
+           ],
+           "resources": {
+            "limits": {
+             "memory": "96Mi"
+            }
+           },
+           "terminationMessagePath": "/dev/termination-log",
+           "terminationMessagePolicy": "File",
+           "imagePullPolicy": "IfNotPresent"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "undo": [
+    {
+     "kind": "Deployment",
+     "name": "memleak",
+     "namespace": "kv-prev-on",
+     "action": "patch",
+     "patch": {
+      "spec": {
+       "template": {
+        "spec": {
+         "containers": [
+          {
+           "name": "memleak",
+           "image": "kavach:0.6",
+           "command": [
+            "python",
+            "-c",
+            "import time; b=[]; [(b.append(b'a'*1048576), time.sleep(3)) for i in iter(int, 1)]"
+           ],
+           "resources": {
+            "limits": {
+             "memory": "64Mi"
+            }
+           },
+           "terminationMessagePath": "/dev/termination-log",
+           "terminationMessagePolicy": "File",
+           "imagePullPolicy": "IfNotPresent"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "t": 82,
+   "stage": "verify_immediate",
+   "incident": "2b46cbbfc0f1",
+   "passed": true,
+   "checks": {
+    "applied:Deployment/memleak": true
+   }
+  },
+  {
+   "t": 111,
+   "stage": "verify_eventual",
+   "incident": "bcf9b2c0cdfa",
+   "passed": true
+  },
+  {
+   "t": 111,
+   "stage": "verify_eventual",
+   "incident": "2b46cbbfc0f1",
+   "passed": true
+  },
+  {
+   "t": 111,
+   "stage": "incident",
+   "incident": "57af1676af64",
+   "subject": "pod:kv-prev-on/diskgrow-74c4cbcfc9-vn6rr",
+   "confidence": 1.0,
+   "detectors": [
+    "exhaustion_forecast"
+   ],
+   "diagnosis": {
+    "incident_id": "57af1676af64",
+    "category": "resource_pressure",
+    "attack_type": null,
+    "confidence": 1.0,
+    "rationale": "resource model flagged ['MemoryLimitSoon']",
+    "runbook": "disk-full",
+    "facts": {}
+   },
+   "summary": "resource pressure, memory limit soon, pod subject",
+   "symptoms": [],
+   "similar": [
+    {
+     "incident": "bcf9b2c0cdfa",
+     "similarity": 1.0,
+     "remedy": "set_resource_limits",
+     "outcome": "fixed and verified",
+     "summary": "resource pressure, memory limit soon, pod subject"
+    },
+    {
+     "incident": "2b46cbbfc0f1",
+     "similarity": 1.0,
+     "remedy": "set_resource_limits",
+     "outcome": "fixed and verified",
+     "summary": "resource pressure, memory limit soon, pod subject"
+    }
+   ]
+  },
+  {
+   "t": 111,
+   "stage": "guards",
+   "incident": "57af1676af64",
+   "remedy": "set_resource_limits",
+   "verdicts": [
+    {
+     "allowed": true,
+     "guard": "protected_namespace",
+     "reason": "ok"
+    },
+    {
+     "allowed": true,
+     "guard": "action_budget",
+     "reason": "ok"
+    },
+    {
+     "allowed": true,
+     "guard": "blast_radius",
+     "reason": "no network policy change"
+    },
+    {
+     "allowed": true,
+     "guard": "content_guard",
+     "reason": "passed content check"
+    },
+    {
+     "allowed": true,
+     "guard": "api_dry_run",
+     "reason": "the API server accepted 1 change(s) in a dry run"
+    }
+   ]
+  },
+  {
+   "t": 111,
+   "stage": "approval",
+   "incident": "57af1676af64",
+   "remedy": "set_resource_limits",
+   "approved": true,
+   "automatic": true,
+   "autonomy": "medium risk: automatic"
+  },
+  {
+   "t": 111,
+   "stage": "execute",
+   "incident": "57af1676af64",
+   "remedy": "set_resource_limits",
+   "dry_run": false,
+   "changes": [
+    {
+     "kind": "Deployment",
+     "name": "diskgrow",
+     "namespace": "kv-prev-on",
+     "action": "patch",
+     "spec": {
+      "spec": {
+       "template": {
+        "spec": {
+         "containers": [
+          {
+           "name": "diskgrow",
+           "image": "busybox:1.36",
+           "command": [
+            "sh",
+            "-c",
+            "i=0; while [ $i -lt 75 ]; do i=$((i+1)); dd if=/dev/zero of=/data/f$i bs=1M count=1 2>/dev/null; sleep 4; done; sleep 36000"
+           ],
+           "resources": {
+            "limits": {
+             "ephemeral-storage": "60Mi",
+             "memory": "48Mi"
+            }
+           },
+           "volumeMounts": [
+            {
+             "name": "v",
+             "mountPath": "/data"
+            }
+           ],
+           "terminationMessagePath": "/dev/termination-log",
+           "terminationMessagePolicy": "File",
+           "imagePullPolicy": "IfNotPresent"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "undo": [
+    {
+     "kind": "Deployment",
+     "name": "diskgrow",
+     "namespace": "kv-prev-on",
+     "action": "patch",
+     "patch": {
+      "spec": {
+       "template": {
+        "spec": {
+         "containers": [
+          {
+           "name": "diskgrow",
+           "image": "busybox:1.36",
+           "command": [
+            "sh",
+            "-c",
+            "i=0; while [ $i -lt 75 ]; do i=$((i+1)); dd if=/dev/zero of=/data/f$i bs=1M count=1 2>/dev/null; sleep 4; done; sleep 36000"
+           ],
+           "resources": {
+            "limits": {
+             "ephemeral-storage": "60Mi",
+             "memory": "32Mi"
+            }
+           },
+           "volumeMounts": [
+            {
+             "name": "v",
+             "mountPath": "/data"
+            }
+           ],
+           "terminationMessagePath": "/dev/termination-log",
+           "terminationMessagePolicy": "File",
+           "imagePullPolicy": "IfNotPresent"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "t": 111,
+   "stage": "verify_immediate",
+   "incident": "57af1676af64",
+   "passed": true,
+   "checks": {
+    "applied:Deployment/diskgrow": true
+   }
+  },
+  {
+   "t": 141,
+   "stage": "verify_eventual",
+   "incident": "57af1676af64",
+   "passed": true
+  },
+  {
+   "t": 232,
+   "stage": "incident",
+   "incident": "e31e59537519",
+   "subject": "pod:kv-prev-on/diskgrow-79fcd9d4dd-q56lq",
+   "confidence": 1.0,
+   "detectors": [
+    "disk_forecast"
+   ],
+   "diagnosis": {
+    "incident_id": "e31e59537519",
+    "category": "disk_pressure",
+    "attack_type": null,
+    "confidence": 1.0,
+    "rationale": "disk 27.0/60.0 MiB (45%), growing 8.97 MiB/min, full in 3.7 min",
+    "runbook": "disk-full",
+    "facts": {}
+   },
+   "summary": "disk pressure, storage full soon, pod subject",
+   "symptoms": [],
+   "similar": []
+  },
+  {
+   "t": 232,
+   "stage": "guards",
+   "incident": "e31e59537519",
+   "remedy": "set_resource_limits",
+   "verdicts": [
+    {
+     "allowed": true,
+     "guard": "protected_namespace",
+     "reason": "ok"
+    },
+    {
+     "allowed": true,
+     "guard": "action_budget",
+     "reason": "ok"
+    },
+    {
+     "allowed": true,
+     "guard": "blast_radius",
+     "reason": "no network policy change"
+    },
+    {
+     "allowed": true,
+     "guard": "content_guard",
+     "reason": "passed content check"
+    },
+    {
+     "allowed": true,
+     "guard": "api_dry_run",
+     "reason": "the API server accepted 1 change(s) in a dry run"
+    }
+   ]
+  },
+  {
+   "t": 232,
+   "stage": "approval",
+   "incident": "e31e59537519",
+   "remedy": "set_resource_limits",
+   "approved": true,
+   "automatic": true,
+   "autonomy": "medium risk: automatic"
+  },
+  {
+   "t": 232,
+   "stage": "execute",
+   "incident": "e31e59537519",
+   "remedy": "set_resource_limits",
+   "dry_run": false,
+   "changes": [
+    {
+     "kind": "Deployment",
+     "name": "diskgrow",
+     "namespace": "kv-prev-on",
+     "action": "patch",
+     "spec": {
+      "spec": {
+       "template": {
+        "spec": {
+         "containers": [
+          {
+           "name": "diskgrow",
+           "image": "busybox:1.36",
+           "command": [
+            "sh",
+            "-c",
+            "i=0; while [ $i -lt 75 ]; do i=$((i+1)); dd if=/dev/zero of=/data/f$i bs=1M count=1 2>/dev/null; sleep 4; done; sleep 36000"
+           ],
+           "resources": {
+            "limits": {
+             "ephemeral-storage": "90Mi",
+             "memory": "48Mi"
+            }
+           },
+           "volumeMounts": [
+            {
+             "name": "v",
+             "mountPath": "/data"
+            }
+           ],
+           "terminationMessagePath": "/dev/termination-log",
+           "terminationMessagePolicy": "File",
+           "imagePullPolicy": "IfNotPresent"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ],
+   "undo": [
+    {
+     "kind": "Deployment",
+     "name": "diskgrow",
+     "namespace": "kv-prev-on",
+     "action": "patch",
+     "patch": {
+      "spec": {
+       "template": {
+        "spec": {
+         "containers": [
+          {
+           "name": "diskgrow",
+           "image": "busybox:1.36",
+           "command": [
+            "sh",
+            "-c",
+            "i=0; while [ $i -lt 75 ]; do i=$((i+1)); dd if=/dev/zero of=/data/f$i bs=1M count=1 2>/dev/null; sleep 4; done; sleep 36000"
+           ],
+           "resources": {
+            "limits": {
+             "ephemeral-storage": "60Mi",
+             "memory": "48Mi"
+            }
+           },
+           "volumeMounts": [
+            {
+             "name": "v",
+             "mountPath": "/data"
+            }
+           ],
+           "terminationMessagePath": "/dev/termination-log",
+           "terminationMessagePolicy": "File",
+           "imagePullPolicy": "IfNotPresent"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "t": 232,
+   "stage": "verify_immediate",
+   "incident": "e31e59537519",
+   "passed": true,
+   "checks": {
+    "applied:Deployment/diskgrow": true
+   }
+  },
+  {
+   "t": 261,
+   "stage": "verify_eventual",
+   "incident": "e31e59537519",
+   "passed": true
+  },
+  {
+   "t": 336,
+   "stage": "incident",
+   "incident": "fa8ae4db99c4",
+   "subject": "pod:kv-prev-on/diskgrow-bd9bc87f6-wf2js",
+   "confidence": 1.0,
+   "detectors": [
+    "disk_forecast"
+   ],
+   "diagnosis": {
+    "incident_id": "fa8ae4db99c4",
+    "category": "disk_pressure",
+    "attack_type": null,
+    "confidence": 1.0,
+    "rationale": "disk 26.0/90.0 MiB (29%), growing 11.23 MiB/min, full in 5.7 min",
+    "runbook": "disk-full",
+    "facts": {}
+   },
+   "summary": "disk pressure, storage full soon, pod subject",
+   "symptoms": [],
+   "similar": [
+    {
+     "incident": "e31e59537519",
+     "similarity": 1.0,
+     "remedy": "set_resource_limits",
+     "outcome": "fixed and verified",
+     "summary": "disk pressure, storage full soon, pod subject"
+    }
+   ]
+  },
+  {
+   "t": 336,
+   "stage": "guards",
+   "incident": "fa8ae4db99c4",
+   "remedy": "set_resource_limits",
+   "verdicts": [
+    {
+     "allowed": true,
+     "guard": "protected_namespace",
+     "reason": "ok"
+    },
+    {
+     "allowed": false,
+     "guard": "action_budget",
+     "reason": "cooldown: same remedy on same subject 104s ago"
+    }
+   ]
+  },
+  {
+   "t": 336,
+   "stage": "escalate",
+   "incident": "fa8ae4db99c4",
+   "subject": "pod:kv-prev-on/diskgrow-bd9bc87f6-wf2js",
+   "reason": "back again soon after set_resource_limits (cooldown: same remedy on same subject 104s ago): a person must look at why the fix did not hold"
+  },
+  {
+   "t": 336,
+   "stage": "incident",
+   "incident": "81de4ef9610b",
+   "subject": "pod:kv-prev-on/memleak-ccfd59fb8-kt5nf",
+   "confidence": 1.0,
+   "detectors": [
+    "exhaustion_forecast"
+   ],
+   "diagnosis": {
+    "incident_id": "81de4ef9610b",
+    "category": "resource_pressure",
+    "attack_type": null,
+    "confidence": 1.0,
+    "rationale": "resource model flagged ['MemoryLimitSoon']",
+    "runbook": "disk-full",
+    "facts": {}
+   },
+   "summary": "resource pressure, memory limit soon, pod subject",
+   "symptoms": [],
+   "similar": [
+    {
+     "incident": "bcf9b2c0cdfa",
+     "similarity": 1.0,
+     "remedy": "set_resource_limits",
+     "outcome": "fixed and verified",
+     "summary": "resource pressure, memory limit soon, pod subject"
+    },
+    {
+     "incident": "2b46cbbfc0f1",
+     "similarity": 1.0,
+     "remedy": "set_resource_limits",
+     "outcome": "fixed and verified",
+     "summary": "resource pressure, memory limit soon, pod subject"
+    },
+    {
+     "incident": "57af1676af64",
+     "similarity": 1.0,
+     "remedy": "set_resource_limits",
+     "outcome": "fixed and verified",
+     "summary": "resource pressure, memory limit soon, pod subject"
+    }
+   ]
+  },
+  {
+   "t": 336,
+   "stage": "guards",
+   "incident": "81de4ef9610b",
+   "remedy": "set_resource_limits",
+   "verdicts": [
+    {
+     "allowed": true,
+     "guard": "protected_namespace",
+     "reason": "ok"
+    },
+    {
+     "allowed": false,
+     "guard": "action_budget",
+     "reason": "cooldown: same remedy on same subject 254s ago"
+    }
+   ]
+  },
+  {
+   "t": 336,
+   "stage": "escalate",
+   "incident": "81de4ef9610b",
+   "subject": "pod:kv-prev-on/memleak-ccfd59fb8-kt5nf",
+   "reason": "back again soon after set_resource_limits (cooldown: same remedy on same subject 254s ago): a person must look at why the fix did not hold"
+  }
+ ]
+}

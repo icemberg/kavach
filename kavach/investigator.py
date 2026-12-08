@@ -1,7 +1,7 @@
 """LLM investigator: when the rule planner cannot fix an incident, an LLM investigates it with READ-ONLY tools.
 
-Track 2 asks for this split: "Your frontier LLM can do the planning and reasoning. SIE offers small, fast
-models for the work around it." Here the LLM is an open-weight model served by SIE (sie_llm.py), and the
+The split: a large model does the planning and reasoning, and small, fast models do the work around it.
+Here the LLM is an open-weight model served by SIE (sie_llm.py), and the
 SIE small models and Kavach's own guards do the work around it.
 
 Safety, by construction:

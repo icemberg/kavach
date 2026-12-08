@@ -1,6 +1,6 @@
 """Service disruptions from Kubernetes events, pod logs and Service endpoints.
 
-Goal 4 of the 2025 project: service disruptions seen in logs and events. Before this module,
+Service disruptions seen in logs and events. Before this module,
 events only helped explain an incident another detector had opened. These detectors open incidents
 on their own, from facts Kubernetes reports exactly (rules, no labelled data needed) and from
 baselines learned per pod while the cluster is healthy.

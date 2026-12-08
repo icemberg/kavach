@@ -46,7 +46,7 @@ def cmd_replay(args) -> int:
     from kavach.adapters.replay import CsvFlowReplay, CsvPodReplay, CsvResourceReplay
     from kavach.controller import Sources
 
-    data = ROOT / "legacy" / "Guidewire_Hackathon" / "datasets"
+    data = ROOT / "legacy" / "prototype" / "datasets"
     settings = Settings.load(args.config)
     settings.mode = args.mode
     end_at = None
@@ -351,7 +351,7 @@ def cmd_preview(args) -> int:
     """The console without a cluster: stand-in scenes, real Guard tools and recorded runs."""
     from kavach.console.preview import run
 
-    return run(args.port, args.host, args.step, open_browser=not args.no_browser)
+    return run(args.port, args.host, args.step, open_browser=not args.no_browser, public_host=args.public_host)
 
 
 def cmd_proof(args) -> int:
@@ -627,6 +627,8 @@ def main(argv=None) -> int:
     pv.add_argument("--host", default="127.0.0.1", help="0.0.0.0 inside a container (publish it on 127.0.0.1 only)")
     pv.add_argument("--step", type=float, default=0.3, help="seconds per stand-in agent tick")
     pv.add_argument("--no-browser", action="store_true")
+    pv.add_argument("--public-host", default="", help="host name served by a TLS proxy in front of the container "
+                    "(a Hugging Face Space: $SPACE_HOST); accepted by the Host check, cookie marked Secure")
     pf = sub.add_parser("proof", help="check offline proof bundles of network fixes (folders, or a proofs/ folder)")
     pf.add_argument("bundle", nargs="+")
     pf.add_argument("--pubkey", action="append", default=[], help="trusted Ed25519 public key PEM (repeatable)")

@@ -90,3 +90,47 @@ def test_file_cache_near_the_limit_is_not_a_memory_risk_but_anonymous_memory_is(
     for i in range(4):  # RSS unknown (no kubelet summary): the working set, as before
         out = d.detect(ResourceBatch([at(30.0, -1.0, i * 60.0)]))
     assert [s.label for s in out] == ["MemoryNearLimit"]
+
+
+def _mem(ws, rss, kws, t, limit=32.0, workload="cart"):
+    s = smp(ws, 0.0, t, mem_limit=limit, cpu_limit=0.0)
+    return ResourceSample(**{**s.__dict__, "memory_rss": rss, "memory_kubelet_ws": kws, "workload": workload})
+
+
+def test_file_cache_from_the_pods_own_disk_writes_is_not_a_coming_oom_kill():
+    """Found live (2026-12-08, tools/prevention_eval.py): a pod writing 75 MB of files with a 32Mi memory limit
+    was predicted to be OOM-killed, and its MEMORY was raised, while its disk filled up. metrics-server's
+    working set counts the file cache; the kubelet's own pod working set does not (measured: 1.5 vs 30 MiB)."""
+    d = ExhaustionForecastDetector(repo=None)
+    out = []
+    for i, ws in enumerate((8.0, 14.0, 20.0, 26.0)):  # metrics-server grows with the cache; the kubelet: flat
+        out = d.detect(ResourceBatch([_mem(ws, 0.2, 1.5, i * 60.0)]))
+    assert out == []
+    d = ExhaustionForecastDetector(repo=None)
+    for i, ws in enumerate((8.0, 14.0, 20.0, 26.0)):  # a /dev/shm leak: the kubelet's working set grows too
+        out = d.detect(ResourceBatch([_mem(ws, 0.2, ws, i * 60.0)]))
+    assert [s.label for s in out] == ["MemoryLimitSoon"]
+
+
+def test_a_new_pod_without_kubelet_stats_yet_gives_no_memory_forecast():
+    """A new pod's first ~20 s: the kubelet has the pod but no stats; every number is wrong then (measured)."""
+    d = ExhaustionForecastDetector(repo=None)
+    out = []
+    for i, ws in enumerate((8.0, 16.0, 24.0, 30.0)):
+        out = d.detect(ResourceBatch([_mem(ws, 0.0, -2.0, i * 10.0)]))
+    assert out == []
+
+
+def test_after_a_raise_a_warming_pod_is_not_raised_again_until_it_is_near_the_new_limit():
+    """Found live: 64 -> 96 -> 144 -> 216Mi for a workload that needs 80 MB, because each new pod grows again
+    for a few minutes after the rollout."""
+    d = ExhaustionForecastDetector(repo=None)
+    for i, rss in enumerate((30.0, 40.0, 50.0)):  # first pod, limit 64: a real coming OOM kill
+        out = d.detect(ResourceBatch([_mem(rss, rss, rss, i * 60.0, limit=64.0)]))
+    assert [s.label for s in out] == ["MemoryLimitSoon"]
+    for i, rss in enumerate((20.0, 40.0, 60.0, 76.0)):  # new pod, limit raised to 96: grows to 80, then stays
+        out = d.detect(ResourceBatch([_mem(rss, rss, rss, 600.0 + i * 60.0, limit=96.0)]))
+    assert out == []  # 76/96 = 0.79: below the 90 % that a second raise needs
+    for i, rss in enumerate((80.0, 84.0, 88.0)):  # a real leak goes on toward the new limit
+        out = d.detect(ResourceBatch([_mem(rss, rss, rss, 900.0 + i * 60.0, limit=96.0)]))
+    assert [s.label for s in out] == ["MemoryLimitSoon"]

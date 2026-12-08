@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 import real_resource_data as R  # noqa: E402
 
-TRAIN = ROOT / "legacy" / "Guidewire_Hackathon" / "datasets" / "kubernetes_resource_allocation_dataset.csv"
+TRAIN = ROOT / "legacy" / "prototype" / "datasets" / "kubernetes_resource_allocation_dataset.csv"
 STATUS = {"Failed": 0, "Pending": 1, "Running": 2, "Succeeded": 3, "Unknown": 4}  # LabelEncoder order (alphabetical)
 FEATS = ["cpu_usage", "memory_usage", "cpu_request", "cpu_limit", "memory_request", "memory_limit", "pod_status",
          "restart_count", "cpu_utilization", "memory_utilization", "cpu_usage_ma", "memory_usage_ma"]

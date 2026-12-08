@@ -2,7 +2,7 @@
 
 Three kinds: a small fixed scenario (the flows / pods the detector tests use: normal shop traffic, a port
 scan, an ICMP flood, a DDoS, crash-looping pods), random inputs in each model's valid range, and real rows of
-the legacy datasets when they are on disk (KAVACH_LEGACY_DATASETS, or legacy/Guidewire_Hackathon/datasets).
+the legacy datasets when they are on disk (KAVACH_LEGACY_DATASETS, or legacy/prototype/datasets).
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ T0 = 1_700_000_000.0
 
 
 def datasets_dir() -> Optional[Path]:
-    for d in (os.environ.get("KAVACH_LEGACY_DATASETS"), ROOT / "legacy" / "Guidewire_Hackathon" / "datasets"):
+    for d in (os.environ.get("KAVACH_LEGACY_DATASETS"), ROOT / "legacy" / "prototype" / "datasets"):
         if d and (Path(d) / "elastic_february2022_data.csv").exists():
             return Path(d)
     return None

@@ -1,6 +1,6 @@
 # Legacy model audit
 
-Every model in `legacy/Guidewire_Hackathon` was loaded and measured on data it
+Every model in `legacy/prototype` was loaded and measured on data it
 did not train on. Reproduce with:
 
 ```

@@ -1,8 +1,7 @@
 # Detection research: is detection good enough for remediation?
 
 Remediation can only be as good as the alarm that starts it. This report
-measures every detector against the four failure classes of the 2025 project
-(Guidewire DEVTrails):
+measures every detector against the four failure classes that Kavach covers:
 
 1. Node or pod failures
 2. Resource exhaustion (CPU, memory, disk)
@@ -469,7 +468,7 @@ The stacked model sent 4 more attacks to a person (72/80). The intervals overlap
 
 ## 16. LLM investigator: an open-weight model on SIE, with read-only tools (2026-12-03)
 
-**Why.** The rule planner either escalates a problem or tries a first fix (a restart for a service that does not answer). A restart cannot fix a Service selector typo or a wrong probe path, and an escalation without the cause leaves the person to start from zero. Track 2 says: *"Your frontier LLM can do the planning and reasoning. SIE offers small, fast models for the work around it."* Kavach now does exactly this split.
+**Why.** The rule planner either escalates a problem or tries a first fix (a restart for a service that does not answer). A restart cannot fix a Service selector typo or a wrong probe path, and an escalation without the cause leaves the person to start from zero. The design splits the work: a large model does the planning and reasoning, and small, fast SIE models do the work around it. Kavach now does exactly this split.
 
 **What it is (`kavach/investigator.py`).** When the rule planner escalates or only guesses, an LLM investigates with 10 tools that can only **read** (pods, events, logs, deployments, rollout history, Services and endpoints, NetworkPolicies, nodes, quotas). It then calls `conclude` with the root cause, the object at fault, evidence quotes, a confidence, and a fix: either a catalogue remedy or the steps for a person.
 
@@ -892,4 +891,54 @@ confidence to the forecast. The memory model is unchanged (no live false alarm).
 
 Also seen in that run: the service contract flagged the `reporter` job (three calls every 2 minutes) at minutes 5.1,
 7.1 and 9.1. A job with short bursts and a median of 0 between them looks like a volume surge; the contract's
-learning period (20 ticks, 5 minutes) is short for it. Open, for after the submission.
+learning period (20 ticks, 5 minutes) is short for it. Open.
+
+## 28. Does Kavach prevent the failure it predicts? The same faults with and without it (2026-12-08)
+
+**Protocol (`tools/prevention_eval.py`).** Two namespaces get the same three workloads in the same second and run for
+14 minutes. In `kv-prev-on`, Kavach runs in `enforce` mode: fixes up to medium risk are automatic, and any plan that
+needs a person is rejected, so every fix counted here was automatic. In `kv-prev-off`, no agent runs. Every 15 s, both
+are sampled: OOM kills (restarts whose last state is `OOMKilled`), evictions, and whether the workload has a ready pod.
+
+| Workload | Fault |
+|---|---|
+| `memgrow` | a Python process holds 1 MB more every 3 s, up to about 80 MB, then stays (a cache that warms up); limit 64Mi |
+| `memleak` | the same, but it never stops (a real leak) |
+| `diskgrow` | scratch files grow 1 MB every 4 s to 75 MB, then stay; ephemeral-storage limit 60Mi, memory limit 32Mi |
+
+**Result (run 4, `runs/prevention_eval_20261208-131117.json`):**
+
+| Workload | With Kavach | Without Kavach |
+|---|---|---|
+| `memgrow` | **0 OOM kills**: memory 64 → 96Mi at 97 s, before the first kill; one fix, verified | **4 OOM kills** |
+| `memleak` | 2 OOM kills: one raise (64 → 96Mi), then "back again soon after the fix: a person must look at why it did not hold" | 4 OOM kills |
+| `diskgrow` | **0 evictions**: storage 60 → 90Mi at 111 s; memory not touched | **2 evictions** |
+
+The ready share was 96 % in every workload with Kavach (the first sample, before the pods started) and 82-93 %
+without it. Raising a limit prevents a failure when the workload needs a known, larger amount; it only delays a real
+leak, and then Kavach sends it to a person instead of raising the limit again and again.
+
+**The first three runs found four product problems, all fixed before run 4:**
+
+1. *Run 1: the test itself was wrong.* The memory faults wrote into a memory-backed `emptyDir`. Kubernetes caps that
+   volume at the pod's limit, so the writes failed and no OOM kill came, with or without Kavach (0 and 0). The memory
+   faults now use real process memory.
+2. *Run 1: the same fix ran again on every new pod.* The action budget's cooldown was keyed by the alarm's pod, and
+   each fix rolls out a new pod with a new name, so Kavach raised `memgrow` 64 → 96 → 144 → 216Mi in 8 minutes. The
+   cooldown is now keyed by the Deployment and the resource it changes (`ActionBudgetGuard.key`).
+3. *Runs 1-3: file cache predicted as an OOM kill.* `diskgrow`'s MEMORY was raised (32 → 48Mi): metrics-server's
+   working set counts the cache of the files the pod writes, and the kernel frees that cache before any OOM kill.
+   Measured on the kubelet: for a pod with 27 MB of fresh files, metrics-server said 30 MiB, the kubelet's own pod
+   working set 1.5 MiB, RSS 0.2 MiB; for a `/dev/shm` leak, the kubelet's working set grows (27 → 41 MiB). The memory
+   forecast now trends the kubelet's pod working set, and skips a new pod's first ~20 s, when the kubelet has no stats
+   yet and every number is wrong (measured). Two first attempts did not hold: RSS alone (it misses `/dev/shm`) and
+   "working set minus disk use" (the kubelet measures a volume about once a minute, so the disk number lags the cache).
+4. *Run 2: a raised workload warming up again was predicted again.* After 60 → 90Mi of storage, the new pod refilled
+   to 75 MB, and a false "full soon" went to a person; the same for memory after a raise. After a limit was raised,
+   a forecast now needs the pod near the NEW limit (90 %), not only a rising trend.
+
+Tests: `tests/test_forecast.py`, `tests/test_infra.py`, `tests/test_netpol_and_guards.py`. Runs 1-3:
+`runs/prevention_eval_20261208-121327.json`, `-123729.json`, `-125430.json`.
+
+**Limits.** One node, one run of each fault after the fixes, faults made by us. CPU is not in this test: a busy loop
+does not get faster with more replicas, so "scale on CPU" needs a load-balanced service to measure (open).

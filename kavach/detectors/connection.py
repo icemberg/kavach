@@ -1,6 +1,6 @@
 """Connection health from TCP handshakes (Hubble flags): refused, unanswered, slow, and failed fan-out.
 
-Goal 3 of the 2025 project: network and connectivity problems. Policy drops were already covered
+Network and connectivity problems. Policy drops were already covered
 (connectivity_baseline). This adds the failures a NetworkPolicy does not cause:
 
   ConnectionRefused   most attempts to a port that USED to accept connections get a RST
@@ -21,7 +21,7 @@ Goal 3 of the 2025 project: network and connectivity problems. Policy drops were
 Flood and fan-out signals carry `role` (attacker / victim) and `target` (the victim), so a plan can
 block an attacker outside the cluster at the victim.
 
-Prediction (before the outage; Guidewire Phase 1 asks to predict connectivity issues):
+Prediction (before the outage):
   LatencyRising       the handshake time rose in each of the last `rise_polls` polls and, at that pace,
                       crosses the server's limit within `horizon_polls` polls
   FailuresRising      the share of refused or unanswered attempts rose in each of the last polls and is

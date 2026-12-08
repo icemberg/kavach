@@ -139,6 +139,6 @@ class ModelTester:
 
 if __name__ == "__main__":
     # Adjust self.file_path in preprocess_test_data if necessary
-    tester = ModelTester(model_path=r"C:\Users\ASUS\Guidewire_Hackathon\src\models\trained_hybrid_model_fixed", m=3)
-    test_accuracy = tester.test(testing_path=r"C:\Users\ASUS\Guidewire_Hackathon\datasets\elastic_february2022_data.csv")
+    tester = ModelTester(model_path=r"C:\Users\ASUS\prototype\src\models\trained_hybrid_model_fixed", m=3)
+    test_accuracy = tester.test(testing_path=r"C:\Users\ASUS\prototype\datasets\elastic_february2022_data.csv")
     print(f"Test Accuracy: {test_accuracy:.4f}")

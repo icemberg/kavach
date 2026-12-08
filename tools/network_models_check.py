@@ -25,7 +25,7 @@ from kavach.detectors.base import FlowBatch  # noqa: E402
 from kavach.detectors.network import FlowAnnDetector, FlowRandomForestDetector, TrafficGraphDetector  # noqa: E402
 from kavach.detectors.repository import ModelRepository  # noqa: E402
 
-DATA = ROOT / "legacy" / "Guidewire_Hackathon" / "datasets"
+DATA = ROOT / "legacy" / "prototype" / "datasets"
 C = F.FLOW_COLUMNS
 HUBBLE_ZERO = [C["bytes"], C["duration"]]  # what Kavach fills with 0 for every live flow
 

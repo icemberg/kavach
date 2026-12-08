@@ -166,11 +166,13 @@ class KubernetesResourceSource(ResourceSource):
     def __init__(self, namespaces: Sequence[str], in_cluster: bool = False):
         self.k = _KubeReader(namespaces, in_cluster)
 
-    def _rss(self) -> Dict[Tuple[str, str], float]:
-        """(namespace, pod) -> anonymous memory in MiB from the kubelet summary; {} if it cannot be read."""
+    def _rss(self) -> Tuple[Dict[Tuple[str, str], float], Dict[Tuple[str, str], float]]:
+        """(namespace, pod) -> anonymous memory in MiB, and -> the kubelet's pod working set in MiB (-2: no stats
+        yet), from the kubelet summary; empty if it cannot be read."""
         import json as _json
 
         out: Dict[Tuple[str, str], float] = {}
+        ws: Dict[Tuple[str, str], float] = {}
         try:
             for node in self.k.core.list_node().items:
                 resp = self.k.core.connect_get_node_proxy_with_path(node.metadata.name, "stats/summary",
@@ -183,14 +185,17 @@ class KubernetesResourceSource(ResourceSource):
                         out[key] = pod_rss / 2**20
                     elif rss and all(r is not None for r in rss):
                         out[key] = sum(rss) / 2**20
+                    mem = p.get("memory") or {}
+                    ws[key] = mem["workingSetBytes"] / 2**20 if mem.get("usageBytes") and \
+                        mem.get("workingSetBytes") is not None else -2.0
         except Exception:  # noqa: BLE001 - without it, the working set is used, as before
-            return {}
-        return out
+            return {}, {}
+        return out, ws
 
     def poll(self) -> List[ResourceSample]:
         now = time.time()
         out: List[ResourceSample] = []
-        rss = self._rss()
+        rss, kws = self._rss()
         for ns in self.k.namespaces:
             usage = self.k.usage(ns)
             for pod in self.k.pods(ns):
@@ -207,6 +212,7 @@ class KubernetesResourceSource(ResourceSource):
                     memory_limit=sum(memory_mib(l.get("memory")) for l in lim),
                     cpu_usage=usage[name][0], memory_usage=usage[name][1], restart_count=restarts,
                     timestamp=now, workload=_workload(pod), memory_rss=rss.get((ns, name), -1.0),
+                    memory_kubelet_ws=kws.get((ns, name), -1.0),
                 ))
         return out
 

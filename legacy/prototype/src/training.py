@@ -19,7 +19,7 @@ from sklearn.metrics import classification_report, confusion_matrix
 # ANN Trainer Class
 # ----------------------------
 class ANNTrainer:
-    def __init__(self, df, relevant_features, label_column='label', model_path='C:\\Users\\ASUS\\Guidewire_Hackathon\\src\\models\\trained_ann_model.keras',scalar_path="C:\\Users\\ASUS\\Guidewire_Hackathon\\src\\scalars\\ann_model"):
+    def __init__(self, df, relevant_features, label_column='label', model_path='C:\\Users\\ASUS\\prototype\\src\\models\\trained_ann_model.keras',scalar_path="C:\\Users\\ASUS\\prototype\\src\\scalars\\ann_model"):
         """
         Initializes the ANNTrainer.
         :param df: Input DataFrame containing features and label.
@@ -146,7 +146,7 @@ class ANNTrainer:
 
 
 class RandomForestTrainer:
-    def __init__(self, df, relevant_features, label_column='label', random_state=42, model_path='C:\\Users\\ASUS\\Guidewire_Hackathon\\src\\models\\trained_rf_model.pkl',scalar_path="C:\\Users\\ASUS\\Guidewire_Hackathon\\src\\scalers\\rf_model"):
+    def __init__(self, df, relevant_features, label_column='label', random_state=42, model_path='C:\\Users\\ASUS\\prototype\\src\\models\\trained_rf_model.pkl',scalar_path="C:\\Users\\ASUS\\prototype\\src\\scalers\\rf_model"):
         """
         Initializes the RandomForestTrainer.
         
@@ -285,8 +285,8 @@ class RandomForestTrainer:
 
 
 class IsolationForestTrainer:
-    def __init__(self, df, relevant_features, label_column='label', random_state=42, model_path='C:\\Users\\ASUS\\Guidewire_Hackathon\\src\\models\\trained_if_model.pkl',
-    scaler_path='C:\\Users\\ASUS\\Guidewire_Hackathon\\src\\scalers\\if_model'):
+    def __init__(self, df, relevant_features, label_column='label', random_state=42, model_path='C:\\Users\\ASUS\\prototype\\src\\models\\trained_if_model.pkl',
+    scaler_path='C:\\Users\\ASUS\\prototype\\src\\scalers\\if_model'):
         """
         Initializes the IsolationForestTrainer.
 

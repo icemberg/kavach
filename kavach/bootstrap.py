@@ -64,7 +64,7 @@ class Settings:
     host_behaviour_warm_minutes: int = 60
     host_behaviour_state: str = ""
     site_calibration: str = ""  # path to a SiteCalibration JSON made by `kavach calibrate`
-    # "strict": a person approves EVERY change (hackathon rule, default).
+    # "strict": a person approves EVERY change (the default: nothing changes without a person).
     # "risk": LOW runs alone; "earned": MEDIUM remedies also earn automatic mode from verified fixes.
     # Model review of each plan (SIE GLiNER2.5-Decide): may only send a plan to a person, never change it.
     quarantine_grace_s: float = 30.0  # drops reported this long after a quarantine is lifted are still the fix

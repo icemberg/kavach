@@ -72,7 +72,7 @@ class ActionBudgetGuard(Guard):
             self._recent.popleft()
         if len(self._recent) >= self.max_per_hour:
             return self.deny(f"hourly budget of {self.max_per_hour} actions used")
-        key = f"{ctx.plan.subject.key()}|{ctx.plan.remedy}"
+        key = self.key(ctx.plan)
         last = self._last_by_subject.get(key)
         if last is not None and now - last < self.cooldown_s:
             state = None
@@ -90,13 +90,20 @@ class ActionBudgetGuard(Guard):
 
     @staticmethod
     def key(plan: RemedyPlan) -> str:
+        """The thing the fix changes, not the alarm's subject: a fix on a Deployment rolls out new pods with new
+        names, so a per-pod key let the same fix run again on each new pod (found live, 2026-12-08: memory
+        raised 64 -> 96 -> 144 -> 216Mi in 8 minutes on a workload that needed 80 MB)."""
+        p = plan.params or {}
+        if p.get("deployment") and p.get("namespace"):
+            what = f":{p['resource']}" if p.get("resource") else ""  # memory and disk limits are separate fixes
+            return f"deployment:{p['namespace']}/{p['deployment']}|{plan.remedy}{what}"
         return f"{plan.subject.key()}|{plan.remedy}"
 
     def commit(self, plan: RemedyPlan) -> None:
         """Called only after an action actually executes."""
         now = self.clock()
         self._recent.append(now)
-        self._last_by_subject[f"{plan.subject.key()}|{plan.remedy}"] = now
+        self._last_by_subject[self.key(plan)] = now
 
 
 class BlastRadiusGuard(Guard):

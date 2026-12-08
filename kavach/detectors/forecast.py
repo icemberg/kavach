@@ -1,5 +1,5 @@
-"""Predict CPU and memory exhaustion BEFORE it happens (Guidewire Phase 1: "predicting these issues before
-they occur"; Phase 2: "scaling pods when resource exhaustion is predicted, optimizing CPU or memory").
+"""Predict CPU and memory exhaustion BEFORE it happens, so that the fix (more memory, more replicas) comes
+before the crash or the slowdown.
 
 The same forecasting model as disk_forecast: a least-squares trend of each pod's own use, and the time
 until it reaches its limit.
@@ -17,7 +17,7 @@ A pod without a limit has no "full", so it is never forecast (the resource model
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from typing import Deque, Dict, List, Tuple
+from typing import Deque, Dict, List, Optional, Tuple
 
 from kavach.detectors.base import Detector, ResourceBatch
 from kavach.detectors.infra import DiskForecastDetector
@@ -35,6 +35,7 @@ class ExhaustionForecastDetector(Detector):
         self.horizon_s, self.near, self.min_points, self.sustain = horizon_s, near, min_points, sustain
         self._mem: Dict[str, Deque[Tuple[float, float]]] = defaultdict(lambda: deque(maxlen=history))
         self._cpu: Dict[str, Deque[Tuple[float, float]]] = defaultdict(lambda: deque(maxlen=history))
+        self._first_limit: Dict[Tuple[str, str], float] = {}  # (namespace, workload) -> first memory limit seen
 
     def _load(self) -> None:
         pass
@@ -50,8 +51,11 @@ class ExhaustionForecastDetector(Detector):
         out: List[Signal] = []
         for s in batch.samples:
             key = f"{s.namespace}/{s.pod}"
-            for res, hist, used, limit in (("memory", self._mem[key], s.memory_usage, s.memory_limit),
-                                           ("cpu", self._cpu[key], s.cpu_usage, s.cpu_limit)):
+            mem_trend = self.held_memory(s)
+            pairs = [("cpu", self._cpu[key], s.cpu_usage, s.cpu_limit)]
+            if mem_trend is not None:
+                pairs.insert(0, ("memory", self._mem[key], mem_trend, s.memory_limit))
+            for res, hist, used, limit in pairs:
                 if not hist or s.timestamp > hist[-1][0]:
                     hist.append((s.timestamp, used))
                 if limit <= 0:
@@ -61,7 +65,13 @@ class ExhaustionForecastDetector(Detector):
                     # The trend stays on the working set: a leak into /dev/shm is not in RSS, but it is
                     # never freed either. The static "near" check uses RSS when the kubelet gives it.
                     held = s.memory_rss if s.memory_rss >= 0 else used
-                    label = ("MemoryLimitSoon" if eta <= self.horizon_s and ratio < 1.0 else
+                    # After the limit was raised (by Kavach or a person), a pod that warms up to a stable size
+                    # grows again for a few minutes: a new raise needs the pod near the NEW limit, not a trend
+                    # (found live: 64 -> 96 -> 144 -> 216Mi for a workload that needs 80 MB).
+                    first = self._first_limit.setdefault((s.namespace, s.workload or s.pod), limit)
+                    raised = limit > first * 1.01
+                    soon = eta <= self.horizon_s and ratio < 1.0 and (not raised or ratio >= self.near)
+                    label = ("MemoryLimitSoon" if soon else
                              "MemoryNearLimit" if held / limit >= self.near else None)
                     if label == "MemoryNearLimit":
                         used = held
@@ -72,6 +82,22 @@ class ExhaustionForecastDetector(Detector):
                     out.append(self._signal(s, res, label, used, limit, eta))
         return out
 
+    @staticmethod
+    def held_memory(s: ResourceSample) -> Optional[float]:
+        """The memory to trend, or None when this sample cannot be trusted.
+
+        metrics-server's working set also holds the file cache, which the kernel frees before any OOM kill: a
+        pod writing 75 MB of files with a 32Mi limit was "predicted" to be OOM-killed and its memory raised
+        (found live, 2026-12-08, tools/prevention_eval.py). The kubelet's own pod working set leaves out the
+        inactive file cache (measured: 1.5 MiB for a pod with 27 MB of fresh files, while metrics-server said
+        30 MiB) but still counts /dev/shm (a leak there is predicted). In a new pod's first ~20 s the kubelet
+        has no stats yet and every number is wrong: skip the sample. Without a kubelet summary: as before."""
+        if s.memory_kubelet_ws >= 0:
+            return s.memory_kubelet_ws
+        if s.memory_kubelet_ws == -2.0:
+            return None
+        return s.memory_usage
+
     def _signal(self, s: ResourceSample, res: str, label: str, used: float, limit: float, eta: float) -> Signal:
         unit = "MiB" if res == "memory" else "cores"
         meaning = {"MemoryLimitSoon": "memory keeps growing and will reach the limit: the pod would be OOM-killed",
@@ -80,7 +106,7 @@ class ExhaustionForecastDetector(Detector):
         ev = {"resource": res, "used": round(used, 3), "limit": round(limit, 3), "unit": unit,
               "used_ratio": round(used / limit, 3), "meaning": meaning, "workload": s.workload}
         if res == "memory":
-            ev["measure"] = "rss" if label == "MemoryNearLimit" and s.memory_rss >= 0 else "working set"
+            ev["measure"] = "rss" if s.memory_rss >= 0 else "working set"
         if eta != float("inf"):
             ev["minutes_to_limit"] = round(eta / 60.0, 1)
         return Signal(self.name, Domain.RESOURCE, Subject(SubjectKind.POD, s.pod, s.namespace),

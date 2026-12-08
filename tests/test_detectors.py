@@ -13,7 +13,7 @@ from kavach.detectors.base import FlowBatch, PodBatch
 
 from conftest import flow
 
-LEGACY = Path(__file__).resolve().parents[1] / "legacy" / "Guidewire_Hackathon"
+LEGACY = Path(__file__).resolve().parents[1] / "legacy" / "prototype"
 
 
 def labels(signals):

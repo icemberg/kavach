@@ -1,4 +1,4 @@
-"""Detectors for the three gaps left by the 2025 project.
+"""Detectors for node health, disk and connectivity.
 
 node_conditions        RULE      Kubernetes reports node health exactly (Ready,
                                  Memory/Disk/PID pressure); a model would only guess it.
@@ -57,6 +57,7 @@ class DiskForecastDetector(Detector):
         super().__init__(repo)
         self.full_at, self.horizon_s, self.min_points = full_at, horizon_s, min_points
         self._hist: Dict[str, Deque[Tuple[float, float]]] = defaultdict(lambda: deque(maxlen=history))
+        self._first_limit: Dict[Tuple[str, str], float] = {}  # (namespace, workload) -> first limit seen
 
     def _load(self) -> None:
         pass
@@ -85,7 +86,15 @@ class DiskForecastDetector(Detector):
             # burst that has stopped is not "full soon" (measured: it caused a rollback).
             growing_now = len(h) >= 2 and h[-1][1] > h[-2][1]
             eta = (s.limit_bytes - s.used_bytes) / slope if slope > 0 and growing_now else float("inf")
-            label = "StorageNearlyFull" if ratio >= self.full_at else ("StorageFullSoon" if eta <= self.horizon_s else None)
+            # After the limit was raised (by Kavach or a person), the new pod fills its scratch space again for a
+            # few minutes: only "nearly full" counts then, not the trend (found live, 2026-12-08: 60 -> 90Mi
+            # for a pod that needs 75 MB, then a false "full soon" sent to a person while it refilled).
+            raised = False
+            if not s.is_node:
+                first = self._first_limit.setdefault((s.namespace, s.workload or s.name), s.limit_bytes)
+                raised = s.limit_bytes > first * 1.01
+            soon = eta <= self.horizon_s and not raised
+            label = "StorageNearlyFull" if ratio >= self.full_at else ("StorageFullSoon" if soon else None)
             if label:
                 out.append(self._signal(s, label, ratio, eta, slope))
         return out

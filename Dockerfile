@@ -1,6 +1,6 @@
 # Kavach image (CPU only, Python 3.12, about 750 MB): the agent, the web console and its 2-minute preview. The neural
 # detectors run their ONNX models (models/onnx) on onnxruntime: no TensorFlow, no torch.
-# Build: docker build -t ghcr.io/icemberg/kavach:0.8 .
+# Build: docker build -t ghcr.io/icemberg/kavach:0.8.1 .
 FROM python:3.12-slim
 LABEL org.opencontainers.image.source="https://github.com/icemberg/kavach" \
       org.opencontainers.image.title="Kavach" \

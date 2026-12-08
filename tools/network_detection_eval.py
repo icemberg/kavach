@@ -47,7 +47,7 @@ def main() -> int:
     ap.add_argument("--end-at", default=None)
     a = ap.parse_args()
 
-    src = CsvFlowReplay(ROOT / "legacy/Guidewire_Hackathon/datasets" / a.flows, start_at=a.start_at, end_at=a.end_at)
+    src = CsvFlowReplay(ROOT / "legacy/prototype/datasets" / a.flows, start_at=a.start_at, end_at=a.end_at)
     df = src.frame
     bad = df[df["label"].astype(str).str.lower() == "malicious"]
     attackers = set(bad[C["src_ip"]].astype(str))

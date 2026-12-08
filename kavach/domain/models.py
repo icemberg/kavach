@@ -168,6 +168,10 @@ class ResourceSample:
     # Anonymous memory (MiB) from the kubelet; -1 = unknown. memory_usage is the working set, which also
     # counts file cache that the kernel frees on demand (found live: a pod that writes files sat at 90 %).
     memory_rss: float = -1.0
+    # The kubelet's own pod working set (MiB): usage minus inactive file cache, so the files a pod writes do
+    # not count, but /dev/shm does. -1 = no kubelet summary; -2 = the kubelet has the pod but no stats yet
+    # (a new pod's first ~20 s: every number is wrong then). metrics-server's memory_usage counts the cache.
+    memory_kubelet_ws: float = -1.0
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,7 @@
 the recorded runs in runs/ are real.
 
     python -m kavach preview                     # http://127.0.0.1:8766, opens a browser
-    docker run --rm -p 127.0.0.1:8766:8766 ghcr.io/icemberg/kavach:0.8 preview --host 0.0.0.0
+    docker run --rm -p 127.0.0.1:8766:8766 ghcr.io/icemberg/kavach:0.8.1 preview --host 0.0.0.0
 
 It creates throw-away accounts in a temporary folder, one per role, and prints them:
     viewer / operator / approver / admin, all with the password "Kavach-preview-2026"
@@ -20,7 +20,10 @@ PASSWORD = "Kavach-preview-2026"  # preview only: throw-away accounts in a temp 
 
 
 def run(port: int = 8766, host: str = "127.0.0.1", step: float = 0.3, approval_timeout: float = 120.0,
-        emit_markup: bool = False, open_browser: bool = True) -> int:
+        emit_markup: bool = False, open_browser: bool = True, public_host: str = "") -> int:
+    """public_host: the name a TLS proxy in front of the container serves (a Hugging Face Space:
+    <owner>-<space>.hf.space). The Host check accepts that one name, and the cookie is marked Secure,
+    because the browser reaches the proxy over HTTPS."""
     from kavach.console.auth import ConsoleAudit, UserStore
     from kavach.console.fakes import FakeDemo
     from kavach.console.server import ConsoleApp, make_server, serve
@@ -43,8 +46,14 @@ def run(port: int = 8766, host: str = "127.0.0.1", step: float = 0.3, approval_t
     # In a container the console must listen on all interfaces; Docker then publishes the port on the host's
     # 127.0.0.1 only (see the README). Throw-away accounts, so plain HTTP is acceptable here.
     inside_container = host in ("0.0.0.0", "::")
-    httpd = make_server(app, port, host, insecure_http=inside_container)
-    print(f"PREVIEW http://127.0.0.1:{httpd.server_address[1]}/", flush=True)
+    public_host = public_host.strip().lower()
+    httpd = make_server(app, port, host, insecure_http=inside_container,
+                        allowed_hosts=[public_host] if public_host else ())
+    if public_host:
+        app.secure_cookie = True
+        print(f"PREVIEW https://{public_host}/", flush=True)
+    else:
+        print(f"PREVIEW http://127.0.0.1:{httpd.server_address[1]}/", flush=True)
     print(f"accounts: {', '.join(ROLES)}; password {PASSWORD}", flush=True)
     serve(httpd, open_browser=open_browser and not inside_container)
     return 0

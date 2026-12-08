@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from kavach.detectors import features as F  # noqa: E402
 
-DATA = ROOT / "legacy" / "Guidewire_Hackathon" / "datasets"
+DATA = ROOT / "legacy" / "prototype" / "datasets"
 CACHE = ROOT / "runs" / "bakeoff_samples.pkl"
 C = F.FLOW_COLUMNS
 SRC = C["src_ip"]

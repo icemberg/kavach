@@ -170,3 +170,27 @@ def test_strict_mode_is_the_default_and_asks_for_every_change():
 
     p = build_approval_policy(Settings(autonomy_ledger=""))
     assert all(p.needs_approval("scale_deployment", r) for r in (Risk.LOW, Risk.MEDIUM, Risk.HIGH))
+
+
+def test_the_cooldown_follows_the_deployment_not_the_pod_name(cluster):
+    """A fix on a Deployment rolls out new pods with new names. Keyed by pod, the same fix ran again on each
+    new pod (found live, 2026-12-08: memory raised 64 -> 96 -> 144 -> 216Mi in 8 minutes)."""
+    g = ActionBudgetGuard(max_per_hour=10, cooldown_s=600, clock=lambda: 1000.0)
+    first = _ctx(cluster, "scale_deployment", {"deployment": "cart", "namespace": "shop"},
+                 subject=Subject(SubjectKind.POD, "cart-7d9f-abcde", "shop"))
+    assert g.check(first).allowed
+    g.commit(first.plan)
+    new_pod = _ctx(cluster, "scale_deployment", {"deployment": "cart", "namespace": "shop"},
+                   subject=Subject(SubjectKind.POD, "cart-5c2a-fghij", "shop"))
+    assert not g.check(new_pod).allowed and "cooldown" in g.check(new_pod).reason
+
+
+def test_a_memory_raise_and_a_disk_raise_on_one_deployment_are_separate_fixes():
+    g = ActionBudgetGuard(max_per_hour=10, cooldown_s=600, clock=lambda: 1000.0)
+    mem = RemedyPlan("set_resource_limits", POD, {"deployment": "cart", "namespace": "shop", "resource": "memory"}, "t")
+    disk = RemedyPlan("set_resource_limits", POD, {"deployment": "cart", "namespace": "shop",
+                                                   "resource": "ephemeral-storage"}, "t")
+    assert ActionBudgetGuard.key(mem) != ActionBudgetGuard.key(disk)
+    g.commit(mem)
+    assert g.check(GuardContext(disk, CAT.get("set_resource_limits"), [])).allowed
+    assert not g.check(GuardContext(mem, CAT.get("set_resource_limits"), [])).allowed

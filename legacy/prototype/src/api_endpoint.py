@@ -4,7 +4,7 @@ import pandas as pd
 from Anomalyclassifier import AnomalyClassifier  # Add this import
 
 app = Flask(__name__)
-model = keras.models.load_model('C:\\Users\\ASUS\\Guidewire_Hackathon\\src\\models\\trained_ann_model.keras')
+model = keras.models.load_model('C:\\Users\\ASUS\\prototype\\src\\models\\trained_ann_model.keras')
 
 @app.route('/predict', methods=['POST'])
 def predict():

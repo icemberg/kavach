@@ -14,7 +14,7 @@ cd "$(dirname "$0")"
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows: do not rewrite container paths such as /data/users.json
 
 PROFILE=kavach                                  # minikube profile = kubectl context = Docker network
-IMAGE="${KAVACH_IMAGE:-ghcr.io/icemberg/kavach:0.8}"
+IMAGE="${KAVACH_IMAGE:-ghcr.io/icemberg/kavach:0.8.1}"
 PORT="${KAVACH_PORT:-8765}"
 CONSOLE=kavach-console
 VOLUME=kavach-data

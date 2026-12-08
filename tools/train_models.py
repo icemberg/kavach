@@ -37,7 +37,7 @@ from audit import metrics  # noqa: E402  (one metrics helper for audit + trainin
 from kavach.detectors import features as F  # noqa: E402
 from kavach.detectors.repository import ArtefactSpec, ModelRepository  # noqa: E402
 
-LEGACY = ROOT / "legacy" / "Guidewire_Hackathon"
+LEGACY = ROOT / "legacy" / "prototype"
 DATA = LEGACY / "datasets"
 MODELS = ROOT / "models"
 SEED = 42

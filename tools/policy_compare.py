@@ -35,7 +35,7 @@ POLICIES = {
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("audit")
-    ap.add_argument("--flows", default=str(ROOT / "legacy/Guidewire_Hackathon/datasets/elastic_may2022_data.csv"))
+    ap.add_argument("--flows", default=str(ROOT / "legacy/prototype/datasets/elastic_may2022_data.csv"))
     ap.add_argument("--start-at", required=True)
     ap.add_argument("--end-at", required=True)
     a = ap.parse_args()

@@ -88,7 +88,7 @@ def test_default_render_is_a_hardened_single_agent():
     sc = c["securityContext"]
     assert sc["readOnlyRootFilesystem"] is True and sc["allowPrivilegeEscalation"] is False
     assert sc["capabilities"]["drop"] == ["ALL"]
-    assert c["image"] == "ghcr.io/icemberg/kavach:0.8"
+    assert c["image"] == "ghcr.io/icemberg/kavach:0.8.1"
     assert c["resources"]["requests"] and c["resources"]["limits"]
     for probe in ("startupProbe", "livenessProbe"):
         cmd = " ".join(c[probe]["exec"]["command"])

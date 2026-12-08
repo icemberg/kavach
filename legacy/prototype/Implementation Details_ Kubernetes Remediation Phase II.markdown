@@ -330,4 +330,4 @@ kubectl exec -it kafka-0 -- /opt/bitnami/kafka/bin/kafka-console-producer.sh --t
 
 ## Conclusion
 
-The Kubernetes Remediation Phase II project integrates a Python-based remediation agent with Kubernetes and Kafka to detect and respond to anomalies like DDoS attacks. The agent listens to the `predictions` topic, scales the `test-app` deployment, and logs actions to `remediation_logs`. YAML configurations ensure proper deployment and permissions, while the setup guide prepares a robust environment using Minikube and Docker. This implementation showcases an innovative, automated approach to cluster management, ideal for a hackathon setting.
+The Kubernetes Remediation Phase II project integrates a Python-based remediation agent with Kubernetes and Kafka to detect and respond to anomalies like DDoS attacks. The agent listens to the `predictions` topic, scales the `test-app` deployment, and logs actions to `remediation_logs`. YAML configurations ensure proper deployment and permissions, while the setup guide prepares a robust environment using Minikube and Docker. This implementation showcases an innovative, automated approach to cluster management.

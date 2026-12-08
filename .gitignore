@@ -26,5 +26,5 @@ docs/deck/icons/
 docs/deck/deck_data.json
 
 # small training sets, kept in the repository (docs/DATA.md); the AssureMOSS captures stay out (download)
-!legacy/Guidewire_Hackathon/datasets/k8s_raw_dataset.csv
-!legacy/Guidewire_Hackathon/datasets/kubernetes_resource_allocation_dataset.csv
+!legacy/prototype/datasets/k8s_raw_dataset.csv
+!legacy/prototype/datasets/kubernetes_resource_allocation_dataset.csv

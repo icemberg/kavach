@@ -100,7 +100,7 @@ class AnomalyClassifier:
         return self.df
 
 if __name__ == "__main__":
-    df = pd.read_csv('C:\\Users\\ASUS\\Guidewire_Hackathon\\datasets\\elastic_may2021_malicious_data.csv')
+    df = pd.read_csv('C:\\Users\\ASUS\\prototype\\datasets\\elastic_may2021_malicious_data.csv')
     df = df[df['label'] == 'malicious']  
     df = df.reset_index()
 

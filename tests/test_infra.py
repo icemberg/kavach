@@ -93,3 +93,18 @@ def test_connectivity_loss_goes_to_a_person_and_names_kavach_policies(cluster):
     planner = RulePlanner(cluster)
     assert dg.category == "connectivity_loss" and planner.plan(inc, dg, ["rollout_restart"]) == []
     assert "kavach-quarantine" in planner.last_reason
+
+
+def test_after_a_disk_raise_a_refilling_pod_is_not_full_soon_until_it_is_nearly_full():
+    """Found live (2026-12-08, tools/prevention_eval.py): 60 -> 90Mi for a pod that needs 75 MB; the new pod
+    filled its scratch space again, and a false "full soon" went to a person."""
+    d = DiskForecastDetector(repo=None)
+    out = []
+    for i, u in enumerate((20, 30, 40, 50)):  # first pod, limit 60: a real "full soon"
+        out = d.detect(StorageBatch([StorageSample("shop", "job-a", u * MI, 60 * MI, i * 60.0, workload="job")]))
+    assert [s.label for s in out] == ["StorageFullSoon"]
+    for i, u in enumerate((15, 30, 45, 60, 75)):  # new pod, limit 90: refills to 75 MB, then stays
+        out = d.detect(StorageBatch([StorageSample("shop", "job-b", u * MI, 90 * MI, 600 + i * 60.0, workload="job")]))
+    assert out == []  # 75/90 = 0.83
+    out = d.detect(StorageBatch([StorageSample("shop", "job-b", 82 * MI, 90 * MI, 960.0, workload="job")]))
+    assert [s.label for s in out] == ["StorageNearlyFull"]  # 0.91: near the new limit counts

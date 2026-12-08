@@ -31,7 +31,7 @@ from audit import metrics  # noqa: E402
 from kavach.detectors import features as F  # noqa: E402
 from kavach.detectors.repository import ArtefactSpec, ModelRepository  # noqa: E402
 
-DATA = ROOT / "legacy" / "Guidewire_Hackathon" / "datasets"
+DATA = ROOT / "legacy" / "prototype" / "datasets"
 C = F.FLOW_COLUMNS
 SEED = 42
 

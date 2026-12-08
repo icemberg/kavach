@@ -77,8 +77,8 @@ class ApprovalPolicy:
 
 
 class PersonApprovesEverything(ApprovalPolicy):
-    """Every change waits for a person, whatever its risk. Infer-a-Thon Track 2:
-    "have a person approve before it changes a system". Default for the hackathon."""
+    """Every change waits for a person, whatever its risk: a person approves before Kavach changes a system.
+    The default."""
 
     def needs_approval(self, remedy: str, risk: Risk) -> bool:
         return True

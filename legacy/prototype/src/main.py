@@ -8,7 +8,7 @@ import numpy as np
 
 
 # Define the path to your training dataset file
-training_file_path = r'C:\Users\ASUS\Guidewire_Hackathon\datasets\elastic_may2021_data.csv'
+training_file_path = r'C:\Users\ASUS\prototype\datasets\elastic_may2021_data.csv'
 
 # Create an instance of DataPreprocessor (use appropriate delimiter)
 train_preprocessor = DataPreprocessor(training_file_path, delimiter=',')
@@ -65,14 +65,14 @@ relevant_features = [
 ]
 
 # Initialize the ANNTrainer with the preprocessed training DataFrame
-ann_trainer = ANNTrainer(df_train, relevant_features, label_column='label', model_path='C:\\Users\\ASUS\\Guidewire_Hackathon\\src\\models\\trained_ann_model.keras')
+ann_trainer = ANNTrainer(df_train, relevant_features, label_column='label', model_path='C:\\Users\\ASUS\\prototype\\src\\models\\trained_ann_model.keras')
 
 # Run the training pipeline; this splits, scales, trains, and saves the ANN model
 history, y_pred_train, y_train_actual = ann_trainer.run_pipeline()
 
 
 # Define the path to your testing dataset file
-testing_file_path = r'C:\Users\ASUS\Guidewire_Hackathon\datasets\elastic_may2022_data.csv'
+testing_file_path = r'C:\Users\ASUS\prototype\datasets\elastic_may2022_data.csv'
 
 # Create a new DataPreprocessor instance for testing (adjust delimiter as needed)
 test_preprocessor = DataPreprocessor(testing_file_path, delimiter=';')
@@ -110,7 +110,7 @@ X_test_scaled = tester.preprocess_data(df_test)
 predictions, pred_probs = tester.predict(X_test_scaled, threshold=0.5)
 
 # Save predictions to a CSV file
-output_file = r'C:\Users\ASUS\Guidewire_Hackathon\datasets\outputs\anomaly_predictions(main.py).csv'
+output_file = r'C:\Users\ASUS\prototype\datasets\outputs\anomaly_predictions(main.py).csv'
 tester.save_predictions(df_test, predictions, output_file)
 
 # If the test data contains labels, they can be extracted and used in evaluation.

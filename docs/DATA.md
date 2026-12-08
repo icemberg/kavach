@@ -9,9 +9,9 @@ the link below.
 
 | Data | Size | Used by | Split |
 |---|---|---|---|
-| `legacy/Guidewire_Hackathon/datasets/k8s_raw_dataset.csv` (synthetic pod data from the 2025 project) | 13.8 MB | `pod_failure_lstm` | stratified 85 % train / 15 % test, fixed seed (`tools/train_models.py`). The columns `status` and `uptime_seconds` are removed, because they give the label away (`docs/model_audit/REPORT.md`) |
-| `legacy/Guidewire_Hackathon/datasets/kubernetes_resource_allocation_dataset.csv` (and its `.xlsx` copy) | 2.8 MB | `resource_anomaly` (CPU and memory) | first 80 % of the rows train, last 20 % test; each part is labelled on its own, so no label crosses the cut |
-| `legacy/Guidewire_Hackathon/datasets/kubernetes_performance_metrics_dataset.xlsx` | 2.3 MB | audit only (`tools/model_audit/`) | — |
+| `legacy/prototype/datasets/k8s_raw_dataset.csv` (synthetic pod data from the 2025 project) | 13.8 MB | `pod_failure_lstm` | stratified 85 % train / 15 % test, fixed seed (`tools/train_models.py`). The columns `status` and `uptime_seconds` are removed, because they give the label away (`docs/model_audit/REPORT.md`) |
+| `legacy/prototype/datasets/kubernetes_resource_allocation_dataset.csv` (and its `.xlsx` copy) | 2.8 MB | `resource_anomaly` (CPU and memory) | first 80 % of the rows train, last 20 % test; each part is labelled on its own, so no label crosses the cut |
+| `legacy/prototype/datasets/kubernetes_performance_metrics_dataset.xlsx` | 2.3 MB | audit only (`tools/model_audit/`) | — |
 | `runs/real_resource_20261202-012739.csv` (live cluster: CPU hog, memory high, hard negatives, healthy pods) | — | check of the CPU and memory models on real faults | leave one round out (`tools/real_resource_data.py`) |
 | `runs/hb2/live.jsonl` (normal traffic recorded on the live cluster, one row per workload per minute) and `runs/hb2/attacks.jsonl` (6 attacks) | — | `host_behaviour` | train on the normal minutes, test on the attacks and on later normal minutes (`tools/host_behaviour_live.py`) |
 | `runs/service_net_eval_*.json`, `runs/fault_injection_*.json` | — | live tests of all detectors | 20 normal ticks (false alarms), then each fault |
@@ -26,7 +26,7 @@ Clinton Cao and Agathe Blaise (AssureMOSS project). Licence CC BY 4.0.
 - DOI: [10.4121/20463687.v1](https://doi.org/10.4121/20463687.v1)
 - Paper: [Learning State Machines to Monitor and Detect Anomalies on a Kubernetes Cluster](https://arxiv.org/abs/2207.12087)
 
-Put the CSV files in `legacy/Guidewire_Hackathon/datasets/`. The copies we used:
+Put the CSV files in `legacy/prototype/datasets/`. The copies we used:
 
 | File | Bytes | MD5 of our copy | Used by |
 |---|---|---|---|

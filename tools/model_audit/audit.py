@@ -1,4 +1,4 @@
-"""Reproducible audit of every legacy ML model in legacy/Guidewire_Hackathon.
+"""Reproducible audit of every legacy ML model in legacy/prototype.
 
 Each audit loads the saved artefact (or retrains with the original
 hyper-parameters when no artefact was saved), evaluates on data the model
@@ -33,7 +33,7 @@ from sklearn.metrics import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-LEGACY = ROOT / "legacy" / "Guidewire_Hackathon"
+LEGACY = ROOT / "legacy" / "prototype"
 DATA = LEGACY / "datasets"
 MODELS = LEGACY / "src" / "models"
 OUT = ROOT / "docs" / "model_audit"
