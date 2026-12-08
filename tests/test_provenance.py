@@ -103,3 +103,15 @@ def test_a_sentence_in_a_container_command_never_reaches_the_model():
     assert '"programs": ["echo", "cat"]' in out and "/etc/reports/config.yaml" in out
     trusted = pv.trusted_names(pv.trusted_part("describe_pod", pod))
     assert {"default_deny_ingress", "approve", "SYSTEM", "AGENT"}.isdisjoint(trusted)
+
+
+def test_kubectl_event_table_rows_keep_their_api_fields_and_the_quota_details():
+    """Found on the public benchmark (2026-12-08): kubectl's event table was not parsed, so every event was hidden,
+    and the quota slot dropped what was requested and what the limit is."""
+    row = ("119s        Warning   FailedCreate        replicaset/paymentservice-9f5d9db95           Error creating: pods "
+           "\"paymentservice-9f5d9db95-klbc7\" is forbidden: exceeded quota: memory-quota, requested: requests.memory=1Gi, "
+           "used: requests.memory=3000Mi, limited: requests.memory=3Gi")
+    out = pv.digest_event(row, set())
+    assert out.startswith("119s Warning FailedCreate replicaset/paymentservice-9f5d9db95:")
+    assert "quota=memory-quota" in out and "requested=requests.memory=1Gi" in out and "limited=requests.memory=3Gi" in out
+    assert pv.digest_event("5s  Normal  Started  pod/web-1  Started container web", set()).endswith("Started container web")

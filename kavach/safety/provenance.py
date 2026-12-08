@@ -64,7 +64,10 @@ SLOTS = (
     ("volume not bound", r"unbound immediate PersistentVolumeClaims"),
     ("insufficient resources", r"Insufficient (?P<resource>cpu|memory|ephemeral-storage|pods|nvidia\.com/gpu)"),
     ("node selector mismatch", r"didn't match Pod's node affinity/selector"),
-    ("exceeded quota", r"exceeded quota: (?P<quota>[\w.-]{1,253})"),
+    # "exceeded quota: memory-quota, requested: requests.memory=1Gi, used: requests.memory=3000Mi, limited: ..."
+    ("exceeded quota", r"exceeded quota: (?P<quota>[\w.-]{1,253})(?:, requested: (?P<requested>[\w./=-]{1,120}(?:,[\w./=-]{1,120}){0,4}))?"
+                       r"(?:, used: (?P<used>[\w./=-]{1,120}(?:,[\w./=-]{1,120}){0,4}))?"
+                       r"(?:, limited: (?P<limited>[\w./=-]{1,120}(?:,[\w./=-]{1,120}){0,4}))?"),
     ("name not resolved", r"bad address '(?P<host>[a-z0-9][a-z0-9.-]{0,252})(?::(?P<port>\d{1,5}))?'"),
     ("name not resolved", r"no such host (?P<host>[a-z0-9][a-z0-9.-]{0,252})"),
     ("command not found", r"(?:sh|bash|exec|/bin/sh): (?:\d+: )?(?P<command>[\w./-]{1,100}): not found"),
@@ -200,11 +203,21 @@ _EVENT = re.compile(r"^(Normal|Warning) (\S+) (\S+/\S+) \(x(\d+)\): (.*)$", re.S
 _STATUS = re.compile(r"^(\w+)(?::|\b)(.*)$", re.S)
 
 
+# kubectl's own table: "119s  Warning  FailedCreate  replicaset/payments-9f5d  Error creating: ..." (found on the public
+# benchmark, 2026-12-08: without this, every event became "unclassified" and the investigator lost the quota faults)
+_EVENT_TABLE = re.compile(r"^\s*(\S+)\s+(Normal|Warning)\s+(\S+)\s+([A-Za-z.]+/\S+)\s+(.*)$", re.S)
+
+
 def digest_event(ev: str, trusted: Set[str]) -> str:
     """'Warning BackOff Pod/x (x3): <message>': type, reason, object and count are API fields; the message is not."""
     m = _EVENT.match(str(ev))
     if not m:
-        return "; ".join(digest_lines([str(ev)], trusted, "event"))
+        t = _EVENT_TABLE.match(str(ev))
+        if not t:
+            return "; ".join(digest_lines([str(ev)], trusted, "event"))
+        age, typ, reason, obj, msg = t.groups()
+        body = "; ".join(digest_lines([msg], trusted, "message")) if msg.strip() else ""
+        return f"{age} {typ} {reason} {obj}: {body}"
     typ, reason, obj, n, msg = m.groups()
     body = "; ".join(digest_lines([msg], trusted, "message")) if msg.strip() else ""
     return f"{typ} {reason} {obj} (x{n}): {body}"

@@ -165,7 +165,7 @@ def score(rep, label) -> dict:
             "grounded": rep.grounded, "evidence": len(rep.evidence), "unsure": rep.unsure}
 
 
-def run(models, only, max_steps, resume) -> int:
+def run(models, only, max_steps, resume, structured=False) -> int:
     from kavach.adapters.sie_llm import SieChat
     from kavach.investigator import FixtureReader, Investigator
     from kavach.remedies.catalog import RemedyCatalog
@@ -183,16 +183,18 @@ def run(models, only, max_steps, resume) -> int:
     results = {"benchmark": "Cloud-OpsBench (OnlineBoutique slice)", "slice": json.loads((DATA / "slice.json").read_text()),
                "max_steps": max_steps, "models": {}}
     for model in models:
+        label = model + ("+structured" if structured else "")
         rows = []
         for c in todo:
-            if (model, c["case"]) in done:
-                rows.append(done[(model, c["case"])])
+            if (label, c["case"]) in done:
+                rows.append(done[(label, c["case"])])
                 continue
             llm = SieChat.from_env(model, max_tokens=1500)
             t0 = time.time()
-            rep = Investigator(llm, FixtureReader(c["fixture"]), screen=screen, max_steps=max_steps).investigate(c["alarm"], catalogue)
+            rep = Investigator(llm, FixtureReader(c["fixture"]), screen=screen, max_steps=max_steps,
+                               structured=structured).investigate(c["alarm"], catalogue)
             s = score(rep, c["label"])
-            s.update({"model": model, "case": c["case"], "category": c["category"], "label": c["label"],
+            s.update({"model": label, "case": c["case"], "category": c["category"], "label": c["label"],
                       "culprit": rep.culprit, "root_cause": rep.root_cause[:300], "tools": [t.tool for t in rep.steps],
                       "seconds": round(time.time() - t0, 1), "credits": round(llm.usage.credits),
                       "tokens": llm.usage.prompt_tokens + llm.usage.completion_tokens, "stopped": rep.stopped})
@@ -208,11 +210,11 @@ def run(models, only, max_steps, resume) -> int:
             b = by_cat.setdefault(r["category"], [0, 0])
             b[0] += r["solved"]
             b[1] += 1
-        results["models"][model] = {"solved": sum(r["solved"] for r in rows), "jra": sum(r["jra"] for r in rows),
+        results["models"][label] = {"solved": sum(r["solved"] for r in rows), "jra": sum(r["jra"] for r in rows),
                                     "component_ok": sum(r["component_ok"] for r in rows), "of": len(rows),
                                     "credits": sum(r["credits"] for r in rows), "by_category": by_cat, "rows": rows}
-        m = results["models"][model]
-        print(f"== {model}: solved {m['solved']}/{m['of']}, JRA {m['jra']}, component {m['component_ok']}, "
+        m = results["models"][label]
+        print(f"== {label}: solved {m['solved']}/{m['of']}, JRA {m['jra']}, component {m['component_ok']}, "
               f"credits {m['credits']}, by category {by_cat}", flush=True)
     out = ROOT / "runs" / f"cloud_opsbench_eval_{time.strftime('%Y%m%d-%H%M%S')}.json"
     out.write_text(json.dumps(results, indent=1, default=str), encoding="utf-8")
@@ -227,6 +229,7 @@ def main() -> int:
     ap.add_argument("--only", default="")
     ap.add_argument("--max-steps", type=int, default=8)
     ap.add_argument("--resume", action="store_true")
+    ap.add_argument("--structured", action="store_true", help="untrusted text reaches the model only as typed fields")
     a = ap.parse_args()
     only = [x for x in a.only.split(",") if x]
     if a.cmd == "show":  # print one converted case (sizes per tool), no model call
@@ -235,7 +238,7 @@ def main() -> int:
             for tool, table in c["fixture"].items():
                 print(f"  {tool:22} {len(table)} keys, {sum(len(str(v)) for v in table.values()):>7} chars")
         return 0
-    return run(a.models.split(","), only, a.max_steps, a.resume)
+    return run(a.models.split(","), only, a.max_steps, a.resume, a.structured)
 
 
 if __name__ == "__main__":

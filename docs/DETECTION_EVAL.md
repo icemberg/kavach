@@ -1056,6 +1056,17 @@ found (ConfigMap reports-config has no config.yaml), 4 grounded quotes, fix for 
 remedy, 343 credits. After the fix the 44 facts of the 25 recorded faults are all still visible and the attack sets give
 the same numbers (0/240, 3/180, 3/90).
 
+**The public benchmark in structured mode** (`tools/cloud_opsbench_eval.py --structured`). First run: **13/40** against 18/40
+in raw mode; admission fell 4 → 0. Cause: the benchmark prints events as kubectl's table
+(`119s Warning FailedCreate replicaset/x Error creating: ...`), which the digest did not parse, so every event line became
+"unclassified, hidden" and the investigator lost its context; and the quota slot kept only the quota's name, not
+"requested: requests.memory=1Gi, used: ..., limited: ...", which a diagnosis needs (this second part also affects Kavach
+on a live cluster). Fixed: the kubectl table format is parsed (type, reason and object are API fields), and the quota
+slot keeps the requested, used and limited values as single tokens. The 44 facts and the attack numbers did not change.
+Second run (`runs/cloud_opsbench_eval_20261208-234242.json`, 14,643 credits): **18/40**, the same as raw mode: runtime 5/5,
+scheduling 5/5 (raw 4/5), admission 4/5, startup 4/5, service routing 0/5 (raw 1/5), node services, performance and
+code 0/15. So the typed inputs cost no accuracy on data Kavach was never tuned on.
+
 **Fix parameters bound to the incident** (`Controller._bound`, always on). A fix the investigator proposes may only
 name the incident's namespace, its workload's Deployment, its own pods, its node, or an IP a detector reported. Before,
 the model's parameters reached the guards unchecked (open gap noted 2026-12-07). Tests: `tests/test_provenance.py`.
