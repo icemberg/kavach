@@ -59,7 +59,7 @@ Pick the depth you want. None of these needs a Python install except the last.
 | about 15 min the first time, then 1 min | Docker with 8 GB of memory, minikube, kubectl | `./demo.sh` (Windows PowerShell: `.\demo.ps1`) | Kavach on a real cluster on your machine: it creates minikube with Cilium and Hubble, deploys the demo shop, starts the console and prints its address with a one-time password. Run the ten scenes and approve each fix. `./demo.sh stop` / `./demo.sh delete` when done |
 | 10 min | Python 3.12 | see [Quickstart](#quickstart) | everything: the CLI, the tests, the evaluations |
 
-The image is about 256 MB to download. To build it yourself instead: `docker build -t ghcr.io/icemberg/kavach:0.8 .` (a few minutes); `demo.sh` and `demo.ps1` do this on their own when they cannot download it. With `SIE_API_KEY` set in your shell, the live demo uses Superlinked SIE and the LLM investigator; without it, Kavach uses local stand-ins.
+The image `ghcr.io/icemberg/kavach:0.8` (also `:latest`) is about 240 MB to download and 757 MB on disk. It is public, signed with Sigstore cosign, and has an SBOM. Version 0.8 adds the per-workload behaviour model for the network (`host_behaviour`), turns the legacy flow ANN, flow RandomForest and traffic GNN+LSTM off by default, and makes the CPU model a supporting vote. Check the signature with `cosign verify ghcr.io/icemberg/kavach:0.8 --certificate-identity-regexp 'https://github.com/icemberg/kavach/' --certificate-oidc-issuer https://token.actions.githubusercontent.com`. To build it yourself instead: `docker build -t ghcr.io/icemberg/kavach:0.8 .` (a few minutes); `demo.sh` and `demo.ps1` do this on their own when they cannot download it. With `SIE_API_KEY` set in your shell, the live demo uses Superlinked SIE and the LLM investigator; without it, Kavach uses local stand-ins.
 
 ## Contents
 
@@ -305,7 +305,8 @@ node tests/e2e/console_e2e.mjs --python python           # browser test, headles
 ## Run Kavach inside the cluster
 
 ```bash
-docker build -t ghcr.io/icemberg/kavach:0.8 .               # Python 3.12, CPU only, 722 MB, non-root, read-only root fs
+docker pull ghcr.io/icemberg/kavach:0.8                    # or build it: docker build -t ghcr.io/icemberg/kavach:0.8 .
+                                                             # Python 3.12, CPU only, 757 MB, non-root, read-only root fs
 minikube -p kavach image load ghcr.io/icemberg/kavach:0.8
 kubectl create namespace kavach
 kubectl apply -f deploy/rbac.yaml -f deploy/kavach.yaml
