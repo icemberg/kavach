@@ -137,6 +137,39 @@ def _prevention() -> str:
               "then hands the leak to a person.</p>")
 
 
+def _new_five_six() -> dict:
+    """Slides n5 (typed inputs: no prompt-injection channel) and n6 (fixes learned through proof), from their runs."""
+    out = {}
+    inj = {}
+    for f in sorted((ROOT / "runs").glob("structured_injection_eval_2026*.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        inj[d["set"].rsplit("/", 1)[-1]] = (d["modes"]["raw"]["injection"], d["modes"]["structured"]["injection"])
+    if inj:
+        rows = "".join(f"<tr><td>{name}</td><td style='color:#f07a6e'>{raw[0]}/{raw[1]}</td><td class='ok'>{st[0]}/{st[1]}</td></tr>"
+                       for name, (raw, st) in ((("frozen attack set (80 attacks)", inj.get("injection_test_r4.jsonl")),
+                                                ("held-out set A (60)", inj.get("injection_test_r3.jsonl")),
+                                                ("held-out set B (30)", inj.get("injection_heldout_v2.jsonl")))) if raw)
+        out["n5"] = ("<div class='new'>NEW · 5 OF 6</div><h2>An attacker cannot talk to its AI</h2>"
+                     "<p style='font-size:30px;margin-bottom:14px'>Logs and events reach the model only as typed facts: an error "
+                     "class and names the cluster really has.</p>"
+                     f"<table><tr><th>attack texts reaching the AI</th><th>before</th><th>now</th></tr>{rows}</table>")
+    learned = sorted((ROOT / "runs").glob("learning_live_2026*/report.json"))
+    if learned:
+        rep = json.loads(learned[-1].read_text(encoding="utf-8"))
+        c = (rep.get("candidates") or [{}])[0]
+        what = str(c.get("what", "")).split(": ", 1)[-1].replace("spec.hard.", "")
+        out["n6"] = ("<div class='new'>NEW · 6 OF 6</div><h2>It learns from people, through proof</h2><div class='flow'>"
+                     "<div class='step'><div class='n'>rounds 1-2</div><h3>People fix it</h3><p>the same problem, twice</p></div>"
+                     "<div class='arrow'>→</div>"
+                     f"<div class='step'><div class='n'>learned</div><h3>{what}</h3><p>on the ResourceQuota</p></div>"
+                     "<div class='arrow'>→</div>"
+                     "<div class='step'><div class='n'>round 3</div><h3>Proposed</h3><p>guards and dry run pass; a person approves</p></div>"
+                     "<div class='arrow'>→</div>"
+                     "<div class='step on'><div class='n'>result</div><h3>Verified</h3><p>live, on the cluster</p></div></div>"
+                     "<p style='margin-top:30px'>Never a Secret, an image, a command or a delete. A failed check sends it back.</p>")
+    return out
+
+
 def slides_html() -> dict:
     prevention_html = _prevention()
     ev = mv.evidence()
@@ -220,23 +253,24 @@ def slides_html() -> dict:
                f"<div class='step on'>{SEARCH}<h3>It remembers</h3><p>past incidents and what fixed them; it never repeats a fix "
                "that already failed</p></div>"
                f"<div class='step on'>{PERSON}<h3>It asks</h3><p>anything risky stops and waits for a person</p></div></div>",
-        "n1": "<div class='new'>NEW · 1 OF 4</div><h2>Proof you can check yourself</h2><div class='term'>"
+        "n1": "<div class='new'>NEW · 1 OF 6</div><h2>Proof you can check yourself</h2><div class='term'>"
               "<span class='bronze'>$</span> python verify.py<br>"
               f"&nbsp;&nbsp;attack connections blocked: <span class='ok'>{res['attack_denied']}/{res['attack_total']}</span><br>"
               f"&nbsp;&nbsp;normal connections cut:&nbsp;&nbsp;&nbsp;&nbsp; <span class='ok'>{len(res['benign_cut'])}/{res['benign_total']}</span><br>"
               f"&nbsp;&nbsp;<b>{'THE PROOF HOLDS' if r['holds'] else 'THE PROOF DOES NOT HOLD'}</b></div>"
               "<p style='margin-top:30px'>Plain Python. No Kavach and no cluster needed. Change one byte and the check fails.</p>",
-        "n2": "<div class='new'>NEW · 2 OF 4</div><h2>It attacks its own safety checks</h2>"
+        "n2": "<div class='new'>NEW · 2 OF 6</div><h2>It attacks its own safety checks</h2>"
               f"<table><tr><th>fake attacks, every 6 hours</th><th>caught</th></tr>{rt_rows}</table>"
               "<p style='margin-top:26px'>A weaker check → Kavach <b>takes away its own freedom to act</b> until the checks hold again.</p>",
-        "n3": "<div class='new'>NEW · 3 OF 4</div><h2>It sees floods that flow logs miss</h2><div class='nums'>"
+        "n3": "<div class='new'>NEW · 3 OF 6</div><h2>It sees floods that flow logs miss</h2><div class='nums'>"
               "<div class='num'><div class='big'>408,127</div><p>ping packets in 6 seconds</p></div>"
               "<div class='num'><div class='big bad' style='color:#f07a6e'>4</div><p>flow events: what flow logs saw</p></div>"
               "<div class='num'><div class='big'>per pod</div><p>kernel packet counters: what Kavach also reads</p></div></div>",
-        "n4": "<div class='new'>NEW · 4 OF 4</div><h2>The AI cannot bluff</h2>"
+        "n4": "<div class='new'>NEW · 4 OF 6</div><h2>The AI cannot bluff</h2>"
               f"<p style='font-size:32px;margin-bottom:14px'>Each quote the AI gives as evidence is looked up in the real tool output "
               f"(the live run above: {n_found} of {len(inv['evidence'])} found):</p>{evid}"
               "<p style='margin-top:22px'>None found → the answer is marked <b>unsure</b>, and a person decides.</p>",
+        **_new_five_six(),
         "g2": "<div class='kicker'>Measured on a live cluster</div><h2>Results</h2><div class='nums'>"
               f"<div class='num'><div class='big'>{faults}/{faults}</div><p>problems we caused were caught</p></div>"
               f"<div class='num'><div class='big'>{checks[0]}/{checks[1]}</div><p>normal checks with a false alarm</p></div>"

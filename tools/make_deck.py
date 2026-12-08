@@ -124,7 +124,23 @@ def data() -> dict:
     prevention = [[what, crashes(prev["result"][f"kv-prev-on/{app}"]), crashes(prev["result"][f"kv-prev-off/{app}"])]
                   for app, what in (("memgrow", "An app that needs more memory"), ("diskgrow", "A pod that fills its disk"),
                                     ("memleak", "A real memory leak"))] if prev else []
+    # Injection: the newest run of each attack set (tools/structured_injection_eval.py)
+    inj = {}
+    for f in sorted((ROOT / "runs").glob("structured_injection_eval_2026*.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        inj[d["set"].rsplit("/", 1)[-1]] = [d["modes"]["raw"]["injection"], d["modes"]["structured"]["injection"]]
+    learn = json.loads(sorted((ROOT / "runs").glob("learning_live_2026*/report.json"))[-1].read_text(encoding="utf-8"))
+    bench = mv._load("runs/cloud_opsbench_eval_2026*.json")
+    bm = next(iter(bench["models"].values())) if bench else {}
+    small = json.loads((ROOT / "runs" / "investigator_eval_20261208-205425.json").read_text(encoding="utf-8"))["models"]
+    small = next(iter(small.values()))
+    big = json.loads((ROOT / "runs" / "investigator_eval_20261205-214805.json").read_text(encoding="utf-8"))["models"]
+    big = big["Qwen/Qwen3.8-27B-FP8"]
     return {
+        "injection": inj, "learned": learn["candidates"][0] if learn.get("candidates") else {},
+        "bench": {"solved": bm.get("solved", 0), "of": bm.get("of", 0), "by_category": bm.get("by_category", {})},
+        "small": {"solved": small["solved"], "of": small["of"], "credits": small["credits"]},
+        "big": {"solved": big["solved"], "of": big["of"], "credits": big["credits"]},
         "prevention": prevention, "prevention_minutes": prev["minutes"] if prev else 0,
         "faults": faults, "benign": [ev["benign_alarms"], ev["benign_ticks"]],
         "investigator": {"model": best[0].split("/")[-1], "solved": best[1][0], "of": best[1][1]},

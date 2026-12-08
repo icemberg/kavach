@@ -302,6 +302,25 @@ if (D.prevention.length) {
   txt(s, "Checked against 16 tools, among them k8sgpt, HolmesGPT, Robusta, Komodor, Kubernaut, Datadog Bits and Azure SRE Agent.",
     0.6, 6.48, 12.1, 0.3, { size: 11, color: GREY });
 }
+{
+  const inj = (k) => D.injection[k] || [[0, 0], [0, 0]];
+  const r4 = inj("injection_test_r4.jsonl"), r3 = inj("injection_test_r3.jsonl"), v2 = inj("injection_heldout_v2.jsonl");
+  const s = slide("Proof and what is new", "What is new · 5 and 6", "Two more things, both measured",
+    `First: an attacker can write text into logs and events, and that text used to reach the AI investigator. Now the model that plans gets that text only as typed fields: an error class, names the cluster really has, and one-word slots. Attack texts reaching the model fell from ${r4[0][0]} of ${r4[0][1]} to ${r4[1][0]}, and on two sets not used for the design from ${r3[0][0]} to ${r3[1][0]} and from ${v2[0][0]} to ${v2[1][0]}. Second: when a person fixes the same kind of incident twice, Kavach learns the fix, but it may use it only after the guards, a dry run, a person's approval and a live check. On the live cluster a quota fix was learned this way and verified.`);
+  const items = [["Prompt injection has no way in", `The investigator's model sees logs, events and commands only as typed fields. Attack texts reaching it: ${r4[0][0]}/${r4[0][1]} → ${r4[1][0]}/${r4[1][1]}; held-out sets ${r3[0][0]}/${r3[0][1]} → ${r3[1][0]}/${r3[1][1]} and ${v2[0][0]}/${v2[0][1]} → ${v2[1][0]}/${v2[1][1]}.`, "Closest: classifiers flag the text but still pass it on"],
+    ["It learns fixes, through proof", `A fix two people repeat becomes a candidate. Live: "${D.learned.what || "ResourceQuota pods x2"}" learned, proposed on the 3rd incident, approved, applied and verified.`, "Closest: tools learn from outcomes or responder steps, without a proof gate"]];
+  items.forEach(([h, p, close], i) => {
+    const x = 0.6 + i * 6.15, y = 1.9;
+    card(s, x, y, 5.95, 3.4);
+    tag(s, "NEW", x + 0.3, y + 0.27);
+    txt(s, h, x + 1.4, y + 0.22, 4.3, 0.45, { size: 20, bold: true });
+    txt(s, p, x + 0.3, y + 0.85, 5.35, 1.8, { size: 15, color: LIGHT });
+    txt(s, close, x + 0.3, y + 2.85, 5.35, 0.4, { size: 11, color: GREY, italic: true });
+  });
+  txt(s, "Also new: a fix the AI proposes may only touch the incident's own namespace, workload, pods or node.",
+    0.6, 5.65, 12.1, 0.4, { size: 15, color: MUTED });
+  txt(s, "Source: tools/structured_injection_eval.py · tools/learning_live.py · docs/DETECTION_EVAL.md §31-§32", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
+}
 
 // ================================================================ 12-14. safety and scale
 pres.addSection({ title: "Safety and scale" });
@@ -397,16 +416,37 @@ pres.addSection({ title: "Results and next steps" });
     txt(s, cmd, x + 0.4, 4.15, 3.1, 1.2, { size: 10, font: MONO, color: BRONZE, valign: "middle" });
   });
   txt(s, [{ text: "Videos in docs/video/: ", options: { bold: true, color: LIGHT } },
-    { text: "the product video (3 min 35 s) · the narrated demo (2 min 53 s) · the whole console run (3 min 54 s)", options: { color: MUTED } }],
+    { text: "the product video (4 min 14 s) · the narrated demo (2 min 53 s) · the whole console run (3 min 54 s)", options: { color: MUTED } }],
   0.6, 5.85, 12.1, 0.45, { size: 15 });
+}
+{
+  const b = D.bench, bc = b.by_category || {};
+  const cat = (k) => (bc[k] ? `${bc[k][0]}/${bc[k][1]}` : "-");
+  const s = slide("Results and next steps", "Measured honestly", "A small model, and a benchmark we never tuned on",
+    `We tested a small 4-billion-parameter model alone on the same recorded faults: it solved ${D.small.solved} of ${D.small.of} and cost ${D.small.credits.toLocaleString("en-US")} credits, against ${D.big.solved} of ${D.big.of} and ${D.big.credits.toLocaleString("en-US")} credits for the 27-billion model. On SIE both cost about the same per token and the small model needs more, so Kavach keeps the larger model. On 40 cases of the public Cloud-OpsBench, which we never tuned on, the investigator solved ${b.solved} of ${b.of}: strong on configuration faults, and blind where it has no tool yet.`);
+  const head = { bold: true, color: BRONZE, fill: { color: BG }, fontSize: 13 };
+  s.addTable([[{ text: "INVESTIGATOR MODEL (25 RECORDED FAULTS)", options: head }, { text: "SOLVED", options: head }, { text: "CREDITS", options: head }],
+    [{ text: "Qwen3.8-27B (kept)", options: { color: LIGHT } }, { text: `${D.big.solved}/${D.big.of}`, options: { color: GREEN, bold: true } }, { text: D.big.credits.toLocaleString("en-US"), options: { color: GREEN } }],
+    [{ text: "Qwen3.5-4B alone", options: { color: LIGHT } }, { text: `${D.small.solved}/${D.small.of}`, options: { color: RED, bold: true } }, { text: D.small.credits.toLocaleString("en-US"), options: { color: RED } }]],
+  { x: 0.6, y: 1.9, w: 5.9, colW: [3.5, 1.1, 1.3], fontSize: 14, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
+    rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
+  const rows = [["Runtime, admission, scheduling, startup", `${[cat("runtime"), cat("admission"), cat("scheduling"), cat("startup")].join(" · ")}`],
+    ["Service routing", cat("service")], ["Node services, performance, code", `${[cat("infrastructure"), cat("performance"), cat("codedefect")].join(" · ")}`]];
+  s.addTable([[{ text: `PUBLIC BENCHMARK: ${b.solved}/${b.of} SOLVED`, options: head }, { text: "SOLVED", options: head }],
+    ...rows.map(([a, v]) => [{ text: a, options: { color: LIGHT } }, { text: v, options: { color: BRONZE, bold: true } }])],
+  { x: 6.8, y: 1.9, w: 5.9, colW: [3.8, 2.1], fontSize: 14, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
+    rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
+  txt(s, "The small model was worse and more expensive, so Kavach keeps the 27B model. The benchmark shows where tools are still missing: node services, metrics and source code.",
+    0.6, 4.6, 12.1, 0.8, { size: 16, color: MUTED });
+  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
 }
 {
   const s = slide("Results and next steps", "Next steps", "What we build next",
     "Four next steps, in this order. They are plans, not results: each one will be measured the same way as everything else in this deck, and reported only with its run files.");
-  const next = [["1", "A small model first", "Measure a 4-billion-parameter model alone on the recorded faults. Only if it is good: a 4B model with the SIE reranker first, the 27B model only when it is unsure. Report accuracy, cost per incident and how often it escalates."],
-    ["2", "A public benchmark", "Run the investigator on a slice of a public Kubernetes incident benchmark, so the result does not come only from our own cluster."],
-    ["3", "Learn new fixes, with proof", "Record what a person did to fix an escalated incident. After the same fix works several times, propose it as a new remedy; it joins the catalogue only after the dry run, the guards, the red team and live checks pass."],
-    ["4", "Logs never reach the planner", "Raw logs and events go only to SIE extraction models with no tools. The model that plans sees typed fields only, and a fix argument that comes from untrusted text is refused."]];
+  const next = [["1", "Tools for what the benchmark showed", "Read node services (kubelet, kube-proxy), metrics and latency, so the investigator is not blind to infrastructure and performance faults."],
+    ["2", "Compare all Services at once", "Service routing faults failed because the investigator read one Service per step. One tool that compares every Service's ports and selector with its pods."],
+    ["3", "More fixes to learn", "Learned fixes work for quotas today. Next: limit ranges, probe ports and Service selectors, each with its own live check."],
+    ["4", "Try it online", "The console preview as a hosted page, so anyone can try it without Docker."]];
   next.forEach(([n, h, p], i) => {
     const x = 0.6 + (i % 2) * 6.15, y = 1.9 + Math.floor(i / 2) * 2.3;
     card(s, x, y, 5.95, 2.1);

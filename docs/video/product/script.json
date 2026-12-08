@@ -39,7 +39,9 @@
    {"id": "n1", "text": "So what is new? First, proof you can check yourself. Every network fix comes with a proof file. Anyone can check it again with plain Python, without Kavach and without the cluster."},
    {"id": "n2", "text": "Second, it attacks its own safety checks every six hours. If any check got weaker, Kavach takes away its own freedom to act, until the checks hold again."},
    {"id": "n3", "text": "Third, it sees floods that flow logs miss. A flood of four hundred thousand packets showed up as only four flow events. Kavach also reads the packet counters in the kernel."},
-   {"id": "n4", "text": "And the AI cannot bluff. Its evidence is checked against the real tool output. If none of it matches, the answer is marked unsure, and a person decides."}
+   {"id": "n4", "text": "And the AI cannot bluff. Its evidence is checked against the real tool output. If none of it matches, the answer is marked unsure, and a person decides."},
+   {"id": "n5", "text": "Fifth, an attacker cannot talk to its AI. Logs and events, which anyone can write, reach the model only as typed facts: an error class, and names the cluster really has. In our tests, attack texts reaching the model fell from two hundred and twenty-seven of two hundred and forty to zero."},
+   {"id": "n6", "text": "Sixth, it learns from people, but only through proof. When people fix the same kind of problem twice, Kavach learns the fix. It may use it only after its safety checks, a person's approval and a live check. On a live cluster, a learned quota fix was proposed, approved and verified."}
   ]},
   {"id": "f_safety", "beats": [
    {"id": "f1", "text": "Safety comes first. A person approves every risky change, and every change can be undone."}
