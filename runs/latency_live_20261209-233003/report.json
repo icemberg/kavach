@@ -1,0 +1,23 @@
+{
+ "before": [
+  "no slowness found"
+ ],
+ "alarm": [
+  "tcp_handshake:HighLatency:ip:/10.244.0.177"
+ ],
+ "seconds": 31,
+ "view_problems": [
+  "single origin web: the other degraded services only wait for it, so the fault is at web itself, not at its node",
+  "origin: web (latency 1073 ms, usually 0 ms)"
+ ],
+ "latency_now": {
+  "10.244.0.177": [
+   1073.25,
+   0.03
+  ],
+  "10.244.0.25": [
+   0.03,
+   0.03
+  ]
+ }
+}

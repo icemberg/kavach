@@ -115,7 +115,7 @@ Rules:
 6. Be efficient: at most {steps} tool rounds. Then call conclude.
 7. Start wide: check_service_wiring, check_workload_specs, node_health, resource_usage and error_summary each list the problems their rules found, in one call. When several services fail at the same time (timeouts or refused connections to many of them), check node_health before you blame one service: a node component (kube-proxy, kubelet) or the network of one node is a common cause.
 8. When a "problems" line of a tool shows the cause and you quote it as evidence, you are sure: set unsure=false.
-9. For slowness, ask service_dependencies where it STARTS: a service that is slow only because it waits for another is a symptom.
+9. For slowness, ask service_dependencies where it STARTS: a service that is slow only because it waits for another is a symptom. A "single origin X" problems line names the culprit X itself (its Deployment), never its node: if X's CPU rose it is a CPU overload; if X's CPU did not rise and source_changes shows no change for X, the delay is on X's own pod network, and code that did not change (a sleep in an idle loop, a slow helper) is not the cause. Quote that line and set unsure=false. Name a NODE only when node_health or the latency view points at the node (its retransmissions, or several independent origins on it).
 10. When pods, wiring, nodes and resources are healthy but a service misbehaves, suspect its code: if source tools are offered, look first at source_changes (new code is the usual cause), then search and read the source of the services on the failing path, and name it as a code defect (the function, and what is wrong in it). Code that did NOT change is not the cause, even if it looks slow: when source_changes shows no change for a service, its fault is not in its code. Also when CPU, memory or errors jumped right after a new revision and the load did not grow: the new code is the likely cause, not the limit.
 11. Your memory: save each finding with note (one short line). Old answers are shortened in this window; recall(id, query) gives back the lines you need. Recall at most twice, with a query: your notes already hold your findings."""
 
@@ -439,18 +439,24 @@ class Investigator:
             if final:
                 messages.append({"role": "user", "content": "Step limit reached. Call conclude now with what you know."})
             messages[0]["content"] = system + self.memory.notes_block()  # notes stay in view, whatever is shortened
-            self._fit(messages, tools)
-            try:
-                msg = self.llm.chat(messages, tools)
-            except Exception as e:  # noqa: BLE001
-                if "context_length" not in str(e) or not self._fit(messages, tools, squeeze=0.6):
+            # At the step limit only conclude is offered (found on the public benchmark, 2026-12-09: with every tool
+            # still offered, the model kept reading and ended with no answer at all).
+            offer = [t for t in tools if t["function"]["name"] == "conclude"] if final else tools
+            self._fit(messages, offer)
+            msg = None
+            for squeeze, keep in ((None, 2), (0.6, 2), (0.4, 0)):
+                if squeeze is not None and not self._fit(messages, offer, squeeze=squeeze, keep_newest=keep):
+                    continue
+                try:
+                    msg = self.llm.chat(messages, offer)
+                    break
+                except Exception as e:  # noqa: BLE001
                     report.stopped = f"model unavailable ({str(e)[:120]})"
-                    break
-                try:  # the request was still too long: shortened harder, tried once more
-                    msg = self.llm.chat(messages, tools)
-                except Exception as e2:  # noqa: BLE001
-                    report.stopped = f"model unavailable ({str(e2)[:120]})"
-                    break
+                    if "context_length" not in str(e):  # only a too-long request is shortened and tried again
+                        break
+            if msg is None:
+                break
+            report.stopped = ""
             calls = msg.get("tool_calls") or []
             if not calls:
                 if final:
@@ -518,7 +524,7 @@ class Investigator:
     # ---------------------------------------------------------------- working memory
     CHARS_PER_TOKEN = 3.0  # measured: 7,061 prompt tokens for about 21,000 characters of messages and tools
 
-    def _fit(self, messages: List[Dict[str, Any]], tools, squeeze: float = 1.0) -> bool:
+    def _fit(self, messages: List[Dict[str, Any]], tools, squeeze: float = 1.0, keep_newest: int = 2) -> bool:
         """Keep the conversation inside the model's context window (found on the public benchmark, 2026-12-09: SIE
         serves Qwen3.8-27B with 8,192 tokens, and after about six tool answers the request was refused, before the
         model could conclude). The OLDEST tool answers are shortened first: a wide view keeps its "problems" list, any
@@ -530,7 +536,7 @@ class Investigator:
             return False
         changed = False
         tool_msgs = [m for m in messages if m.get("role") == "tool"]
-        for m in tool_msgs[:-2] if len(tool_msgs) > 2 else []:
+        for m in (tool_msgs[:-keep_newest] if keep_newest else tool_msgs) if len(tool_msgs) > keep_newest else []:
             if size <= budget:
                 break
             old = m.get("content") or ""

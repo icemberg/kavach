@@ -61,6 +61,12 @@ class ConnectionHealthDetector(Detector):
         self.rise_polls, self.horizon_polls, self.fail_warn = rise_polls, horizon_polls, fail_warn
         self._recent_rtt: Dict[Tuple[str, int], Deque[float]] = defaultdict(lambda: deque(maxlen=rise_polls + 1))
         self._recent_fail: Dict[Tuple[str, int], Deque[float]] = defaultdict(lambda: deque(maxlen=rise_polls))
+        # server IP -> (handshake ms now, usual ms), from the last poll: the live latency view (kavach/diagnostics.py)
+        # reads it, because metrics-server has no latency at all
+        self.last_latency: Dict[str, Tuple[float, float]] = {}
+
+    def latency_now(self) -> Dict[str, Tuple[float, float]]:
+        return dict(self.last_latency)
 
     def _load(self) -> None:
         pass
@@ -110,6 +116,8 @@ class ConnectionHealthDetector(Detector):
             if len(now) >= self.min_rtt_samples and len(hist) >= self.learn_polls:
                 med_now = statistics.median(now)
                 base = statistics.median(hist)
+                if med_now >= self.last_latency.get(srv, (0.0, 0.0))[0]:
+                    self.last_latency[srv] = (round(med_now, 2), round(base, 2))
                 mad = statistics.median([abs(x - base) for x in hist])
                 limit = max(self.latency_floor_ms, base * self.latency_factor, base + self.z * mad)
                 if med_now >= limit:

@@ -174,3 +174,49 @@ def test_a_cordoned_node_is_a_note_not_a_problem():
     out = node_health([{"name": "master", "ready": "True", "unschedulable": True},
                        {"name": "w1", "ready": "True"}], [])
     assert out["problems"] == ["no node problem found"] and out["notes"] == ["node master: cordoned (unschedulable): no new pods are placed here"]
+
+
+def test_one_origin_is_the_fault_and_its_cpu_says_network_or_overload_not_its_node():
+    from kavach.diagnostics import latency_origin, resource_usage
+
+    deps = {"frontend": ["checkout", "email"], "checkout": ["email"], "email": []}
+    nodes = {"frontend": "w1", "checkout": "w2", "email": "w2"}
+    slow = resource_usage([{"pod": "email", "latency_ms": 588, "latency_base_ms": 101, "cpu_m": 6, "cpu_base_m": 5, "throttled": 0},
+                           {"pod": "checkout", "latency_ms": 900, "latency_base_ms": 30},
+                           {"pod": "frontend", "latency_ms": 1500, "latency_base_ms": 40}])
+    out = latency_origin(slow, deps, nodes)
+    assert out["problems"][0].startswith("single origin email") and "own network" in out["problems"][0]
+    assert not any("hosts" in x for x in out["problems"])           # waiting services do not make a node suspect
+    busy = resource_usage([{"pod": "email", "latency_ms": 588, "latency_base_ms": 101, "cpu_m": 90, "cpu_base_m": 5}])
+    assert "CPU overload" in latency_origin(busy, deps, nodes)["problems"][0]
+
+
+def test_two_independent_origins_on_one_node_name_that_node():
+    from kavach.diagnostics import latency_origin, resource_usage
+
+    u = resource_usage([{"pod": "pay", "latency_ms": 400, "latency_base_ms": 5},
+                        {"pod": "catalog", "latency_ms": 120, "latency_base_ms": 3}])
+    out = latency_origin(u, {"pay": [], "catalog": []}, {"pay": "w1", "catalog": "w1"})
+    assert "node w1 hosts 2 independent origins of the slowness" in out["problems"]
+    assert not any(x.startswith("single origin") for x in out["problems"])
+
+
+def test_live_pod_rows_with_handshake_latency_give_a_single_origin_by_service():
+    """Live: metrics-server has no latency; the tcp_handshake detector's per-server times are put on each pod's row."""
+    from kavach.diagnostics import latency_origin, resource_usage
+
+    rows = [{"pod": "email-7f-abcde", "service": "email", "cpu_m": 5, "cpu_base_m": 5, "latency_ms": 310.0, "latency_base_ms": 2.1},
+            {"pod": "checkout-5c-fghij", "service": "checkout", "cpu_m": 8}]
+    out = latency_origin(resource_usage(rows), {"checkout": ["email"], "email": []}, {"email": "n1", "checkout": "n1"})
+    assert out["problems"][0].startswith("single origin email") and "own network" in out["problems"][0]
+
+
+def test_the_handshake_detector_reports_its_latest_latency_per_server():
+    from kavach.detectors.connection import ConnectionHealthDetector
+
+    d = ConnectionHealthDetector(repo=None, learn_polls=2, min_rtt_samples=1)
+    d._rtt[("10.0.0.9", 80)].extend([2.0, 2.0, 2.0])
+    from kavach.detectors.connection import HandshakeBatch
+    from types import SimpleNamespace
+    d._detect(HandshakeBatch([SimpleNamespace(src="10.0.0.1", dst="10.0.0.9", dport=80, syn=3, synack=3, rst=0, rtt_ms=[300.0, 310.0, 320.0])]))
+    assert d.latency_now() == {"10.0.0.9": (310.0, 2.0)}

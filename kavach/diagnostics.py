@@ -248,7 +248,8 @@ def latency_origin(usage: Dict[str, Any], deps: Dict[str, List[str]], pod_nodes:
     investigator blamed the busiest one). `usage` is a resource_usage() result, `deps` caller -> the services it calls.
     A degraded service whose own dependencies are healthy is where it starts; services that are slow only because they
     wait for it are symptoms. When the degraded services share one node, or a node retransmits, that node is named."""
-    flagged = {r["pod"]: r.get("problems", []) for r in usage.get("pods", []) if r.get("problems")}
+    # live rows are per pod and carry their service (app label); the dependency graph is per service
+    flagged = {r.get("service") or r["pod"]: r.get("problems", []) for r in usage.get("pods", []) if r.get("problems")}
     nodes_bad = [n for n, p in flagged.items() if any("retransmissions" in x for x in p)]
     if usage.get("retransmit_leader"):  # one node stands out: only it is named
         nodes_bad = [usage["retransmit_leader"]]
@@ -262,20 +263,36 @@ def latency_origin(usage: Dict[str, Any], deps: Dict[str, List[str]], pod_nodes:
             origins.append({"service": s, "why": problems + ([f"its dependencies {deps.get(s)} are healthy"] if not down and deps.get(s) else [])})
         else:
             symptoms.append({"service": s, "waits_for": down})
+    # A node is named only when two or more INDEPENDENT origins run on it. Services that are slow only because they
+    # wait for an origin do not count (found on the public benchmark, 2026-12-09: one slow pod and the two services
+    # that waited for it, all on one node, read as "node X hosts 2 of the degraded services", and the node was blamed).
     shared = []
-    if pod_nodes and len(services) >= 2:
+    if pod_nodes and len(origins) >= 2:
         on = defaultdict(list)
-        for s in services:
-            if pod_nodes.get(s):
-                on[pod_nodes[s]].append(s)
-        shared = [{"node": n, "degraded_services_on_it": ss} for n, ss in on.items() if len(ss) >= 2 and len(ss) >= 0.6 * len(services)]
+        for o in origins:
+            if pod_nodes.get(o["service"]):
+                on[pod_nodes[o["service"]]].append(o["service"])
+        shared = [{"node": n, "origins_on_it": ss} for n, ss in on.items() if len(ss) >= 2 and len(ss) >= 0.6 * len(origins)]
     out = {"likely_origin": origins[:5], "slow_only_because_they_wait": symptoms[:8]}
     if nodes_bad or shared:
         out["node"] = {"retransmitting": nodes_bad, "shared": shared}
-    out["problems"] = ([f"origin: {o['service']} ({'; '.join(o['why'][:2])})" for o in origins[:3]] +
+    verdict = []
+    if len(origins) == 1 and not nodes_bad:
+        # one origin: the fault is at that service, not at its node; its CPU tells which kind
+        o = origins[0]["service"]
+        row = next((r for r in usage.get("pods", []) if (r.get("service") or r.get("pod")) == o), {})
+        cpu, base, thr = row.get("cpu_m"), row.get("cpu_base_m"), row.get("throttled") or 0
+        busy = (cpu is not None and base is not None and cpu >= 3 * max(base, 1) and cpu - base >= 20) or thr >= 0.25
+        slow = any("latency" in x or "success rate" in x for x in flagged.get(o, []))
+        what = ("its CPU rose: CPU overload in that pod (or new code, if its source changed)" if busy else
+                "its CPU did not rise: the time is lost on that pod's own network (a delay or loss at the pod)"
+                if slow and cpu is not None and base is not None else "")
+        verdict = [f"single origin {o}: the other degraded services only wait for it, so the fault is at {o} itself, "
+                   f"not at its node" + (f"; {what}" if what else "")]
+    out["problems"] = (verdict + [f"origin: {o['service']} ({'; '.join(o['why'][:2])})" for o in origins[:3]] +
                        [f"node {n}: TCP retransmissions rising" for n in nodes_bad] +
-                       [f"node {x['node']} hosts {len(x['degraded_services_on_it'])} of the degraded services" for x in shared]
-                       ) or ["no slowness found"]
+                       [f"node {x['node']} hosts {len(x['origins_on_it'])} independent origins of the slowness"
+                        for x in shared]) or ["no slowness found"]
     return out
 
 

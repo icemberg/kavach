@@ -118,6 +118,8 @@ class LiveReader:
         self.core, self.apps, self.net = client.CoreV1Api(), client.AppsV1Api(), client.NetworkingV1Api()
         # who calls whom: set by the composition root from the service-contract detector's learned edges
         self.dependencies = None
+        # server IP -> (handshake ms now, usual ms): set by the composition root from the tcp_handshake detector
+        self.latency = None
         self.source = None
         if source_roots:
             from kavach.source_search import SourceIndex
@@ -426,6 +428,8 @@ class LiveReader:
         except Exception:  # noqa: BLE001 - no metrics-server: limits only
             pass
         rows = []
+        # handshake times per server IP from Hubble (the tcp_handshake detector), set by the composition root
+        lat = self.latency() if callable(getattr(self, "latency", None)) else {}
         for p in self.core.list_namespaced_pod(namespace).items:
             req = [c.resources.requests or {} for c in p.spec.containers]
             lim = [c.resources.limits or {} for c in p.spec.containers]
@@ -434,7 +438,11 @@ class LiveReader:
                          "cpu_request_m": round(sum(cpu_cores(r.get("cpu")) for r in req) * 1000) or None,
                          "cpu_limit_m": round(sum(cpu_cores(x.get("cpu")) for x in lim) * 1000) or None,
                          "mem_mi": round(mem, 1) if mem is not None else None,
-                         "mem_limit_mi": round(sum(memory_mib(x.get("memory")) for x in lim), 1) or None})
+                         "mem_limit_mi": round(sum(memory_mib(x.get("memory")) for x in lim), 1) or None,
+                         "service": (p.metadata.labels or {}).get("app") or None})
+            hs = lat.get(p.status.pod_ip or "")
+            if hs:
+                rows[-1]["latency_ms"], rows[-1]["latency_base_ms"] = hs
         return resource_usage(rows)
 
     def error_summary(self, namespace: str) -> Dict[str, Any]:

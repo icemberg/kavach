@@ -1393,6 +1393,62 @@ benchmark, and a reader should know which:
 | Method rules in the investigator's prompt | each one was added after a benchmark miss (dead node is the culprit; full quota is the culprit; unchanged code is not the cause) | general Kubernetes reasoning, but tested mainly on one application (OnlineBoutique) |
 | Scores | the development and test sets were studied many times; only the first run of the fresh set was on cases never seen | a different application, cluster or fault mix will score differently |
 
-Network delays on one pod or one node (performance 2/5) are NOT solved. Two of the benchmark's network cases have no
+Network delays on one pod or one node (performance 2/5 at this point) were NOT solved; §37 improves them to 10/15 over the three sets, and the node cases without metrics stay open. Two of the benchmark's network cases have no
 metrics at all, and the others would need per-node network-path data (latency between node pairs) that the benchmark
 does not record; live Kavach has Hubble handshake times per server, which is a start but was not measured for this.
+
+## 37. Network delays: one pod or one node (2026-12-09, late)
+
+### 37.1 What the data shows (development and test sets only; the fresh set was not studied)
+
+| Case | Truth | What the views had | Why it was missed |
+|---|---|---|---|
+| performance_16, _18 | a delay on ONE pod's network | one origin (the slow pod; the others only wait for it), CPU unchanged | the latency view also said "node X hosts 2 of the degraded services", counting the services that only wait, and the model blamed the node |
+| performance_21 | a delay on one pod's network | one origin by success rate (62 %) | the model looked for a code or probe fault |
+| performance_25 | a delay on a node's network | two origins on worker-01, the truth is worker-02, and a third service on worker-01 is NOT slow | the recorded latency contradicts a simple node rule: not fixed, no rule was forced |
+| performance_24, _28 | a delay / packet loss on a node's network | NO metrics in the benchmark; almost all timeouts are calls to ONE service on that node | the same picture as one slow pod: the data cannot tell a node from a pod, so no rule was added |
+
+### 37.2 What changed (generic)
+
+* **Latency view:** a node is named only when two or more INDEPENDENT origins run on it; services that only wait for an
+  origin do not count. One origin gives a verdict line: "single origin X: the other degraded services only wait for
+  it, so the fault is at X itself, not at its node", with "its CPU rose: CPU overload" or "its CPU did not rise: the
+  time is lost on that pod's own network" when the CPU baseline is known.
+* **Rule 9 of the investigator:** a "single origin" line names X itself (its Deployment), never its node; with no CPU
+  rise and no source change, the delay is on X's pod network, and code that did not change is not the cause; a node is
+  named only when the node views point at it.
+* **Two robustness fixes:** at the step limit only `conclude` is offered (the model had kept reading and ended with no
+  answer), and a too-long request is shortened up to three times, the last time including the newest answers (one
+  investigation had ended on "prompt_tokens (7181) + max_new_tokens (1200) exceeds context_length (8192)").
+* **Live:** metrics-server has no latency, so the live latency view had nothing to work with. The `tcp_handshake`
+  detector now keeps each server's latest and usual handshake time (from Hubble), and the live reader puts them on
+  each pod's row with its service name.
+
+### 37.3 Results
+
+On the 10 performance cases of the development and test sets: solved 4/10 → 5/10, component and exact type about
+4/10 → 6/10 (`runs/cloud_opsbench_eval_20261209-232521.json`, `-232745.json`).
+
+Live (`tools/latency_live.py`, `runs/latency_live_20261209-233003/`): on minikube with Hubble, after 8 learning ticks,
+every second SYN to the shop's `web` pod is dropped (most connects wait ~1 s). HighLatency in 31 s, and the live view
+then says "single origin web: ... the fault is at web itself, not at its node" (handshake 1,073 ms, usually 0.03 ms).
+The live rows have no CPU baseline (metrics-server gives the current CPU only), so the live line cannot add the
+"CPU unchanged" part.
+
+All three sets again with this setup (each run once):
+
+| Set | Solved | Component + exact type | Performance | Credits |
+|---|---|---|---|---|
+| Development | **36/40** (34 before) | 36/40 | **4/5** (2/5 before) | 18,020 |
+| Test | **35/40** | 36/40 | **3/5** (2/5) | 19,838 |
+| Fresh (its first run was 34/40, §36) | **35/40** | 35/40 | **3/5** (2/5) | 19,543 |
+
+Performance faults over the three sets: 6/15 → 10/15; nothing else got worse (files
+`runs/cloud_opsbench_eval_20261209-234136.json`, `-235653.json`, `runs/cloud_opsbench_eval_20261210-001204.json`).
+The fresh set's misses had been seen before this run, but nothing was tuned on them: the changes came from the
+development and test cases in 37.1. Of the fresh misses, performance_17 (one slow pod) was still blamed on its node.
+
+Still not solved: a node's network fault when the only evidence is timeouts to one service on that node (performance_24,
+_28), and performance_25, whose recorded latency contradicts the node at fault. A real cluster gives more: Hubble sees
+every connection with its source and destination node, so handshake times per NODE PAIR would separate a node from a pod.
+That needs at least two nodes to test, and is the next step.

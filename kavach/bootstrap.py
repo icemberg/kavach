@@ -418,6 +418,9 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
     contract = getattr(controller.registry, "_detectors", {}).get("service_contract")
     if reader is not None and contract is not None and hasattr(reader, "dependencies"):
         reader.dependencies = lambda: contract.edges  # who calls whom, learned from Hubble flows
+    handshake = getattr(controller.registry, "_detectors", {}).get("tcp_handshake")
+    if reader is not None and handshake is not None and hasattr(reader, "latency"):
+        reader.latency = handshake.latency_now  # live latency for the latency view (metrics-server has none)
     controller.proof_signer = build_proof_signer(settings)
     holder["c"] = controller
     return controller
