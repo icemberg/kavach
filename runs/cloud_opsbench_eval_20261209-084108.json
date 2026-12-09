@@ -1,0 +1,263 @@
+{
+ "benchmark": "Cloud-OpsBench (OnlineBoutique slice)",
+ "slice_name": "slice",
+ "slice": {
+  "seed": 7,
+  "per_category": 5,
+  "excluded": "",
+  "cases": [
+   "benchmark/boutique/admission/28",
+   "benchmark/boutique/admission/18",
+   "benchmark/boutique/admission/32",
+   "benchmark/boutique/admission/47",
+   "benchmark/boutique/admission/12",
+   "benchmark/boutique/codedefect/18",
+   "benchmark/boutique/codedefect/71",
+   "benchmark/boutique/codedefect/20",
+   "benchmark/boutique/codedefect/51",
+   "benchmark/boutique/codedefect/77",
+   "benchmark/boutique/infrastructure/12",
+   "benchmark/boutique/infrastructure/39",
+   "benchmark/boutique/infrastructure/21",
+   "benchmark/boutique/infrastructure/11",
+   "benchmark/boutique/infrastructure/14",
+   "benchmark/boutique/performance/21",
+   "benchmark/boutique/performance/11",
+   "benchmark/boutique/performance/16",
+   "benchmark/boutique/performance/25",
+   "benchmark/boutique/performance/10",
+   "benchmark/boutique/runtime/42",
+   "benchmark/boutique/runtime/16",
+   "benchmark/boutique/runtime/22",
+   "benchmark/boutique/runtime/5",
+   "benchmark/boutique/runtime/43",
+   "benchmark/boutique/scheduling/112",
+   "benchmark/boutique/scheduling/84",
+   "benchmark/boutique/scheduling/86",
+   "benchmark/boutique/scheduling/42",
+   "benchmark/boutique/scheduling/11",
+   "benchmark/boutique/service/22",
+   "benchmark/boutique/service/11",
+   "benchmark/boutique/service/41",
+   "benchmark/boutique/service/17",
+   "benchmark/boutique/service/26",
+   "benchmark/boutique/startup/33",
+   "benchmark/boutique/startup/18",
+   "benchmark/boutique/startup/40",
+   "benchmark/boutique/startup/16",
+   "benchmark/boutique/startup/42"
+  ]
+ },
+ "max_steps": 8,
+ "models": {
+  "Qwen/Qwen3.8-27B-FP8+structured+changes": {
+   "solved": 1,
+   "jra": 1,
+   "component_ok": 4,
+   "of": 5,
+   "credits": 3302,
+   "by_category": {
+    "codedefect": [
+     1,
+     5
+    ]
+   },
+   "rows": [
+    {
+     "component_ok": false,
+     "type_ok": true,
+     "jra": false,
+     "solved": false,
+     "grounded": 4,
+     "evidence": 5,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured+changes",
+     "case": "codedefect_18",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/checkoutservice",
+      "root_cause": "code_missing_parameter"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "frontend",
+      "namespace": "boutique"
+     },
+     "root_cause": "The frontend Deployment's pod is consuming 4.2x its usual CPU (29m vs 7m) with no code change, no wiring/node/quota problems and no crashes \u2014 the elevated CPU on the entry-point service is what the detectors flagged as a Service Availability Disruption in boutique.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "list_pods",
+      "service_dependencies",
+      "source_changes",
+      "recall",
+      "recall",
+      "recall",
+      "recall",
+      "get_events",
+      "describe_pod",
+      "get_logs",
+      "describe_deployment"
+     ],
+     "seconds": 36.0,
+     "credits": 1208,
+     "tokens": 59413,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 3,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured+changes",
+     "case": "codedefect_71",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/productcatalogservice",
+      "root_cause": "code_missing_parameter"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "productcatalogservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "A new revision of productcatalogservice overwrites the requested product ID with an empty string (productID = \"\"), so every GetProduct lookup fails with NotFound and frontend's success rate dropped to 48%.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "service_dependencies",
+      "list_pods",
+      "recall",
+      "get_logs",
+      "recall",
+      "get_logs",
+      "source_changes"
+     ],
+     "seconds": 21.4,
+     "credits": 599,
+     "tokens": 30109,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 6,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured+changes",
+     "case": "codedefect_20",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/checkoutservice",
+      "root_cause": "code_excessive_file_reads"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "checkoutservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The new checkoutservice revision (image wangyl2128/checkoutservice-v2:latest) added a loop in main.go that opens and fully parses /src/log.csv 10 times on every request, driving CPU from ~1m to 162m (throttled 144% of the time at its 200m limit) and latency from 65ms to 9190ms.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "source_changes",
+      "describe_deployment",
+      "note"
+     ],
+     "seconds": 21.0,
+     "credits": 482,
+     "tokens": 19191,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 7,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured+changes",
+     "case": "codedefect_51",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/frontend",
+      "root_cause": "code_excessive_file_reads"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "frontend",
+      "namespace": "boutique"
+     },
+     "root_cause": "The frontend Deployment's new revision 2 (image wangyl2128/frontend-v2:latest) introduced a code defect in handlers.go that opens and fully parses /src/log.csv ten times on every request, driving CPU to 165m (23x usual), 148% throttling against the 200m limit, and latency of 4168ms, which cascades i",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "note",
+      "source_changes",
+      "describe_deployment",
+      "note"
+     ],
+     "seconds": 23.0,
+     "credits": 509,
+     "tokens": 19396,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured+changes",
+     "case": "codedefect_77",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/productcatalogservice",
+      "root_cause": "code_wrong_return"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "productcatalogservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The new revision of productcatalogservice inverted the GetProduct logic: when a product ID matches it now returns a NotFound error instead of the product, so every valid product lookup fails and frontend's success rate dropped to 50%.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "service_dependencies",
+      "list_pods",
+      "get_logs",
+      "source_changes"
+     ],
+     "seconds": 17.9,
+     "credits": 504,
+     "tokens": 19546,
+     "stopped": ""
+    }
+   ]
+  }
+ }
+}

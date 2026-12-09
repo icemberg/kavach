@@ -76,6 +76,8 @@ class Correlator:
                                                     # Kubernetes facts (events, endpoints, TCP handshakes) and
                                                     # per-pod log baselines; their incidents go to a person
                                                     "tcp_handshake", "k8s_events", "service_endpoints",
+                                                    # runtime sensor rules name the process: high precision
+                                                    "runtime_sensor", "inference_health",
                                                     # kernel packet counters vs each pod's own rate (section 14)
                                                     "packet_rate",
                                                     # a trend to a fixed container limit (like disk_forecast)

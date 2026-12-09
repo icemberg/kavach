@@ -12,6 +12,8 @@ from typing import Dict, List, Optional
 from kavach.adapters.local_ai import KeywordSie, RulePlanner
 from kavach.controller import Controller, FlowWindow, Mode, Sources
 from kavach.correlation import Correlator, Diagnoser
+from kavach.detectors.inference import InferenceHealthDetector
+from kavach.detectors.runtime import RuntimeSensorDetector
 from kavach.detectors.base import DetectorRegistry
 from kavach.detectors.network import (
     AttackTypeDetector, FlowAnnDetector, FlowRandomForestDetector, TrafficGraphDetector,
@@ -78,6 +80,13 @@ class Settings:
     # Proof-gated learning of new fixes from what people do (kavach/learning.py). A learned fix is HIGH risk:
     # a person approves every use. "" = keep in memory only; learn_fixes False = off.
     learn_fixes: bool = True
+    # Runtime sensor: read Tetragon's events (it must be installed in kube-system); off by default.
+    tetragon: bool = False
+    # AI inference servers to watch: [{"namespace": "ai", "workload": "vllm", "url": "http://vllm.ai:8000/metrics"}]
+    inference_targets: List[Dict[str, str]] = field(default_factory=list)
+    # Temporary fixes as debt (kavach/fix_debt.py): reviewed after this many hours; 0 = off.
+    fix_debt_review_hours: float = 24.0
+    fix_debts: str = str(DATA / "fix_debts.json")
     learned_fixes: str = str(DATA / "learned_fixes.json")
     # LLM investigator for incidents the rule planner escalates or only guesses (kavach/investigator.py):
     # an open-weight model served by SIE; "" = off. It reads the cluster, never changes it.
@@ -87,6 +96,11 @@ class Settings:
     # Untrusted text (logs, event and termination messages) reaches the investigator's model only as typed fields
     # (kavach/safety/provenance.py): no channel for a prompt injection. Measured in docs/DETECTION_EVAL.md.
     investigator_structured: bool = True
+    # Read-only source code per service (kavach/source_search.py) for faults only the code shows; {} = no source tools.
+    source_roots: Dict[str, str] = field(default_factory=dict)
+    # the source of the PREVIOUS release of each service (service -> folder), for the source_changes tool; a git
+    # checkout in source_roots needs nothing here (its last commit is compared)
+    previous_source_roots: Dict[str, str] = field(default_factory=dict)
     # Kill-switch (kavach/redteam.py): while the last red-team run failed or is older than a day, every
     # change needs a person, whatever approval_mode says. Off in code (tests), on in deploy/config.json.
     guard_health_gate: bool = False
@@ -153,6 +167,8 @@ DETECTORS = {
     "k8s_events": EventStormDetector,
     "service_endpoints": ServiceEndpointsDetector,
     "log_errors": LogErrorBurstDetector,
+    "runtime_sensor": RuntimeSensorDetector,  # needs Tetragon (settings.tetragon); quiet without it
+    "inference_health": InferenceHealthDetector,  # needs settings.inference_targets; quiet without them
 }
 
 
@@ -350,7 +366,9 @@ def build_investigator(settings: "Settings", cluster: ClusterPort, screen):
     from kavach.adapters.sie_llm import SieChat
     from kavach.investigator import Investigator
 
-    return Investigator(SieChat.from_env(settings.investigator_model), LiveReader(getattr(cluster, "in_cluster", False)),
+    return Investigator(SieChat.from_env(settings.investigator_model),
+                        LiveReader(getattr(cluster, "in_cluster", False), source_roots=settings.source_roots or None,
+                                   previous_source_roots=settings.previous_source_roots or None),
                         screen=screen, max_steps=settings.investigator_max_steps,
                         structured=settings.investigator_structured)
 
@@ -383,11 +401,25 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
         investigator=investigator if investigator is not None else build_investigator(settings, cluster, screen),
         max_investigations_per_hour=settings.investigations_per_hour,
         learner=_learner(settings),
+        debts=_debts(settings),
     )
     controller.quarantine_grace_s = settings.quarantine_grace_s
+    reader = getattr(controller.investigator, "reader", None)
+    contract = getattr(controller.registry, "_detectors", {}).get("service_contract")
+    if reader is not None and contract is not None and hasattr(reader, "dependencies"):
+        reader.dependencies = lambda: contract.edges  # who calls whom, learned from Hubble flows
     controller.proof_signer = build_proof_signer(settings)
     holder["c"] = controller
     return controller
+
+
+def _debts(settings: Settings):
+    if not settings.fix_debt_review_hours:
+        return None
+    from kavach.fix_debt import FixDebt
+
+    return FixDebt(Path(settings.fix_debts) if settings.fix_debts else None,
+                   review_after_s=settings.fix_debt_review_hours * 3600)
 
 
 def _learner(settings: Settings):

@@ -110,11 +110,56 @@ def _volumes(spec) -> List[str]:
 
 
 class LiveReader:
-    def __init__(self, in_cluster: bool = False):
+    def __init__(self, in_cluster: bool = False, source_roots: Optional[Dict[str, str]] = None,
+                 previous_source_roots: Optional[Dict[str, str]] = None):
         from kubernetes import client, config
 
         (config.load_incluster_config if in_cluster else config.load_kube_config)()
         self.core, self.apps, self.net = client.CoreV1Api(), client.AppsV1Api(), client.NetworkingV1Api()
+        # who calls whom: set by the composition root from the service-contract detector's learned edges
+        self.dependencies = None
+        self.source = None
+        if source_roots:
+            from kavach.source_search import SourceIndex
+
+            self.source = SourceIndex(source_roots, previous_roots=previous_source_roots)
+
+    def has_source(self) -> bool:
+        return self.source is not None
+
+    def list_source_files(self, service: str) -> Dict[str, Any]:
+        return self.source.files(service)
+
+    def search_source(self, service: str, query: str) -> Dict[str, Any]:
+        return self.source.search(service, query)
+
+    def read_source(self, service: str, path: str, start: int = 1) -> Dict[str, Any]:
+        return self.source.read(service, path, start)
+
+    def has_changes(self) -> bool:
+        return self.source is not None and self.source.has_changes()
+
+    def source_changes(self, service: Optional[str] = None) -> Dict[str, Any]:
+        return self.source.changes(service) if service else self.source.changes_all()
+
+    def service_dependencies(self, namespace: str) -> Dict[str, Any]:
+        """Who calls whom (learned from Hubble flows by the service contract) and where slowness starts."""
+        from kavach.diagnostics import latency_origin
+
+        edges = self.dependencies() if callable(self.dependencies) else {}
+        deps = {}
+        for src, dsts in (edges or {}).items():
+            if src.startswith(f"{namespace}/"):
+                deps[src.split("/", 1)[1]] = sorted({str(d[0] if isinstance(d, (list, tuple)) else d).split("/", 1)[-1]
+                                                     for d in dsts})
+        usage = self.resource_usage(namespace)
+        nodes = {}
+        for p in self.core.list_namespaced_pod(namespace).items:
+            owner = (p.metadata.labels or {}).get("app") or p.metadata.name
+            nodes.setdefault(owner, p.spec.node_name or "")
+        out = latency_origin(usage, deps, nodes)
+        out["calls"] = deps or "not learned yet (the service contract learns it from Hubble flows)"
+        return out
 
     # ------------------------------------------------------------------ pods
     def list_pods(self, namespace: str) -> List[Dict[str, Any]]:
@@ -249,7 +294,9 @@ class LiveReader:
         rows = []
         for p in self.core.list_namespaced_pod(namespace).items:
             sts = p.status.container_statuses or []
+            waiting = [s.state.waiting.reason for s in sts if s.state and s.state.waiting and s.state.waiting.reason]
             rows.append({"name": p.metadata.name, "labels": dict(p.metadata.labels or {}), "phase": p.status.phase,
+                         "reason": waiting[0] if waiting else "",
                          "ready": bool(sts) and all(s.ready for s in sts), "node": p.spec.node_name or "",
                          "containers": [{"name": c.name, "ports": [{"name": cp.name, "containerPort": cp.container_port,
                                                                     "protocol": cp.protocol} for cp in c.ports or []]}

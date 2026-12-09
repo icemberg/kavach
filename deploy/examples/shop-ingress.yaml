@@ -1,0 +1,30 @@
+# An example ingress-nginx setup for the shop, used by `kavach migrate-ingress` (docs/DETECTION_EVAL.md).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: shop
+  namespace: shop
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  rules:
+  - host: shop.example.com
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: frontend, port: {number: 80}}}}
+      - {path: /api/cart, pathType: Prefix, backend: {service: {name: cart, port: {number: 7070}}}}
+      - {path: /api/checkout, pathType: Exact, backend: {service: {name: checkout, port: {number: 5050}}}}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: admin
+  namespace: shop
+spec:
+  rules:
+  - host: admin.example.com
+    http:
+      paths:
+      - {path: /, pathType: Prefix, backend: {service: {name: admin, port: {number: 8080}}}}

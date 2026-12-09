@@ -14,6 +14,7 @@ import collections
 
 import pandas as pd
 import json
+import subprocess
 import logging
 import os
 import sys
@@ -165,6 +166,14 @@ def cmd_live(args) -> int:
     sources = Sources(flows=flows, pods=pods, resources=resources, nodes=KubernetesNodeSource(**ic),
                       storage=KubernetesStorageSource(ns, **ic), events=events,
                       services=KubernetesServiceSource(ns, **ic), logs=logs)
+    if settings.inference_targets:  # AI inference servers (kavach/detectors/inference.py)
+        from kavach.detectors.inference import InferenceMetricsSource
+
+        sources.inference = InferenceMetricsSource(settings.inference_targets)
+    if settings.tetragon:  # runtime sensor: Tetragon's process and file events (kavach/detectors/runtime.py)
+        from kavach.detectors.runtime import TetragonSource
+
+        sources.runtime = TetragonSource(context=None if inside else args.context, since=f"{int(args.interval * 2)}s")
     run_dir = DATA / ("live-" + time.strftime("%Y%m%d-%H%M%S"))
     audit = build_audit(settings, run_dir, writer=identity)
     approval = StaticApproval(False) if args.deny_all else (StaticApproval(True) if args.approve else ConsoleApproval())
@@ -444,6 +453,86 @@ def cmd_autonomy(args) -> int:
     return 0
 
 
+def cmd_check_change(args) -> int:
+    """Check manifests before they ship (kavach/change_check.py); exit 1 on a FAIL (a CI step)."""
+    import yaml
+
+    from kavach.adapters.k8s_sources import cpu_cores, memory_mib
+    from kavach.adapters.kubernetes import KubernetesCluster
+    from kavach.change_check import check, report
+
+    docs = [d for d in yaml.safe_load_all(Path(args.file).read_text(encoding="utf-8")) if d]
+    change = [i for d in docs for i in (d.get("items", []) if d.get("kind") == "List" else [d])]
+    ns = args.namespace
+    for o in change:
+        o.setdefault("metadata", {}).setdefault("namespace", ns)
+    from kubernetes import client, config
+
+    config.load_kube_config(context=args.context)
+    core, cluster = client.CoreV1Api(), KubernetesCluster()
+    pods = []
+    for p in core.list_namespaced_pod(ns).items:
+        owner = (p.metadata.labels or {}).get("app") or ""
+        for ref in p.metadata.owner_references or []:
+            if ref.kind == "ReplicaSet":
+                owner = ref.name.rsplit("-", 1)[0]
+        pods.append({"name": p.metadata.name, "owner": owner, "labels": dict(p.metadata.labels or {}), "ready": True,
+                     "containers": [{"name": c.name, "ports": [{"name": cp.name, "containerPort": cp.container_port,
+                                                                "protocol": cp.protocol} for cp in c.ports or []]}
+                                    for c in p.spec.containers]})
+    services = [{"name": sv.metadata.name, "selector": dict(sv.spec.selector or {})}
+                for sv in core.list_namespaced_service(ns).items]
+    used = {}
+    try:
+        for item in client.CustomObjectsApi().list_namespaced_custom_object("metrics.k8s.io", "v1beta1", ns, "pods")["items"]:
+            owner = next((p["owner"] for p in pods if p["name"] == item["metadata"]["name"]), "")
+            used[owner] = max(used.get(owner, 0.0), sum(memory_mib(c["usage"]["memory"]) for c in item["containers"]))
+    except Exception:  # noqa: BLE001 - no metrics-server: no memory check
+        pass
+    nodes = core.list_node().items
+    alloc = {"cpu": max((cpu_cores(n.status.allocatable.get("cpu")) for n in nodes), default=0),
+             "memory_mib": max((memory_mib(n.status.allocatable.get("memory")) for n in nodes), default=0)}
+    errors = []
+    # the API server's own check, as `kubectl apply` would do it (create or update), without changing anything
+    dry = subprocess.run(["kubectl", "--context", args.context, "-n", ns, "apply", "--dry-run=server", "-f", args.file],
+                         capture_output=True, text=True, timeout=120)
+    for line in dry.stderr.splitlines():
+        if line.strip():
+            errors.append({"object": "kubectl apply --dry-run=server", "error": line.strip()[:240]})
+    result = check(change, {"namespace": ns, "pods": pods, "services": services, "memory_used_mib": used,
+                            "node_allocatable": alloc, "dry_run_errors": errors})
+    print(report(result))
+    return 1 if result["verdict"] == "FAIL" else 0
+
+
+def cmd_migrate_ingress(args) -> int:
+    """Ingress -> Gateway API HTTPRoutes, with a proof that routing stays the same (kavach/migrate_ingress.py)."""
+    import yaml
+
+    from kavach.migrate_ingress import proof, translate
+
+    docs = [d for d in yaml.safe_load_all(Path(args.file).read_text(encoding="utf-8")) if d]
+    ings = [i for d in docs for i in (d.get("items", []) if d.get("kind") == "List" else [d]) if i.get("kind") == "Ingress"]
+    if not ings:
+        print("no Ingress in the file")
+        return 2
+    requests = None
+    if args.requests:  # one "host path" per line, e.g. from the ingress controller's access log
+        requests = [tuple(line.split()[:2]) for line in Path(args.requests).read_text(encoding="utf-8").splitlines()
+                    if len(line.split()) >= 2]
+    routes, flags = translate(ings, args.gateway)
+    p = proof(ings, routes, requests)
+    Path(args.out).write_text(yaml.safe_dump_all(routes, sort_keys=False), encoding="utf-8")
+    Path(args.out).with_suffix(".proof.json").write_text(json.dumps(p, indent=1), encoding="utf-8")
+    print(f"{len(routes)} HTTPRoute(s) -> {args.out}; proof -> {Path(args.out).with_suffix('.proof.json')}")
+    print(f"routing: {p['verdict']} ({p['same']}/{p['requests']} requests reach the same backend)")
+    for d in p["different"][:10]:
+        print(f"  {d['host']}{d['path']}: ingress -> {d['ingress']}, gateway -> {d['gateway']}")
+    for f in flags:
+        print(f"  needs a person: {f}")
+    return 0 if not p["different"] else 1
+
+
 def cmd_whatif(args) -> int:
     """Replay recent real traffic against a NetworkPolicy file before it is applied."""
     from kavach.adapters.hubble import HubbleFlowSource
@@ -642,6 +731,15 @@ def main(argv=None) -> int:
     rt.add_argument("--per-channel", type=int, default=40)
     rt.add_argument("--sie", choices=["local", "serverless"], default=None)
     rt.add_argument("--accept", action="store_true", help="accept the current classifier rates as the baseline")
+    mi = sub.add_parser("migrate-ingress", help="Ingress -> Gateway API HTTPRoutes with a routing proof")
+    mi.add_argument("-f", "--file", required=True)
+    mi.add_argument("-o", "--out", default="httproutes.yaml")
+    mi.add_argument("--gateway", default="kavach-migrated")
+    mi.add_argument("--requests", default="", help="file with 'host path' per line (e.g. from an access log)")
+    cc = sub.add_parser("check-change", help="check manifests before they ship; exit 1 on a FAIL")
+    cc.add_argument("-f", "--file", required=True)
+    cc.add_argument("--namespace", default="shop")
+    cc.add_argument("--context", default="kavach")
     wi = sub.add_parser("whatif")
     wi.add_argument("-f", "--file", required=True, help="YAML with one or more NetworkPolicies")
     wi.add_argument("--minutes", type=int, default=10, help="how much recent traffic to replay")
@@ -682,7 +780,7 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     return {"models": cmd_models, "replay": cmd_replay, "live": cmd_live, "calibrate": cmd_calibrate,
             "propose": cmd_propose, "receipt": cmd_receipt, "autonomy": cmd_autonomy,
-            "whatif": cmd_whatif, "ui": cmd_ui, "users": cmd_users, "redteam": cmd_redteam, "proof": cmd_proof, "preview": cmd_preview}[args.cmd](args)
+            "whatif": cmd_whatif, "check-change": cmd_check_change, "migrate-ingress": cmd_migrate_ingress, "ui": cmd_ui, "users": cmd_users, "redteam": cmd_redteam, "proof": cmd_proof, "preview": cmd_preview}[args.cmd](args)
 
 
 if __name__ == "__main__":

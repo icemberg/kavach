@@ -1,0 +1,1589 @@
+{
+ "benchmark": "Cloud-OpsBench (OnlineBoutique slice)",
+ "slice_name": "slice_test",
+ "slice": {
+  "seed": 8,
+  "per_category": 5,
+  "excluded": "slice",
+  "cases": [
+   "benchmark/boutique/admission/24",
+   "benchmark/boutique/admission/34",
+   "benchmark/boutique/admission/35",
+   "benchmark/boutique/admission/19",
+   "benchmark/boutique/admission/22",
+   "benchmark/boutique/codedefect/96",
+   "benchmark/boutique/codedefect/14",
+   "benchmark/boutique/codedefect/2",
+   "benchmark/boutique/codedefect/27",
+   "benchmark/boutique/codedefect/4",
+   "benchmark/boutique/infrastructure/7",
+   "benchmark/boutique/infrastructure/25",
+   "benchmark/boutique/infrastructure/36",
+   "benchmark/boutique/infrastructure/10",
+   "benchmark/boutique/infrastructure/40",
+   "benchmark/boutique/performance/28",
+   "benchmark/boutique/performance/27",
+   "benchmark/boutique/performance/24",
+   "benchmark/boutique/performance/4",
+   "benchmark/boutique/performance/18",
+   "benchmark/boutique/runtime/34",
+   "benchmark/boutique/runtime/14",
+   "benchmark/boutique/runtime/4",
+   "benchmark/boutique/runtime/24",
+   "benchmark/boutique/runtime/10",
+   "benchmark/boutique/scheduling/162",
+   "benchmark/boutique/scheduling/74",
+   "benchmark/boutique/scheduling/48",
+   "benchmark/boutique/scheduling/63",
+   "benchmark/boutique/scheduling/40",
+   "benchmark/boutique/service/7",
+   "benchmark/boutique/service/18",
+   "benchmark/boutique/service/52",
+   "benchmark/boutique/service/28",
+   "benchmark/boutique/service/16",
+   "benchmark/boutique/startup/61",
+   "benchmark/boutique/startup/13",
+   "benchmark/boutique/startup/34",
+   "benchmark/boutique/startup/5",
+   "benchmark/boutique/startup/62"
+  ]
+ },
+ "max_steps": 8,
+ "models": {
+  "Qwen/Qwen3.8-27B-FP8+structured": {
+   "solved": 29,
+   "jra": 32,
+   "component_ok": 33,
+   "of": 40,
+   "credits": 25394,
+   "by_category": {
+    "admission": [
+     5,
+     5
+    ],
+    "codedefect": [
+     4,
+     5
+    ],
+    "infrastructure": [
+     4,
+     5
+    ],
+    "performance": [
+     1,
+     5
+    ],
+    "runtime": [
+     4,
+     5
+    ],
+    "scheduling": [
+     3,
+     5
+    ],
+    "service": [
+     4,
+     5
+    ],
+    "startup": [
+     4,
+     5
+    ]
+   },
+   "rows": [
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "admission_24",
+     "category": "admission",
+     "label": {
+      "fault_taxonomy": "Admission_Fault",
+      "fault_object": "namespace/boutique",
+      "root_cause": "namespace_memory_quota_exceeded"
+     },
+     "culprit": {
+      "kind": "ResourceQuota",
+      "name": "memory-request-quota",
+      "namespace": "boutique"
+     },
+     "root_cause": "The namespace ResourceQuota \"memory-request-quota\" (hard requests.memory 3Gi) is fully consumed (3000Mi used), so the API server rejects creation of the checkoutservice pod, leaving its Deployment at 0/1 replicas and its Service with no endpoints.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "list_pods",
+      "describe_deployment",
+      "get_events",
+      "get_resource_quotas"
+     ],
+     "seconds": 21.6,
+     "credits": 521,
+     "tokens": 23725,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "admission_34",
+     "category": "admission",
+     "label": {
+      "fault_taxonomy": "Admission_Fault",
+      "fault_object": "namespace/boutique",
+      "root_cause": "namespace_pod_quota_exceeded"
+     },
+     "culprit": {
+      "kind": "ResourceQuota",
+      "name": "boutique-quota",
+      "namespace": "boutique"
+     },
+     "root_cause": "The namespace ResourceQuota boutique-quota limits pods to 10 and is already at 10/10, so the cartservice ReplicaSet cannot create its pod (FailedCreate: exceeded quota), leaving Service cartservice with no endpoints and making it unreachable.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "list_pods",
+      "describe_deployment",
+      "get_events",
+      "get_resource_quotas",
+      "recall",
+      "recall",
+      "note"
+     ],
+     "seconds": 28.1,
+     "credits": 779,
+     "tokens": 39686,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "admission_35",
+     "category": "admission",
+     "label": {
+      "fault_taxonomy": "Admission_Fault",
+      "fault_object": "namespace/boutique",
+      "root_cause": "namespace_pod_quota_exceeded"
+     },
+     "culprit": {
+      "kind": "ResourceQuota",
+      "name": "pod-quota",
+      "namespace": "boutique"
+     },
+     "root_cause": "The ResourceQuota \"pod-quota\" in namespace boutique caps pods at 10 and is already fully used (10/10), so the checkoutservice ReplicaSet cannot create its pod, leaving Service checkoutservice with no endpoints.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_deployment",
+      "list_pods",
+      "get_events",
+      "get_resource_quotas",
+      "note"
+     ],
+     "seconds": 23.2,
+     "credits": 617,
+     "tokens": 29610,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "admission_19",
+     "category": "admission",
+     "label": {
+      "fault_taxonomy": "Admission_Fault",
+      "fault_object": "namespace/boutique",
+      "root_cause": "namespace_cpu_quota_exceeded"
+     },
+     "culprit": {
+      "kind": "ResourceQuota",
+      "name": "cpu-quota",
+      "namespace": "boutique"
+     },
+     "root_cause": "The namespace ResourceQuota \"cpu-quota\" (requests.cpu hard limit 10) is fully consumed by the other services, so the ReplicaSet of productcatalogservice cannot create its pod and the Service has no endpoints, breaking availability.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "list_pods",
+      "describe_deployment",
+      "get_events",
+      "get_resource_quotas"
+     ],
+     "seconds": 21.0,
+     "credits": 459,
+     "tokens": 23792,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 2,
+     "evidence": 3,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "admission_22",
+     "category": "admission",
+     "label": {
+      "fault_taxonomy": "Admission_Fault",
+      "fault_object": "namespace/boutique",
+      "root_cause": "namespace_memory_quota_exceeded"
+     },
+     "culprit": {
+      "kind": "ResourceQuota",
+      "name": "memory-quota",
+      "namespace": "boutique"
+     },
+     "root_cause": "The namespace ResourceQuota \"memory-quota\" (requests.memory hard limit 3Gi) is already fully used (3000Mi), so the scheduler cannot create the adservice pod \u2014 its 300Mi memory request would exceed the quota \u2014 leaving Service adservice with zero endpoints and breaking availability.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "list_pods",
+      "get_events",
+      "get_resource_quotas",
+      "note"
+     ],
+     "seconds": 20.3,
+     "credits": 592,
+     "tokens": 24724,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "codedefect_96",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/shippingservice",
+      "root_cause": "code_excessive_file_writes"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "shippingservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "shippingservice's CreateQuoteFromFloat (quote.go:44-54) contains a bogus block that writes 30,000 CSV rows to /tmp/tmp.csv on every quote request, burning ~28x its normal CPU and degrading the shop.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "note",
+      "rollout_history",
+      "rollout_history",
+      "rollout_history",
+      "describe_deployment",
+      "list_source_files",
+      "search_source",
+      "read_source"
+     ],
+     "seconds": 27.1,
+     "credits": 600,
+     "tokens": 29633,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "codedefect_14",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/checkoutservice",
+      "root_cause": "code_missing_parameter"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "checkoutservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "checkoutservice's convertCurrency function (main.go:359-360) unconditionally overwrites its toCurrency parameter with an empty string before calling the CurrencyService, so the currency service returns a result whose code does not match the request and the service panics with \"mismatching currency c",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_pod",
+      "get_logs",
+      "rollout_history",
+      "search_source",
+      "list_source_files",
+      "read_source",
+      "read_source",
+      "recall",
+      "read_source"
+     ],
+     "seconds": 31.3,
+     "credits": 845,
+     "tokens": 42137,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "codedefect_2",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/checkoutservice",
+      "root_cause": "code_wrong_argument_order"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "checkoutservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "A code defect in checkoutservice's PlaceOrder (main.go:240) swaps the userID and userCurrency variables, so a user ID is passed as a currency code to money.Sum, which panics with \"mismatching currency codes\", crash-looping the pod and leaving Service checkoutservice without ready endpoints.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_pod",
+      "get_logs",
+      "rollout_history",
+      "recall",
+      "recall",
+      "search_source",
+      "read_source",
+      "note"
+     ],
+     "seconds": 31.6,
+     "credits": 949,
+     "tokens": 41313,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": true,
+     "jra": false,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "codedefect_27",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/checkoutservice",
+      "root_cause": "code_wrong_return"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "frontend",
+      "namespace": "boutique"
+     },
+     "root_cause": "The frontend service is logging 167 error lines (invalid value, authentication failed, not found) while all pods are ready, wiring is correct and no node or resource problem exists, so the availability disruption originates in the frontend application itself; the exact failing code path could not be",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "list_pods",
+      "get_events",
+      "service_dependencies",
+      "recall",
+      "recall",
+      "recall",
+      "get_logs",
+      "recall",
+      "describe_pod",
+      "describe_deployment",
+      "list_source_files"
+     ],
+     "seconds": 34.8,
+     "credits": 1174,
+     "tokens": 59922,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "codedefect_4",
+     "category": "codedefect",
+     "label": {
+      "fault_taxonomy": "Application_Code_Defect",
+      "fault_object": "app/checkoutservice",
+      "root_cause": "code_wrong_argument_order"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "checkoutservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "checkoutservice's PlaceOrder (main.go:240) swaps userID and userCurrency, so the currency code is used as a user id and vice versa; money.Sum then panics with \"mismatching currency codes\", crash-looping the pod and leaving Service checkoutservice with no ready endpoints.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_pod",
+      "get_logs",
+      "rollout_history",
+      "search_source",
+      "read_source",
+      "note"
+     ],
+     "seconds": 26.1,
+     "credits": 715,
+     "tokens": 30121,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "infrastructure_7",
+     "category": "infrastructure",
+     "label": {
+      "fault_taxonomy": "Infrastructure_Fault",
+      "fault_object": "node/worker-01",
+      "root_cause": "containerd_unavailable"
+     },
+     "culprit": {
+      "kind": "Node",
+      "name": "worker-01",
+      "namespace": "None"
+     },
+     "root_cause": "Node worker-01's containerd is dead, so its kubelet cannot create pod sandboxes; all 6 pods scheduled there (adservice, currencyservice, productcatalogservice, recommendationservice, redis-cart, and one more) are stuck in Init:0/1, making their Services unavailable.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_pod",
+      "list_pods",
+      "note"
+     ],
+     "seconds": 19.6,
+     "credits": 413,
+     "tokens": 19418,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "infrastructure_25",
+     "category": "infrastructure",
+     "label": {
+      "fault_taxonomy": "Infrastructure_Fault",
+      "fault_object": "node/master",
+      "root_cause": "kube_scheduler_unavailable"
+     },
+     "culprit": {
+      "kind": "node",
+      "name": "master",
+      "namespace": ""
+     },
+     "root_cause": "The control-plane kube-scheduler is dead (inactive on master), so the paymentservice pod was never scheduled and stays Pending, leaving Service paymentservice with 0 ready endpoints.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "get_events",
+      "describe_deployment",
+      "note"
+     ],
+     "seconds": 21.4,
+     "credits": 531,
+     "tokens": 24051,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": true,
+     "jra": false,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 6,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "infrastructure_36",
+     "category": "infrastructure",
+     "label": {
+      "fault_taxonomy": "Infrastructure_Fault",
+      "fault_object": "node/worker-01",
+      "root_cause": "kubelet_unavailable"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "paymentservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The paymentservice Deployment pins its pod to node worker-01 via nodeSelector kubernetes.io/hostname=worker-01, but worker-01 is NotReady (kubelet dead) and carries the untolerated taint node.kubernetes.io/unreachable, so the scheduler cannot place the pod on any of the 4 nodes and the Service has n",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "list_pods",
+      "get_events",
+      "describe_pod",
+      "note"
+     ],
+     "seconds": 25.5,
+     "credits": 702,
+     "tokens": 24388,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "infrastructure_10",
+     "category": "infrastructure",
+     "label": {
+      "fault_taxonomy": "Infrastructure_Fault",
+      "fault_object": "node/worker-02",
+      "root_cause": "containerd_unavailable"
+     },
+     "culprit": {
+      "kind": "node",
+      "name": "worker-02",
+      "namespace": ""
+     },
+     "root_cause": "Node worker-02's containerd runtime is dead (inactive), so the kubelet cannot create pod sandboxes there; multiple boutique pods scheduled on worker-02 are stuck in ContainerCreating, leaving their Services with no ready endpoints and causing partial service unreachability.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "get_events",
+      "note"
+     ],
+     "seconds": 20.0,
+     "credits": 516,
+     "tokens": 18743,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "infrastructure_40",
+     "category": "infrastructure",
+     "label": {
+      "fault_taxonomy": "Infrastructure_Fault",
+      "fault_object": "node/worker-01",
+      "root_cause": "kubelet_unavailable"
+     },
+     "culprit": {
+      "kind": "Node",
+      "name": "worker-01",
+      "namespace": "boutique"
+     },
+     "root_cause": "Node worker-01's kubelet is dead (node Ready=Unknown), so the shippingservice pod pinned to that node by its hostname nodeSelector can never become ready, leaving Service shippingservice with no ready endpoints and causing partial unreachability.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "get_events",
+      "recall"
+     ],
+     "seconds": 19.1,
+     "credits": 445,
+     "tokens": 18769,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 6,
+     "evidence": 7,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_28",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "node/worker-02",
+      "root_cause": "node_network_packet_loss"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "frontend",
+      "namespace": "boutique"
+     },
+     "root_cause": "The frontend service's price calculation uses money.MultiplySlow, which multiplies by repeated addition (O(n) Sum calls per unit of quantity), making product and cart handlers slow and raising overall service latency.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "check_service_wiring",
+      "list_pods",
+      "recall",
+      "recall",
+      "note",
+      "rollout_history",
+      "rollout_history",
+      "list_source_files",
+      "search_source",
+      "read_source"
+     ],
+     "seconds": 35.7,
+     "credits": 1076,
+     "tokens": 54727,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 3,
+     "evidence": 3,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_27",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "node/worker-02",
+      "root_cause": "node_network_packet_loss"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "adservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The adservice pod is CPU-starved: its container limit of 200m throttles the service, raising its latency from ~14 ms to ~45 ms, which cascades into checkout (400 ms) and recommendations (103 ms) that wait on it.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "note",
+      "list_pods",
+      "describe_pod",
+      "error_summary",
+      "recall",
+      "recall",
+      "describe_deployment"
+     ],
+     "seconds": 24.1,
+     "credits": 757,
+     "tokens": 34978,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_24",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "node/worker-02",
+      "root_cause": "node_network_delay"
+     },
+     "culprit": {
+      "kind": "Pod",
+      "name": "frontend-6778bd7b8b-j2rhf",
+      "namespace": "boutique"
+     },
+     "root_cause": "The frontend's outbound connections to its backend services time out (724 \"connection timed out\" errors in the frontend logs), but no node, wiring, resource or dependency-level problem was found, so the exact faulty object could not be identified.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "check_service_wiring",
+      "get_logs",
+      "note",
+      "recall",
+      "recall",
+      "list_pods",
+      "get_logs",
+      "recall",
+      "recall"
+     ],
+     "seconds": 33.5,
+     "credits": 1121,
+     "tokens": 54916,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_4",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "app/currencyservice",
+      "root_cause": "pod_cpu_overload"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "currencyservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "currencyservice is CPU-throttled ~70% of the time (normally 6%) because its pod's CPU limit (200m) is too low for its current usage (~115m), inflating its latency from ~4ms to ~49ms and slowing checkoutservice and frontend downstream.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "describe_deployment",
+      "rollout_history",
+      "note"
+     ],
+     "seconds": 20.1,
+     "credits": 609,
+     "tokens": 19950,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": false,
+     "grounded": 7,
+     "evidence": 7,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_18",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "app/paymentservice",
+      "root_cause": "pod_network_delay"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "paymentservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "paymentservice is the origin of the latency degradation (1603 ms vs usual 101 ms) with no wiring, node, or resource-limit problems found; its pod logs show repeated unclassified/invalid-value/server-error entries, indicating a defect in the paymentservice code itself that slows every payment call an",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "service_dependencies",
+      "describe_deployment",
+      "get_logs",
+      "list_pods",
+      "get_logs",
+      "recall",
+      "recall",
+      "recall",
+      "describe_pod",
+      "recall"
+     ],
+     "seconds": 36.9,
+     "credits": 1028,
+     "tokens": 57926,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "runtime_34",
+     "category": "runtime",
+     "label": {
+      "fault_taxonomy": "Runtime_Fault",
+      "fault_object": "app/emailservice",
+      "root_cause": "readiness_probe_incorrect_protocol"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "emailservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The emailservice Deployment's readiness probe is an HTTP GET to port 8080, but the container serves gRPC on that port (its liveness probe is grpc), so every readiness check gets a malformed HTTP response and the pod never becomes Ready.",
+     "tools": [
+      "list_pods",
+      "error_summary",
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "describe_pod"
+     ],
+     "seconds": 20.2,
+     "credits": 445,
+     "tokens": 17829,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 0,
+     "evidence": 0,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "runtime_14",
+     "category": "runtime",
+     "label": {
+      "fault_taxonomy": "Runtime_Fault",
+      "fault_object": "app/productcatalogservice",
+      "root_cause": "liveness_probe_incorrect_port"
+     },
+     "culprit": {},
+     "root_cause": "",
+     "tools": [
+      "list_pods",
+      "error_summary",
+      "describe_pod",
+      "get_logs",
+      "resource_usage",
+      "note",
+      "describe_deployment",
+      "rollout_history",
+      "list_source_files",
+      "search_source",
+      "read_source",
+      "read_source"
+     ],
+     "seconds": 24.7,
+     "credits": 933,
+     "tokens": 51957,
+     "stopped": "no conclusion within the step limit"
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "runtime_4",
+     "category": "runtime",
+     "label": {
+      "fault_taxonomy": "Runtime_Fault",
+      "fault_object": "app/emailservice",
+      "root_cause": "liveness_probe_incorrect_protocol"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "emailservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The emailservice Deployment's liveness probe is an http-get on port 8080, but the container serves gRPC (not HTTP), so every probe fails with \"malformed HTTP response\" and kubelet kills the container (exit 137), causing repeated restarts.",
+     "tools": [
+      "list_pods",
+      "error_summary",
+      "describe_pod",
+      "note"
+     ],
+     "seconds": 20.5,
+     "credits": 582,
+     "tokens": 18661,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "runtime_24",
+     "category": "runtime",
+     "label": {
+      "fault_taxonomy": "Runtime_Fault",
+      "fault_object": "app/checkoutservice",
+      "root_cause": "container_memory_limit_too_low"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "checkoutservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The checkoutservice Deployment sets a 5Mi memory limit, so the container is OOM-killed during init and never becomes ready, leaving the Service with no endpoints.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_pod",
+      "get_events",
+      "describe_deployment",
+      "note"
+     ],
+     "seconds": 21.8,
+     "credits": 574,
+     "tokens": 23389,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "runtime_10",
+     "category": "runtime",
+     "label": {
+      "fault_taxonomy": "Runtime_Fault",
+      "fault_object": "app/checkoutservice",
+      "root_cause": "liveness_probe_incorrect_port"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "checkoutservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The checkoutservice Deployment's liveness probe targets gRPC port 5051, but the container listens on port 5050 (its PORT env var and readiness probe both use 5050), so every liveness check times out and kubelet kills and restarts the container.",
+     "tools": [
+      "list_pods",
+      "error_summary",
+      "describe_pod",
+      "get_logs",
+      "note",
+      "describe_deployment"
+     ],
+     "seconds": 22.6,
+     "credits": 604,
+     "tokens": 24045,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "scheduling_162",
+     "category": "scheduling",
+     "label": {
+      "fault_taxonomy": "Scheduling_Fault",
+      "fault_object": "app/paymentservice",
+      "root_cause": "taint_toleration_mismatch"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "paymentservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The paymentservice Deployment's pod template has nodeSelector workload=high-performance, which matches no node in the cluster (and its only tolerations are the default not-ready/unreachable ones), so the scheduler cannot place the pod and it stays Pending, leaving Service paymentservice with no read",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "note",
+      "describe_deployment"
+     ],
+     "seconds": 21.4,
+     "credits": 589,
+     "tokens": 24051,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": false,
+     "grounded": 4,
+     "evidence": 5,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "scheduling_74",
+     "category": "scheduling",
+     "label": {
+      "fault_taxonomy": "Scheduling_Fault",
+      "fault_object": "app/currencyservice",
+      "root_cause": "node_affinity_mismatch"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "currencyservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The currencyservice pod is stuck Pending because the scheduler reports \"3 node(s) didn't match Pod's node affinity/selector\" even though the Deployment template has no nodeSelector, so a node-affinity constraint (e.g. an admission-injected or out-of-band affinity rule) keeps it off all schedulable n",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "get_events",
+      "describe_deployment",
+      "note"
+     ],
+     "seconds": 25.1,
+     "credits": 623,
+     "tokens": 23846,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "scheduling_48",
+     "category": "scheduling",
+     "label": {
+      "fault_taxonomy": "Scheduling_Fault",
+      "fault_object": "app/paymentservice",
+      "root_cause": "memory_capacity_mismatch"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "paymentservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The paymentservice Deployment requests 8Gi memory per pod, which no schedulable node can satisfy (3 nodes report Insufficient memory and the master is cordoned), so its only pod stays Pending and the Service has no ready endpoints.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "describe_deployment",
+      "get_events"
+     ],
+     "seconds": 18.9,
+     "credits": 434,
+     "tokens": 18462,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "scheduling_63",
+     "category": "scheduling",
+     "label": {
+      "fault_taxonomy": "Scheduling_Fault",
+      "fault_object": "app/redis-cart",
+      "root_cause": "node_affinity_mismatch"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "redis-cart",
+      "namespace": "boutique"
+     },
+     "root_cause": "The redis-cart pod is stuck Pending because the scheduler cannot place it: 1 node (master) is cordoned and the other 3 workers \"didn't match Pod's node affinity/selector\", even though the Deployment template has no nodeSelector \u2014 so the pod carries a node-affinity constraint that matches no schedula",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_pod",
+      "get_events",
+      "describe_deployment",
+      "describe_nodes",
+      "note"
+     ],
+     "seconds": 26.7,
+     "credits": 626,
+     "tokens": 28414,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "scheduling_40",
+     "category": "scheduling",
+     "label": {
+      "fault_taxonomy": "Scheduling_Fault",
+      "fault_object": "app/productcatalogservice",
+      "root_cause": "memory_capacity_mismatch"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "productcatalogservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The productcatalogservice Deployment's pod template requests 22Gi of memory (far beyond any node's allocatable), so the scheduler cannot place its pod on any of the 3 schedulable workers (\"3 Insufficient memory\") and the master is cordoned, leaving the Service with no ready endpoints.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "get_events",
+      "note"
+     ],
+     "seconds": 21.7,
+     "credits": 519,
+     "tokens": 18241,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "service_7",
+     "category": "service",
+     "label": {
+      "fault_taxonomy": "Service_Routing_Fault",
+      "fault_object": "app/frontend",
+      "root_cause": "service_env_var_address_mismatch"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "productcatalogservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The productcatalogservice Deployment's pod template does not declare container port 3550, so the Service's targetPort 3550 has no matching container port and all traffic to productcatalogservice is refused (49 caller errors), even though the pods are Running/Ready.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_service",
+      "list_pods",
+      "get_logs",
+      "describe_pod",
+      "recall",
+      "recall",
+      "recall",
+      "recall",
+      "get_events"
+     ],
+     "seconds": 28.9,
+     "credits": 777,
+     "tokens": 43649,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "service_18",
+     "category": "service",
+     "label": {
+      "fault_taxonomy": "Service_Routing_Fault",
+      "fault_object": "app/currencyservice",
+      "root_cause": "service_port_mapping_mismatch"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "currencyservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The currencyservice Service targets port name 'grpc-api', but the currencyservice Deployment's pod template declares container port 7000 without any name, so the named targetPort resolves to no endpoint and all gRPC traffic to currencyservice is refused.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_service",
+      "describe_pod",
+      "describe_deployment"
+     ],
+     "seconds": 18.9,
+     "credits": 443,
+     "tokens": 18773,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 2,
+     "evidence": 3,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "service_52",
+     "category": "service",
+     "label": {
+      "fault_taxonomy": "Service_Routing_Fault",
+      "fault_object": "app/recommendationservice",
+      "root_cause": "service_selector_mismatch"
+     },
+     "culprit": {
+      "kind": "Service",
+      "name": "recommendationservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "Service recommendationservice has selector app=recommendationservice,env=production but the Deployment's pod template only labels pods with app=recommendationservice (no env label), so the Service selects zero endpoints and callers cannot reach it.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_service",
+      "list_pods",
+      "describe_deployment",
+      "note"
+     ],
+     "seconds": 20.6,
+     "credits": 580,
+     "tokens": 24200,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 3,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "service_28",
+     "category": "service",
+     "label": {
+      "fault_taxonomy": "Service_Routing_Fault",
+      "fault_object": "app/productcatalogservice",
+      "root_cause": "service_protocol_mismatch"
+     },
+     "culprit": {
+      "kind": "Service",
+      "name": "productcatalogservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "Service productcatalogservice declares port 3550 with protocol UDP while its pods listen on 3550/TCP, so frontend's gRPC calls to productcatalogservice fail (connection refused / name not resolved), causing the availability disruption.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "note"
+     ],
+     "seconds": 14.8,
+     "credits": 325,
+     "tokens": 12879,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 3,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "service_16",
+     "category": "service",
+     "label": {
+      "fault_taxonomy": "Service_Routing_Fault",
+      "fault_object": "app/cartservice",
+      "root_cause": "service_port_mapping_mismatch"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "cartservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The cartservice Service targets port name 'grpc-api', but the cartservice Deployment's pod template defines container port 7070 without any name, so no endpoint is published and callers (frontend) cannot reach cartservice.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_service",
+      "describe_pod",
+      "describe_deployment",
+      "rollout_history"
+     ],
+     "seconds": 17.9,
+     "credits": 422,
+     "tokens": 18410,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "startup_61",
+     "category": "startup",
+     "label": {
+      "fault_taxonomy": "Startup_Fault",
+      "fault_object": "app/redis-cart",
+      "root_cause": "volume_mount_permission_denied"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "redis-cart",
+      "namespace": "boutique"
+     },
+     "root_cause": "The redis-cart Deployment mounts a HostPath volume (/mnt/redis-data-hp on worker-01) at /data that is not readable by the redis user, so Redis exits with \"Fatal error: can't open the RDB file dump.rdb for reading: Permission denied\", crash-loops, and every caller (cartservice, frontend) gets RedisCo",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "get_logs",
+      "recall"
+     ],
+     "seconds": 21.8,
+     "credits": 491,
+     "tokens": 19399,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "startup_13",
+     "category": "startup",
+     "label": {
+      "fault_taxonomy": "Startup_Fault",
+      "fault_object": "app/shippingservice",
+      "root_cause": "image_registry_dns_failure"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "shippingservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The shippingservice Deployment references an image whose registry host cannot be resolved (corp-registry.internal: no such host), so the pod is stuck in ErrImagePull/ImagePullBackOff and the service has 0 available replicas.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "describe_pod",
+      "describe_deployment"
+     ],
+     "seconds": 19.2,
+     "credits": 388,
+     "tokens": 13376,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "startup_34",
+     "category": "startup",
+     "label": {
+      "fault_taxonomy": "Startup_Fault",
+      "fault_object": "app/redis-cart",
+      "root_cause": "incorrect_image_reference"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "redis-cart",
+      "namespace": "boutique"
+     },
+     "root_cause": "The redis-cart Deployment specifies a non-existent image \"redsi:alpine\" (typo of redis:alpine), so its pod is stuck in ImagePullBackOff and the redis-cart Service has no ready endpoints, making the cart store unreachable.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "describe_deployment",
+      "note"
+     ],
+     "seconds": 20.7,
+     "credits": 562,
+     "tokens": 23483,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 4,
+     "evidence": 4,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "startup_5",
+     "category": "startup",
+     "label": {
+      "fault_taxonomy": "Startup_Fault",
+      "fault_object": "app/productcatalogservice",
+      "root_cause": "image_registry_dns_failure"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "productcatalogservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The productcatalogservice Deployment specifies a non-existent image registry (ghost-registry.example.net), so the pod cannot pull its image, stays in ErrImagePull/ImagePullBackOff, and the Service has no ready endpoints.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "describe_deployment",
+      "note"
+     ],
+     "seconds": 21.3,
+     "credits": 523,
+     "tokens": 18424,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 6,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "startup_62",
+     "category": "startup",
+     "label": {
+      "fault_taxonomy": "Startup_Fault",
+      "fault_object": "app/redis-cart",
+      "root_cause": "volume_mount_permission_denied"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "redis-cart",
+      "namespace": "boutique"
+     },
+     "root_cause": "The redis-cart pod crash-loops because Redis cannot read its RDB file: the deployment mounts a HostPath volume (/mnt/redis-data-hp on worker-01) at /data, and the dump.rdb there is not readable by the redis process (\"Permission denied\"), so Redis exits with \"Fatal error loading the DB\" before it can",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "error_summary",
+      "describe_pod",
+      "get_logs",
+      "recall"
+     ],
+     "seconds": 23.3,
+     "credits": 505,
+     "tokens": 19500,
+     "stopped": ""
+    }
+   ],
+   "rescored": "keyword rules for unseen fault types added from label names before reading answers"
+  }
+ }
+}

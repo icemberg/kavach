@@ -1,0 +1,7 @@
+codedefect_18          no     comp=False type=True  grounded=4/5  36.0s  1208cr | app/checkoutservice code_missing_parameter <- Deployment/frontend
+codedefect_71          no     comp=True  type=False grounded=3/4  21.4s   599cr | app/productcatalogservice code_missing_parameter <- Deployment/productcatalogservice
+codedefect_20          no     comp=True  type=False grounded=5/6  21.0s   482cr | app/checkoutservice code_excessive_file_reads <- Deployment/checkoutservice
+codedefect_51          no     comp=True  type=False grounded=5/7  23.0s   509cr | app/frontend code_excessive_file_reads <- Deployment/frontend
+codedefect_77          SOLVED comp=True  type=True  grounded=3/4  17.9s   504cr | app/productcatalogservice code_wrong_return <- Deployment/productcatalogservice
+== Qwen/Qwen3.8-27B-FP8+structured+changes: solved 1/5, JRA 1, component 4, credits 3302, by category {'codedefect': [1, 5]}
+wrote D:\kavach\runs\cloud_opsbench_eval_20261209-084108.json

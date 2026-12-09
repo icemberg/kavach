@@ -1,0 +1,124 @@
+{
+ "D_shadow_proof": {
+  "shadow_namespace": "kavach-shadow-3c6f0a",
+  "control": {
+   "ready": false,
+   "restarts": 0,
+   "phase": [
+    "Running"
+   ],
+   "waiting": []
+  },
+  "candidate": {
+   "ready": true,
+   "restarts": 0,
+   "phase": [
+    "Running"
+   ],
+   "waiting": []
+  },
+  "patch": {
+   "spec": {
+    "template": {
+     "spec": {
+      "containers": [
+       {
+        "name": "web",
+        "image": "nginx:1.27-alpine",
+        "ports": [
+         {
+          "containerPort": 80
+         }
+        ],
+        "readinessProbe": {
+         "httpGet": {
+          "path": "/",
+          "port": 80
+         },
+         "periodSeconds": 3
+        }
+       }
+      ]
+     }
+    }
+   }
+  },
+  "verdict": "PROVEN IN A COPY: the fault shows without the fix and is gone with it"
+ },
+ "F_check_change": {
+  "bad": {
+   "exit": 1,
+   "report": [
+    "kavach check-change: FAIL",
+    "  FAIL  Service/shop/cart: selector {'app': 'crat'} matches no pod; pods of this app have labels ['app=cart']",
+    "  FAIL  Deployment/shop/cart: cart: readinessProbe uses port 9090, which the container does not declare (['8080'])",
+    "  FAIL  Deployment/shop/cart: cart: memory limit 1Mi is below what it uses now (9 MiB): the kernel would kill it (OOM)",
+    "  FAIL  Service/shop/cart: the API server refuses it: 409",
+    "Reason: Conflict",
+    "HTTP response headers: HTTPHeaderDict({'Audit-Id': '61fa128f-16e2-44a0-88cc-af25fb697655', 'Cache-Control': 'no-cache, private', 'Content-Type': 'application/json', 'X-Kubernetes-",
+    "  FAIL  Deployment/shop/cart: the API server refuses it: 409",
+    "Reason: Conflict",
+    "HTTP response headers: HTTPHeaderDict({'Audit-Id': 'c623aeac-47ae-45d9-93e2-33f2b8e1f4db', 'Cache-Control': 'no-cache, private', 'Content-Type': 'application/json', 'X-Kubernetes-"
+   ]
+  },
+  "good": {
+   "exit": 1,
+   "report": [
+    "kavach check-change: FAIL",
+    "  FAIL  Deployment/shop/cart: the API server refuses it: 409",
+    "Reason: Conflict",
+    "HTTP response headers: HTTPHeaderDict({'Audit-Id': '3a75f688-87e3-4ae1-bc54-dc3e9185eb97', 'Cache-Control': 'no-cache, private', 'Content-Type': 'application/json', 'X-Kubernetes-"
+   ]
+  }
+ },
+ "H_inference": {
+  "reads": [
+   {
+    "running": 4.0,
+    "waiting": 2.0,
+    "kv_cache": 0.6,
+    "preemptions": 0.0
+   },
+   {
+    "running": 4.0,
+    "waiting": 5.0,
+    "kv_cache": 0.65,
+    "preemptions": 1.0
+   },
+   {
+    "running": 4.0,
+    "waiting": 8.0,
+    "kv_cache": 0.7,
+    "preemptions": 4.0
+   },
+   {
+    "running": 4.0,
+    "waiting": 11.0,
+    "kv_cache": 0.75,
+    "preemptions": 9.0
+   },
+   {
+    "running": 4.0,
+    "waiting": 14.0,
+    "kv_cache": 0.8,
+    "preemptions": 16.0
+   },
+   {
+    "running": 4.0,
+    "waiting": 17.0,
+    "kv_cache": 0.85,
+    "preemptions": 25.0
+   },
+   {
+    "running": 4.0,
+    "waiting": 20.0,
+    "kv_cache": 0.9,
+    "preemptions": 36.0
+   }
+  ],
+  "alarms": [
+   "Preempting",
+   "QueueBacklog"
+  ]
+ }
+}

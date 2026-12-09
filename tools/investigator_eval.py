@@ -382,7 +382,7 @@ def run(models, only, max_steps, resume=False, structured=False) -> int:
             if (label, c["case"]) in done:
                 rows.append(done[(label, c["case"])])
                 continue
-            llm = SieChat.from_env(model, max_tokens=1500)
+            llm = SieChat.from_env(model, max_tokens=1200)
             t0 = time.time()
             rep = Investigator(llm, FixtureReader(c["fixture"]), screen=screen, max_steps=max_steps,
                                structured=structured).investigate(c["alarm"], catalogue)

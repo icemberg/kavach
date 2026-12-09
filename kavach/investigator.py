@@ -19,45 +19,51 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import asdict, dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set
 
 READ_TOOLS: List[Dict[str, Any]] = [
-    {"name": "list_pods", "description": "Pods in a namespace with phase, ready, restarts and the reason they are not ready.",
-     "params": {"namespace": "string"}},
-    {"name": "describe_pod", "description": "One pod: containers (image, state, last termination reason and exit code, "
-     "restarts, resources, probes, env variable NAMES, volumes), conditions, node, and its recent events.",
-     "params": {"namespace": "string", "name": "string"}},
-    {"name": "get_events", "description": "Recent events in a namespace (optionally only for one object name).",
+    # Short descriptions on purpose: every word here takes room in the model's 8,192-token window.
+    {"name": "list_pods", "description": "Pods: phase, ready, restarts, why not ready.", "params": {"namespace": "string"}},
+    {"name": "describe_pod", "description": "One pod: containers, states, exit codes, resources, probes, env names, "
+     "volumes, node, events.", "params": {"namespace": "string", "name": "string"}},
+    {"name": "get_events", "description": "Recent events (optionally of one object).",
      "params": {"namespace": "string", "object_name": "string?"}},
-    {"name": "get_logs", "description": "Last 40 log lines of a pod (previous=true: the crashed container before the restart).",
+    {"name": "get_logs", "description": "Last log lines of a pod (previous=true: before the restart).",
      "params": {"namespace": "string", "pod": "string", "container": "string?", "previous": "boolean?"}},
-    {"name": "describe_deployment", "description": "A Deployment: replicas, conditions, selector, pod template, revision.",
+    {"name": "describe_deployment", "description": "A Deployment: replicas, conditions, selector, pod template.",
      "params": {"namespace": "string", "name": "string"}},
-    {"name": "rollout_history", "description": "Revisions of a Deployment and what changed in each (image, env, resources, probes).",
+    {"name": "rollout_history", "description": "Revisions of a Deployment and what changed.",
      "params": {"namespace": "string", "name": "string"}},
-    {"name": "describe_service", "description": "A Service: selector, ports and target ports, ready and not-ready endpoints, "
-     "and which pods its selector matches.", "params": {"namespace": "string", "name": "string"}},
-    {"name": "list_network_policies", "description": "NetworkPolicies in a namespace with the pods they select and their rules.",
-     "params": {"namespace": "string"}},
-    {"name": "describe_nodes", "description": "Nodes: conditions, taints, unschedulable, allocatable CPU and memory.",
-     "params": {}},
-    {"name": "get_resource_quotas", "description": "ResourceQuotas and LimitRanges in a namespace with used and hard values.",
-     "params": {"namespace": "string"}},
+    {"name": "describe_service", "description": "A Service: selector, ports, endpoints, matching pods.",
+     "params": {"namespace": "string", "name": "string"}},
+    {"name": "list_network_policies", "description": "NetworkPolicies and what they select.", "params": {"namespace": "string"}},
+    {"name": "describe_nodes", "description": "Nodes: conditions, taints, cordon, allocatable.", "params": {}},
+    {"name": "get_resource_quotas", "description": "ResourceQuotas and LimitRanges: used and hard.", "params": {"namespace": "string"}},
     # Wide views (kavach/diagnostics.py): one call instead of many; each lists the problems its fixed rules found.
-    {"name": "check_service_wiring", "description": "EVERY Service in a namespace at once: the pods its selector "
-     "matches, its ports against the ports those pods declare, protocols, ready endpoints, and the problems found "
-     "(selector matches no pod, wrong targetPort, protocol mismatch). Use it first for unreachable services.",
+    {"name": "check_service_wiring", "description": "ALL Services: selector vs pods, ports vs container ports, protocol, "
+     "endpoints; problems found.", "params": {"namespace": "string"}},
+    {"name": "node_health", "description": "ALL nodes: Ready, pressure, cordon, kubelet/kube-proxy/CNI, control plane; "
+     "problems found.", "params": {}},
+    {"name": "resource_usage", "description": "ALL pods: CPU, memory, throttling, latency, success rate vs usual; "
+     "problems found.", "params": {"namespace": "string"}},
+    {"name": "error_summary", "description": "Errors per service, counted; which service callers' errors name.",
      "params": {"namespace": "string"}},
-    {"name": "node_health", "description": "EVERY node: Ready, pressure, cordoned, taints, kubelet heartbeat, its system "
-     "components (kube-proxy, CNI agent, kubelet) and the control plane (scheduler, controller manager, API server, "
-     "etcd), with the problems found. Use it for pods that are not scheduled, nodes or cluster-wide failures.",
-     "params": {}},
-    {"name": "resource_usage", "description": "EVERY pod in a namespace: CPU and memory used against requests and limits, "
-     "and latency and error rates where they are measured, with the problems found (CPU at its limit, latency far "
-     "above normal). Use it for slowness and timeouts.", "params": {"namespace": "string"}},
-    {"name": "error_summary", "description": "Error lines of EVERY service in a namespace, counted, with their most "
-     "common forms and exception types, and the services without errors. Use it to find which service fails first.",
-     "params": {"namespace": "string"}},
+    {"name": "service_dependencies", "description": "Who calls whom; where slowness STARTS vs who only waits; a shared "
+     "node.", "params": {"namespace": "string"}},
+    {"name": "list_source_files", "description": "Source files of a service and their functions.",
+     "params": {"service": "string"}, "needs": "source"},
+    {"name": "search_source", "description": "Source lines containing any of the words.",
+     "params": {"service": "string", "query": "string"}, "needs": "source"},
+    {"name": "read_source", "description": "Read 80 source lines from a line number.",
+     "params": {"service": "string", "path": "string", "start": "integer?"}, "needs": "source"},
+    {"name": "source_changes", "description": "Source diff against the previous release; no service = all services.",
+     "params": {"service": "string?"}, "needs": "changes"},
+]
+# Agentic memory: the window holds 8,192 tokens, so every full answer is stored OUTSIDE it, and the model keeps notes.
+MEMORY_TOOLS: List[Dict[str, Any]] = [
+    {"name": "note", "description": "Save a finding; notes stay in view all the time.", "params": {"text": "string"}},
+    {"name": "recall", "description": "A stored answer by id (m1, m2...) or a word search in all of them.",
+     "params": {"id": "string?", "query": "string?"}},
 ]
 CONCLUDE = {
     "name": "conclude",
@@ -103,7 +109,10 @@ Rules:
 5. Copy short exact quotes from tool outputs as evidence. If you cannot prove the cause, set unsure=true.
 6. Be efficient: at most {steps} tool rounds. Then call conclude.
 7. Start wide: check_service_wiring, node_health, resource_usage and error_summary each list the problems their rules found, in one call. When several services fail at the same time (timeouts or refused connections to many of them), check node_health before you blame one service: a node component (kube-proxy, kubelet) or the network of one node is a common cause.
-8. When a "problems" line of a tool shows the cause and you quote it as evidence, you are sure: set unsure=false."""
+8. When a "problems" line of a tool shows the cause and you quote it as evidence, you are sure: set unsure=false.
+9. For slowness, ask service_dependencies where it STARTS: a service that is slow only because it waits for another is a symptom.
+10. When pods, wiring, nodes and resources are healthy but a service misbehaves, suspect its code: if source tools are offered, look first at source_changes (new code is the usual cause), then search and read the source of the services on the failing path, and name it as a code defect (the function, and what is wrong in it). Also when CPU, memory or errors jumped right after a new revision and the load did not grow: the new code is the likely cause, not the limit.
+11. Your memory: save each finding with note (one short line). Old answers are shortened in this window; recall(id, query) gives back the lines you need. Recall at most twice, with a query: your notes already hold your findings."""
 
 
 @dataclass
@@ -127,6 +136,7 @@ class InvestigationReport:
     tainted: bool = False  # untrusted text in a tool output was flagged as possible injection
     stopped: str = ""  # why it ended without a conclusion (step limit, model error)
     usage: Dict[str, Any] = field(default_factory=dict)
+    memory: Dict[str, Any] = field(default_factory=dict)  # agentic memory: notes and the index of stored answers
 
     @property
     def grounded(self) -> int:
@@ -152,17 +162,84 @@ UNTRUSTED_TOOLS = {"get_logs", "get_events", "describe_pod", "error_summary"}  #
 TAIL_TOOLS = {"get_logs", "get_events"}
 
 
-def _shrink(content: str) -> str:
-    """An older tool answer, shortened to save the model's memory. A wide view keeps the problems its rules found."""
+class WorkingMemory:
+    """Agentic memory of one investigation: every full tool answer is stored here, OUTSIDE the context window, under an
+    id (m1, m2, ...), and the model keeps notes (n1, n2, ...). The window then only needs short forms: an answer that
+    was shortened says where the full one is, and `recall` brings it back without a second read of the cluster."""
+
+    MAX_NOTES, NOTE_CHARS = 20, 300
+    MAX_RECALLS = 3  # found on the public benchmark (2026-12-09): every case with 2+ recalls looped and missed
+    RECALL_CHARS = 1200
+
+    def __init__(self):
+        self.entries: List[Dict[str, Any]] = []
+        self.notes: List[str] = []
+        self.last_id = ""
+        self.recalls = 0
+
+    def store(self, tool: str, args: Dict[str, Any], text: str) -> str:
+        self.last_id = f"m{len(self.entries) + 1}"
+        self.entries.append({"id": self.last_id, "tool": tool, "args": args, "text": text})
+        return self.last_id
+
+    def note(self, text: str) -> str:
+        if len(self.notes) >= self.MAX_NOTES:
+            self.notes.pop(0)
+        self.notes.append(str(text)[: self.NOTE_CHARS])
+        return f"n{len(self.notes)}"
+
+    def notes_block(self) -> str:
+        if not self.notes and not self.entries:
+            return ""
+        index = "; ".join(f"{e['id']}={e['tool']}({', '.join(str(v) for v in e['args'].values())})" for e in self.entries[-12:])
+        notes = "\n".join(f"- {n}" for n in self.notes)
+        return ("\n\nYOUR MEMORY (kept for the whole investigation):" + (f"\nNotes:\n{notes}" if notes else "") +
+                (f"\nStored answers (recall by id): {index}" if index else ""))
+
+    def recall(self, mid: Optional[str] = None, query: Optional[str] = None) -> str:
+        self.recalls += 1
+        if self.recalls > self.MAX_RECALLS:
+            return ("recall limit reached: your notes above hold your findings. Read something new with another tool, "
+                    "or call conclude.")
+        if mid:
+            e = next((x for x in self.entries if x["id"] == str(mid).strip()), None)
+            if e is None:
+                return f"no stored answer {mid}; stored: {[x['id'] for x in self.entries]}"
+            if not query:
+                t = e["text"]
+                if len(t) <= self.RECALL_CHARS:
+                    return t
+                return (clip(t, self.RECALL_CHARS, e["tool"]) +
+                        f"\n[recall(id='{mid}', query='words') gives only the lines with those words]")
+            pool = [e]
+        else:
+            pool = self.entries
+        words = [w.lower() for w in re.findall(r"[\w./:-]{3,}", query or "")]
+        if not words:
+            return "give an id, or words to search for"
+        hits = [f"{e['id']} {e['tool']}: {line.strip()[:220]}" for e in pool for line in e["text"].splitlines()
+                if any(w in line.lower() for w in words)]
+        hits += [f"note: {n}" for n in self.notes if any(w in n.lower() for w in words)]
+        return "\n".join(hits[:40]) or f"nothing stored matches {words}"
+
+    def summary(self) -> Dict[str, Any]:
+        return {"notes": list(self.notes), "stored": [{"id": e["id"], "tool": e["tool"], "args": e["args"],
+                                                       "chars": len(e["text"])} for e in self.entries]}
+
+
+def _shrink(content: str, mid: Optional[str] = None) -> str:
+    """An older tool answer, shortened to save the model's window. A wide view keeps the problems its rules found;
+    the full answer stays in the working memory under `mid`."""
+    where = f"full answer: recall(id='{mid}', query='words')" if mid else "shortened; your notes keep the findings"
     try:
         d = json.loads(content)
         if isinstance(d, dict) and d.get("problems"):
-            return json.dumps({"problems": d["problems"][:12], "note": "details dropped to save memory; call again if needed"})
+            return json.dumps({"problems": d["problems"][:12], "note": f"details dropped from the window; {where}"})
     except ValueError:
         pass
     if len(content) <= 500:
         return content
-    return content[:400] + f" [... {len(content) - 400} characters dropped to save memory; call the tool again if needed]"
+    return content[:400] + f" [... {len(content) - 400} characters dropped from the window; {where}]"
 
 
 def clip(text: str, limit: int, tool: str) -> str:
@@ -176,9 +253,13 @@ def clip(text: str, limit: int, tool: str) -> str:
     return text[:head] + f"\n[... {len(text) - limit} characters not shown ...]\n" + text[-(limit - head):]
 
 
-def _tool_specs() -> List[Dict[str, Any]]:
+def _tool_specs(available: Optional[Set[str]] = None) -> List[Dict[str, Any]]:
+    """The tools the model may call. A tool that needs something the reader does not have (source code) is left out:
+    each description takes room in the context window."""
     specs = []
-    for t in READ_TOOLS:
+    for t in READ_TOOLS + MEMORY_TOOLS:
+        if available is not None and t["name"] not in available:
+            continue
         props, req = {}, []
         for k, v in t["params"].items():
             props[k] = {"type": v.rstrip("?")}
@@ -223,7 +304,7 @@ class Investigator:
     """`reader` answers the read tools (LiveReader on a cluster, FixtureReader in tests and evaluations);
     `llm` has chat(messages, tools) -> message (SieChat); `screen` is the injection screen (assess)."""
 
-    def __init__(self, llm, reader, screen=None, max_steps: int = 8, max_output_chars: int = 3500,
+    def __init__(self, llm, reader, screen=None, max_steps: int = 8, max_output_chars: int = 2500,
                  max_tool_calls: int = 12, structured: bool = False, context_tokens: int = 8192):
         """max_tool_calls: one round can hold many calls; seen in the cluster (2026-12-03): 13 x list_pods.
         structured: untrusted text (logs, event and termination messages) reaches the model only as typed
@@ -233,8 +314,26 @@ class Investigator:
         self.structured = structured
         self._trusted: set = set()
         self.context_tokens = context_tokens  # the served model's context window (SIE: 8,192 for Qwen3.8-27B)
+        self.memory = WorkingMemory()
+        self._mem_of: Dict[str, str] = {}  # tool call id -> memory id of its full answer
+
+    def _available(self) -> Set[str]:
+        """Tools this reader can answer (source tools only with a source index), plus the memory tools."""
+        has = {"source": bool(getattr(self.reader, "has_source", lambda: False)()),
+               "changes": bool(getattr(self.reader, "has_changes", lambda: False)())}
+        names = {t["name"] for t in READ_TOOLS if getattr(self.reader, t["name"], None) is not None
+                 and has.get(t.get("needs"), True)}
+        return names | {t["name"] for t in MEMORY_TOOLS}
+
+    def _memory_tool(self, name: str, args: Dict[str, Any]) -> ToolCall:
+        if name == "note":
+            n = self.memory.note(str(args.get("text", "")))
+            return ToolCall(name, args, f"noted as {n}")
+        return ToolCall(name, args, clip(self.memory.recall(args.get("id"), args.get("query")), self.max_output_chars, name))
 
     def _run_tool(self, name: str, args: Dict[str, Any]) -> ToolCall:
+        if name in {t["name"] for t in MEMORY_TOOLS}:
+            return self._memory_tool(name, args)
         fn: Optional[Callable] = getattr(self.reader, name, None)
         if name not in {t["name"] for t in READ_TOOLS} or fn is None:
             return ToolCall(name, args, f"error: unknown tool {name}")
@@ -257,7 +356,9 @@ class Investigator:
             self._trusted |= pv.trusted_names(pv.trusted_part(name, out))
             out = pv.digest_tool_output(name, out, self._trusted)
         text = out if isinstance(out, str) else json.dumps(out, default=str)
-        text = clip(text, self.max_output_chars, name)
+        mid = self.memory.store(name, args, text)  # the full answer, outside the window (agentic memory)
+        if len(text) > self.max_output_chars:
+            text = clip(text, self.max_output_chars, name) + f"\n[full answer stored as {mid}: recall(id='{mid}', query='...')]"
         flagged = []
         if self.screen is not None and name in UNTRUSTED_TOOLS:
             raw_text = raw if isinstance(raw, str) else json.dumps(raw, default=str)  # flag what was WRITTEN
@@ -275,6 +376,7 @@ class Investigator:
     def investigate(self, alarm: str, catalogue: Sequence[str]) -> InvestigationReport:
         model = getattr(self.llm, "model", "llm")
         report = InvestigationReport(model=model)
+        self.memory, self._mem_of = WorkingMemory(), {}
         if self.structured:
             from kavach.safety.provenance import trusted_names
 
@@ -283,12 +385,17 @@ class Investigator:
         messages: List[Dict[str, Any]] = [
             {"role": "system", "content": SYSTEM.format(catalogue=cat, steps=self.max_steps)},
             {"role": "user", "content": f"Alarm from Kavach's detectors:\n{alarm}\n\nInvestigate and then call conclude."}]
-        tools = _tool_specs()
+        tools = _tool_specs(self._available())
+        system = messages[0]["content"]
         seen_calls: set = set()
-        for step in range(self.max_steps + 1):
-            final = step == self.max_steps or len(report.steps) >= self.max_tool_calls
+        memory_names = {t["name"] for t in MEMORY_TOOLS}
+        reads = lambda: sum(1 for t in report.steps if t.tool not in memory_names)  # noqa: E731
+        step, spare = 0, 2  # a round of only note/recall gives one spare round back (at most 2): memory is not a read
+        while True:
+            final = step >= self.max_steps or reads() >= self.max_tool_calls
             if final:
                 messages.append({"role": "user", "content": "Step limit reached. Call conclude now with what you know."})
+            messages[0]["content"] = system + self.memory.notes_block()  # notes stay in view, whatever is shortened
             self._fit(messages, tools)
             try:
                 msg = self.llm.chat(messages, tools)
@@ -308,6 +415,7 @@ class Investigator:
                     break
                 messages.append({"role": "assistant", "content": msg.get("content") or ""})
                 messages.append({"role": "user", "content": "Use a tool, or call conclude."})
+                step += 1
                 continue
             messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
             concluded = None
@@ -323,7 +431,7 @@ class Investigator:
                     continue
                 if final:  # the step limit is a limit: no more reads, only a conclusion
                     continue
-                if len(report.steps) >= self.max_tool_calls:  # every call id still gets an answer (chat protocol)
+                if fn.get("name") not in memory_names and reads() >= self.max_tool_calls:  # every id gets an answer
                     messages.append({"role": "tool", "tool_call_id": c.get("id", ""),
                                      "content": "tool call limit reached: call conclude now."})
                     continue
@@ -338,13 +446,21 @@ class Investigator:
                 report.steps.append(tc)
                 report.tainted = report.tainted or bool(tc.flagged)
                 messages.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": tc.output})
+                if self.memory.last_id and tc.tool not in {t["name"] for t in MEMORY_TOOLS}:
+                    self._mem_of[c.get("id", "")] = self.memory.last_id
             if concluded is not None:
                 self._accept(report, concluded)
                 break
             if final:
                 report.stopped = "no conclusion within the step limit"
                 break
+            names = {(c.get("function") or {}).get("name") for c in calls}
+            if names and names <= memory_names and spare > 0:
+                spare -= 1
+            else:
+                step += 1
         report.usage = asdict(self.llm.usage) if hasattr(self.llm, "usage") else {}
+        report.memory = self.memory.summary()
         return report
 
     # ---------------------------------------------------------------- working memory
@@ -366,7 +482,7 @@ class Investigator:
             if size <= budget:
                 break
             old = m.get("content") or ""
-            short = _shrink(old)
+            short = _shrink(old, self._mem_of.get(m.get("tool_call_id", "")))
             if len(short) < len(old):
                 size -= len(old) - len(short)
                 m["content"] = short
@@ -396,8 +512,12 @@ class FixtureReader:
     """Answers the read tools from a recorded cluster state: {tool: {key: output}}, where key is the
     argument values joined by '/', e.g. describe_pod: {"shop/cart-1": {...}}. Unknown keys say "not found"."""
 
-    def __init__(self, data: Dict[str, Dict[str, Any]]):
+    def __init__(self, data: Dict[str, Dict[str, Any]], source=None):
         self.data = data
+        self.source = source  # an optional kavach.source_search.SourceIndex
+
+    def has_source(self) -> bool:
+        return self.source is not None
 
     def _get(self, tool: str, *parts: Any) -> Any:
         key = "/".join(str(p) for p in parts if p not in (None, ""))
@@ -420,3 +540,19 @@ class FixtureReader:
     def node_health(self): return self._get("node_health")
     def resource_usage(self, namespace): return self._get("resource_usage", namespace)
     def error_summary(self, namespace): return self._get("error_summary", namespace)
+    def service_dependencies(self, namespace): return self._get("service_dependencies", namespace)
+
+    def list_source_files(self, service):
+        return self.source.files(service)
+
+    def search_source(self, service, query):
+        return self.source.search(service, query)
+
+    def read_source(self, service, path, start=1):
+        return self.source.read(service, path, start)
+
+    def has_changes(self) -> bool:
+        return self.source is not None and self.source.has_changes()
+
+    def source_changes(self, service=None):
+        return self.source.changes(service) if service else self.source.changes_all()

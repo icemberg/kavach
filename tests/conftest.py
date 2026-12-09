@@ -52,3 +52,6 @@ def _learner_in_memory(monkeypatch):
     from kavach.learning import FixLearner
 
     monkeypatch.setattr(boot, "_learner", lambda settings: FixLearner(None) if settings.learn_fixes else None)
+    from kavach.fix_debt import FixDebt
+
+    monkeypatch.setattr(boot, "_debts", lambda settings: FixDebt(None) if settings.fix_debt_review_hours else None)

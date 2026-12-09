@@ -292,12 +292,67 @@ def _wide_views(f: dict, case_dir: Path, ns: str, s: dict, logs: dict) -> None:
                "ready": str(r.get("READY", "")).split("/")[0] == str(r.get("READY", "")).split("/")[-1]}
               for r in _table(s.get("kubectl get pods -n kube-system", ""))]
     f["node_health"] = {"": dg.node_health(_nodes(s), system, node_services)}
-    f["resource_usage"] = {ns: dg.resource_usage(_metrics_rows(case_dir))}
+    usage = dg.resource_usage(_metrics_rows(case_dir))
+    f["resource_usage"] = {ns: usage}
     text_logs = {svc: "\n".join(map(str, v)) if isinstance(v, list) else str(v) for svc, v in logs.items()}
-    f["error_summary"] = {ns: dg.error_summary(text_logs, service_of=lambda x: x)}
+    errors = dg.error_summary(text_logs, service_of=lambda x: x)
+    f["error_summary"] = {ns: errors}
+    deps = {}
+    if tc_path.exists():
+        for k, v in json.loads(tc_path.read_text(encoding="utf-8")).items():
+            if not k.startswith("GetServiceDependencies:"):
+                continue
+            try:
+                svc = json.loads(k.split(":", 1)[1]).get("service_name")
+            except ValueError:
+                continue
+            down = re.search(r"\[Downstream \(Calls\)\]:\s*\n(.*?)(?:\n\[|\Z)", str(v), re.S)
+            deps[svc] = [x.strip(" -*") for x in (down.group(1) if down else "").splitlines()
+                         if x.strip() and not x.strip().startswith("(None")]
+    nodes = {}
+    for p in _pods(s, ns):
+        nodes.setdefault((p["labels"] or {}).get("app") or p["name"], p.get("node", ""))
+    view = dg.latency_origin(usage, deps, nodes)
+    view["calls"] = deps
+    f["service_dependencies"] = {ns: view}
 
 
 SLICE = "slice"  # "slice" = development set (studied), "slice_test" = test set (run once)
+BASELINE = DATA / "code_baseline"
+
+
+def baseline_code() -> Path:
+    """The shop's original source, rebuilt from the code-defect copies: each copy has one defect, so for every file the
+    most common version is the original. Every case gets source code (its own copy, or this one), so the presence of
+    the source tools says nothing about the fault."""
+    import collections
+
+    if BASELINE.exists():
+        return BASELINE
+    files = collections.defaultdict(list)
+    for r in sorted(DATA.glob("benchmark/boutique/codedefect/*/code")):
+        for p in r.rglob("*"):
+            if p.is_file():
+                files[p.relative_to(r).as_posix()].append(p)
+    for rel, copies in files.items():
+        best = collections.Counter(c.read_bytes() for c in copies).most_common(1)[0][0]
+        dest = BASELINE / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(best)
+    return BASELINE
+
+
+def source_for(case_dir: Path, changes: bool = False):
+    """The running code of each service. changes=True also gives the PREVIOUS release (the majority-vote baseline),
+    so the source_changes tool can show a diff; it is a separate, labelled configuration ("+changes")."""
+    from kavach.source_search import SourceIndex
+
+    root = case_dir / "code" if (case_dir / "code").exists() else baseline_code()
+    if not root.exists():
+        return None
+    roots = {p.name: str(p) for p in root.iterdir() if p.is_dir()}
+    prev = {p.name: str(p) for p in baseline_code().iterdir() if p.is_dir()} if changes else None
+    return SourceIndex(roots, previous_roots=prev)
 
 
 def cases(only) -> list:
@@ -313,7 +368,7 @@ def cases(only) -> list:
         res = meta["result"]
         alarm = (f"Namespace {meta['namespace']} (an online shop of about 11 services): {meta['query']} "
                  "Find the root cause.")
-        out.append({"case": name, "category": cat, "alarm": alarm, "label": res, "fixture": fixture(d)})
+        out.append({"case": name, "category": cat, "alarm": alarm, "label": res, "fixture": fixture(d), "dir": str(d)})
     return out
 
 
@@ -335,7 +390,7 @@ def score(rep, label) -> dict:
             "grounded": rep.grounded, "evidence": len(rep.evidence), "unsure": rep.unsure}
 
 
-def run(models, only, max_steps, resume, structured=False) -> int:
+def run(models, only, max_steps, resume, structured=False, changes=False) -> int:
     from kavach.adapters.sie_llm import SieChat
     from kavach.investigator import FixtureReader, Investigator
     from kavach.remedies.catalog import RemedyCatalog
@@ -354,15 +409,15 @@ def run(models, only, max_steps, resume, structured=False) -> int:
                "slice": json.loads((DATA / f"{SLICE}.json").read_text()),
                "max_steps": max_steps, "models": {}}
     for model in models:
-        label = model + ("+structured" if structured else "")
+        label = model + ("+structured" if structured else "") + ("+changes" if changes else "")
         rows = []
         for c in todo:
             if (label, c["case"]) in done:
                 rows.append(done[(label, c["case"])])
                 continue
-            llm = SieChat.from_env(model, max_tokens=1500)
+            llm = SieChat.from_env(model, max_tokens=1200)
             t0 = time.time()
-            rep = Investigator(llm, FixtureReader(c["fixture"]), screen=screen, max_steps=max_steps,
+            rep = Investigator(llm, FixtureReader(c["fixture"], source=source_for(Path(c["dir"]), changes)), screen=screen, max_steps=max_steps,
                                structured=structured).investigate(c["alarm"], catalogue)
             s = score(rep, c["label"])
             s.update({"model": label, "case": c["case"], "category": c["category"], "label": c["label"],
@@ -428,6 +483,7 @@ def main() -> int:
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--slice", default="slice", help="slice (development set) or slice_test (test set, run once)")
     ap.add_argument("--structured", action="store_true", help="untrusted text reaches the model only as typed fields")
+    ap.add_argument("--changes", action="store_true", help="offer source_changes (diff against the previous release)")
     a = ap.parse_args()
     if a.cmd == "rescore":
         return rescore(a.file)
@@ -440,7 +496,7 @@ def main() -> int:
             for tool, table in c["fixture"].items():
                 print(f"  {tool:22} {len(table)} keys, {sum(len(str(v)) for v in table.values()):>7} chars")
         return 0
-    return run(a.models.split(","), only, a.max_steps, a.resume, a.structured)
+    return run(a.models.split(","), only, a.max_steps, a.resume, a.structured, a.changes)
 
 
 if __name__ == "__main__":

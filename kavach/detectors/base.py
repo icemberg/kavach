@@ -116,7 +116,7 @@ def _batch_len(batch) -> int:
         return len(batch.flows) + len(batch.dropped)
     if isinstance(batch, EventBatch):  # an empty first poll still ends the "learn old counters" phase
         return 1
-    for attr in ("flows", "pods", "samples", "nodes", "services", "logs", "stats"):
+    for attr in ("flows", "pods", "samples", "nodes", "services", "logs", "stats", "events"):
         if hasattr(batch, attr):
             return len(getattr(batch, attr))
     return 0

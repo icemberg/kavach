@@ -1114,3 +1114,124 @@ investigator gets "not found" for them there. Live on minikube all four views an
 **Still out of reach.** Code defects (Kavach does not read source code), and latency faults whose cause is one hop away
 (the views show which services are slow, not the network path). Node components that run as system services (not pods)
 need a node agent on a live cluster; in the benchmark their status comes from the benchmark's own recording.
+
+## 34. Agentic memory, the performance and code views, and six new capabilities (D-J) (2026-12-09)
+
+### 34.1 Agentic memory for the investigator
+
+The served model has a context window of 8,192 tokens, so the investigator cannot keep every tool answer in view. It now
+has a memory outside the window (`WorkingMemory` in `kavach/investigator.py`):
+
+* every full tool answer is stored under an id (m1, m2, ...); an answer that is too long for the window is shortened
+  and says where its full copy is;
+* the model saves findings with `note` (at most 20 notes of 300 characters); the notes and the index of stored answers
+  are in the system message at every step, so they stay in view whatever is shortened;
+* `recall(id, query)` gives back the lines of a stored answer that hold the given words, without a second read of
+  the cluster.
+
+**A defect found by measurement.** In the first run with memory, every case with two or more recalls failed (10 of 10):
+the model recalled again and again, each recall used one of its 8 rounds and one of its 12 reads, and a shortened
+recall answer invited one more recall. Fixes: at most 3 recalls per investigation (the 4th is refused with "your notes
+hold your findings"); a recall by id alone returns at most 1,200 characters and says how to search; note and recall
+do not count as reads, and a round with only note or recall gives the round back (at most 2 times). Tests:
+`tests/test_investigator.py`.
+
+### 34.2 Wide views: what the misses showed
+
+* `check_service_wiring` now names a selected pod that is not ready, with its reason (`ErrImagePull`): a pod that
+  could not pull its image sat behind a Service whose endpoint count was stale, and the investigator followed log noise
+  in another service instead.
+* `error_summary` has a `problems` line. Start failures and crashes (image cannot be pulled, CrashLoopBackOff,
+  OOMKilled, panic, traceback) are listed first, whatever their count. Settings lines are no longer errors: Redis
+  prints `bf-error-rate : 0.01` and `query timeout (ms): 10000` at start, and these ranked above the real failure.
+* Caller blame by word: a failed remote call often names the thing, not the service ("could not retrieve product: rpc
+  error" blames `productcatalogservice`). Only lines of a remote call count, and only when one service matches.
+* `source_changes` (new, read-only): the diff of a service's source against its previous release, or of all services
+  in one call. A release folder is given in `previous_source_roots`; a git checkout in `source_roots` is compared with
+  its previous commit. In the benchmark the investigator read the right source file but blamed `MultiplySlow`, an old
+  slow function that is in the normal code too, and missed the new lines that read a CSV file 10 times per order.
+* A method rule: when CPU, memory or errors jump right after a new revision and the load did not grow, the new code is
+  the likely cause, not the limit.
+
+### 34.3 The public benchmark again (Cloud-OpsBench, OnlineBoutique)
+
+| Set | Before (§33) | Now | Credits |
+|---|---|---|---|
+| Development set, 40 cases | 25/40 solved, right component 30/40 | **27/40 solved, right component 36/40** | 23,079 |
+| Held-out test set, 40 cases (run once with these changes) | 24/40 solved (rescored), right component 34/40 | **29/40 solved**, right component 33/40 | 25,394 |
+
+Development set by category: admission 3/5, code defects 0/5 (right component 4/5), infrastructure 4/5, performance
+2/5, runtime 5/5, scheduling 4/5, service routing 5/5, startup 4/5 (was 2/5: the not-ready pod and the start failure
+now show in the wide views). File: `runs/cloud_opsbench_eval_20261209-082038.json`.
+
+Held-out test set by category: admission 5/5, **code defects 4/5 (was 0/5)**, infrastructure 4/5, runtime 4/5, service
+routing 4/5, startup 4/5, scheduling 3/5, performance 1/5. File: `runs/cloud_opsbench_eval_20261209-083822.json`. The
+four code defects were found by reading the source (`search_source`, `read_source`): a CSV file written 30,000 rows per
+quote request, a parameter overwritten with an empty string, and two swapped arguments, each named with the function
+and the line. This is the second run on the test set (the first is in §33); the changes in this section were made from
+the development set's misses only, and the test set was run once with them. Still weak: latency or packet loss on one
+node's network (performance 1/5): the investigator blames a slow service or a CPU limit, because the views show which
+services are slow but not the network path between nodes.
+
+**Kavach's own 25 recorded faults** (`runs/investigator_eval_20261209-084851.json`, 8,719 credits): 22/25, the same as in §33, so no regression. The three misses are other cases than in §33: two NetworkPolicy blocks (the model blamed a pod and a port instead of the policy) and a CPU request too big for the node (it named the node). These recordings were made before the wide views existed.
+
+**The change diff, as a separate configuration** (`--changes`: the previous release is the majority-vote baseline code;
+`runs/cloud_opsbench_eval_20261209-084108.json`, 3,302 credits) on the 5 development code defects, which the default
+configuration solved 0/5: right component 4/5, solved **1/5 by the fixed keyword rules**. Read by hand, 4 of the 5
+answers name the exact new defect: "opens and fully parses /src/log.csv 10 times on every request" (twice), "overwrites
+the requested product ID with an empty string", "returns a NotFound error instead of the product". The keyword rules
+(written from the label names before any answer was read) want words such as "file" or "parameter", so three correct
+answers do not count; the rules were not changed after reading the answers, and the hand reading is not in any table.
+The default configuration does not use the diff, because in the benchmark the "previous release" is built from other
+cases' code; in a real cluster it is the team's own previous release or git commit.
+
+### 34.4 D: proof in a copy (shadow namespace)
+
+`kavach/shadow.py`. Before a fix goes to the real workload, Kavach makes two copies of the Deployment in a new
+namespace: a control (as it is) and a candidate (with the fix). The fix is "proven in a copy" only when the fault shows
+in the control and is gone in the candidate. A workload that needs Secrets is refused (Kavach never copies Secret
+values); the namespace is deleted afterwards. **Live** (`runs/new_features_live_20261209-074300/`): a web Deployment
+whose readiness probe asks for a path nginx does not serve; control not ready, candidate (probe path "/") ready:
+"PROVEN IN A COPY".
+
+### 34.5 F: check a change before it ships
+
+`kavach check-change -f FILE` (`kavach/change_check.py`) checks a manifest against the live cluster: a selector that
+matches no pod, a probe on a port the container does not declare, a memory limit below what the workload uses now, and
+the API server's own dry run (`kubectl apply --dry-run=server`). Exit 1 on a failure, so it can run in CI before a
+merge. **Live:** a manifest with three faults: FAIL with all three found, exit 1; the corrected manifest: PASS, exit 0
+(`F_check_change_after_dry_run_fix.txt`).
+
+### 34.6 G: temporary fixes are debt
+
+`kavach/fix_debt.py`. A raised limit or an extra replica buys time. Each verified temporary fix is recorded with a
+review time (24 hours by default). At the review, Kavach compares the peak use since the fix with the OLD value: at
+most 70 % of it, and a revert is proposed; it goes through the guards, the dry run, a person's approval and
+verification like any fix, and a failed revert is undone. Otherwise the fix is kept, with the reason. **Live**
+(`tools/fix_debt_live.py`, `runs/fix_debt_live_20261209-080534/`, review time 2 minutes): a job that needs 80 MiB for
+one second at start was OOM-killed at 64Mi; Kavach raised the limit to 96Mi (verified) and recorded the debt; the
+one-off start load was then removed; at the review the peak since the fix was 16.6 MiB (26 % of the old limit), the
+revert was proposed, approved, applied and verified; the limit is 64Mi again and the debt is "reverted". 214 seconds.
+
+### 34.7 H: AI inference servers
+
+`kavach/detectors/inference.py` reads the Prometheus metrics of vLLM-style servers (`inference_targets`): KV cache
+usage, waiting and running requests, preemptions, GPU memory errors, model load failures. Plans: more replicas for a
+queue or a full cache; a person for GPU memory or a model that does not load. **Live** with a small exporter in the
+cluster (no GPU on the laptop): `Preempting` and `QueueBacklog` raised. `KVCacheSaturated` needs two reads at 0.9 or
+more, and the simulated cache reached 0.9 only once in the run, so it was not raised live (it is covered by unit tests).
+
+### 34.8 I: runtime sensor
+
+`kavach/detectors/runtime.py` reads Tetragon process and kernel events (`kubectl logs ds/tetragon -c export-stdout`)
+and raises `SensitiveFileRead` (a service-account token or a host secret), `EscapeAttempt`, `ReverseShell`,
+`AttackTool` and `CryptoMiner`; the plan for a pod is `isolate_pod`, with a person's approval. Unit tests use recorded
+Tetragon event shapes. **Not checked live yet:** Tetragon is not installed on the laptop cluster (that is a download).
+
+### 34.9 J: Ingress to Gateway API, with a routing proof
+
+`kavach migrate-ingress -f FILE -o routes.yaml` (`kavach/migrate_ingress.py`) translates each Ingress into an HTTPRoute
+and sends every request through both rule sets with their own matching rules (Exact before Prefix, the longest prefix
+wins). The migration is "same routing" only when no request reaches a different backend. Annotations without a safe
+equivalent are flagged for a person. On `deploy/examples/shop-ingress.yaml`: SAME ROUTING, 10/10 requests reach the same
+backend, and `rewrite-target` is flagged. Checked offline only: the laptop cluster has no Gateway API CRDs.

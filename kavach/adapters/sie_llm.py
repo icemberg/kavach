@@ -31,7 +31,7 @@ class ChatUsage:
 class SieChat:
     """`chat(messages, tools)` -> the assistant message (dict with `content` and maybe `tool_calls`)."""
 
-    def __init__(self, transport, model: str = DEFAULT_MODEL, max_tokens: int = 1500, temperature: float = 0.0,
+    def __init__(self, transport, model: str = DEFAULT_MODEL, max_tokens: int = 1200, temperature: float = 0.0,
                  wait_budget_s: float = 120.0):
         self.models = [m.strip() for m in model.split(",") if m.strip()]  # first = primary, then fallbacks
         self.transport, self.model = transport, self.models[0]

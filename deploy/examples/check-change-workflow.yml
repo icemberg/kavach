@@ -1,0 +1,21 @@
+# Example: run `kavach check-change` on every pull request that changes Kubernetes manifests.
+# Copy to .github/workflows/ in the repository that holds the manifests. It needs a kubeconfig with READ access to
+# the target cluster (pods, services, deployments, metrics) and permission for a server-side dry run, in the
+# KUBECONFIG_B64 secret. Exit code 1 (a finding) fails the check.
+name: kavach check-change
+on:
+  pull_request:
+    paths: ["k8s/**.yaml"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container: ghcr.io/icemberg/kavach:0.8.1   # an image built from this release or later (check-change is new)
+    steps:
+      - uses: actions/checkout@v4
+      - name: kubeconfig
+        run: mkdir -p ~/.kube && echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+      - name: check every changed manifest
+        run: |
+          for f in $(git diff --name-only origin/${{ github.base_ref }}... -- 'k8s/*.yaml'); do
+            python -m kavach check-change -f "$f" || exit 1
+          done

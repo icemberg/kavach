@@ -38,14 +38,41 @@ def get(path: str) -> bytes:
     return b""
 
 
+def fetch_code(slices) -> int:
+    """The source-code folder (code/) of every code-defect case in the given slices (about 0.15 MB each)."""
+    total = 0
+    for name in slices:
+        for base in json.loads((OUT / f"{name}.json").read_text(encoding="utf-8"))["cases"]:
+            if "/codedefect/" not in base:
+                continue
+            req = urllib.request.Request(f"https://huggingface.co/api/datasets/LLM4Ops/Cloud-OpsBench/tree/main/{base}/code?recursive=true",
+                                         headers={"User-Agent": "kavach-eval"})
+            with urllib.request.urlopen(req, timeout=120) as r:
+                files = [x["path"] for x in json.loads(r.read()) if x.get("type") == "file"]
+            for path in files:
+                dest = OUT / path
+                if dest.exists():
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                data = get(path)
+                dest.write_bytes(data)
+                total += len(data)
+            print(f"{base}: {len(files)} files")
+    print(f"code: {total / 2**20:.2f} MB")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--per-category", type=int, default=5)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--name", default="slice", help="slice file name: slice (development set) or slice_test")
     ap.add_argument("--exclude", default="", help="slice files whose cases must not be chosen (no overlap)")
+    ap.add_argument("--code", default="", help="only fetch code/ of the code-defect cases of these slices, e.g. slice,slice_test")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
+    if a.code:
+        return fetch_code([x for x in a.code.split(",") if x])
     index_path = OUT / "index.jsonl"
     if not index_path.exists():
         index_path.write_bytes(get("index.jsonl"))

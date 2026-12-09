@@ -1,0 +1,10 @@
+== bad
+kavach check-change: FAIL
+  FAIL  Service/shop/cart: selector {'app': 'crat'} matches no pod; pods of this app have labels ['app=cart']
+  FAIL  Deployment/shop/cart: cart: readinessProbe uses port 9090, which the container does not declare (['8080'])
+  FAIL  Deployment/shop/cart: cart: memory limit 1Mi is below what it uses now (9 MiB): the kernel would kill it (OOM)
+exit 1
+== good
+kavach check-change: PASS
+  no problem found
+exit 0

@@ -62,6 +62,8 @@ class Sources:
     events: Optional[EventSource] = None  # service disruptions: Kubernetes events
     services: Optional[ServiceSource] = None  # service disruptions: ready endpoints
     logs: Optional[LogSource] = None  # service disruptions: pod log error bursts
+    runtime: Optional[object] = None  # runtime sensor: Tetragon process and file events (kavach/detectors/runtime.py)
+    inference: Optional[object] = None  # AI inference servers' metrics (kavach/detectors/inference.py)
 
 
 @dataclass
@@ -141,10 +143,17 @@ class Controller:
         max_investigations_per_hour: int = 6,
         proof_dir: Optional[Path] = None,
         learner=None,
+        debts=None,
     ):
         self.mode = mode
         # Proof-gated learning of new fixes from what people do (kavach/learning.py); None: off.
         self.learner = learner
+        # Temporary fixes as debt (kavach/fix_debt.py): reviewed later, reverted when no longer needed; None: off.
+        self.debts = debts
+        if debts is not None:
+            from kavach.fix_debt import RevertTemporaryFix
+
+            catalog.register(RevertTemporaryFix(debts))
         self.can_act: Callable[[], bool] = lambda: True  # leader election sets this to the elector's is_leader
         # Offline proof bundles of network fixes (kavach/proof.py): next to the audit log unless given.
         audit_path = getattr(audit, "path", None)
@@ -212,6 +221,7 @@ class Controller:
             signals = self._detect()
         report.signals = len(signals)
         self._verify_pending(signals, report)
+        self.review_debts(report)
         if self.learner is not None:
             active = {_watch_key(s.subject, [s]) for s in signals if s.is_anomaly}
             for res in self.learner.observe(self.cluster, active):
@@ -280,8 +290,22 @@ class Controller:
             signals += self.registry.run(StorageBatch(self._poll("storage", self.sources.storage)))
         if self.sources.pods:
             signals += self.registry.run(PodBatch(self._poll("pods", self.sources.pods)))
+        if getattr(self.sources, "inference", None):
+            from kavach.detectors.inference import InferenceBatch
+
+            signals += self.registry.run(InferenceBatch(self._poll("inference", self.sources.inference)))
+        if getattr(self.sources, "runtime", None):
+            from kavach.detectors.runtime import RuntimeBatch
+
+            signals += self.registry.run(RuntimeBatch(self._poll("runtime", self.sources.runtime)))
         if self.sources.resources:
-            signals += self.registry.run(ResourceBatch(self._poll("resources", self.sources.resources)))
+            samples = self._poll("resources", self.sources.resources)
+            signals += self.registry.run(ResourceBatch(samples))
+            if self.debts is not None:  # temporary fixes: the peak use since the fix decides a revert later
+                for smp in samples:
+                    if smp.workload:
+                        self.debts.observe(smp.namespace, smp.workload, "memory", smp.memory_usage)
+                        self.debts.observe(smp.namespace, smp.workload, "cpu", smp.cpu_usage)
         if self.sources.flows and getattr(self.sources.flows, "last_handshakes", None) is not None:
             signals += self.registry.run(HandshakeBatch(list(self.sources.flows.last_handshakes)))
         if self.sources.flows and getattr(self.sources.flows, "last_packets", None):
@@ -688,6 +712,8 @@ class Controller:
         for iid, records in verified:
             for record in records:
                 self.risk.record_outcome(record.plan.remedy, verified=True, incident=iid)
+                if self.debts is not None:
+                    self._debt_outcome(record, iid)
                 self._remember(iid, record.plan.remedy, VERIFIED)
                 if self.learner is not None:
                     self.learner.outcome(record.plan.remedy, iid, verified=True)
@@ -727,6 +753,35 @@ class Controller:
     def _remember(self, incident_id: str, remedy: str, outcome: str) -> None:
         if self.memory and incident_id in self._summaries:
             self.memory.remember(incident_id, self._summaries[incident_id], remedy, outcome)
+
+    # ---------------------------------------------------------------- temporary fixes as debt (kavach/fix_debt.py)
+    def _debt_outcome(self, record, iid: str) -> None:
+        plan = record.plan
+        if plan.remedy == "revert_temporary_fix":  # the revert held: the debt is paid
+            self.debts.mark(plan.params.get("debt", ""), "reverted", f"verified after incident {iid}")
+            return
+        before = next((v for k, v in (record.snapshot or {}).items() if v and v.get("kind", "Deployment") == "Deployment"), None)
+        after = self.cluster.get("Deployment", plan.params.get("deployment", ""), plan.params.get("namespace", ""))
+        d = self.debts.register(iid, plan, before, after)
+        if d is not None:
+            self.audit.record("fix_debt", {"incident": iid, "debt": d.id, "what": d.history[-1], "review_at": d.review_at})
+
+    def review_debts(self, report) -> None:
+        """Propose reverts of temporary fixes that are no longer needed (called once per tick)."""
+        if self.debts is None or self.mode is Mode.OBSERVE:
+            return
+        for d in self.debts.due():
+            subject = Subject(SubjectKind.WORKLOAD, d.deployment, d.namespace)
+            plan = RemedyPlan("revert_temporary_fix", subject, {"debt": d.id, "namespace": d.namespace,
+                                                                "deployment": d.deployment},
+                              f"temporary fix no longer needed: {d.resource} back to {d.original:g} "
+                              f"(peak since the fix {d.peak:g}, {d.peak / d.original:.0%} of it)")
+            self.debts.mark(d.id, "proposed")
+            incident = Incident(subject, [])
+            self.audit.record("fix_debt_review", {"debt": d.id, "plan": plan.rationale})
+            if not self._run_plan(incident, plan, report):
+                self.debts.mark(d.id, "open", "revert not applied (blocked or rejected); reviewed again later")
+                d.review_at = self.debts.clock() + self.debts.review_after_s
 
     # ---------------------------------------------------------------- learning from people (kavach/learning.py)
     @staticmethod

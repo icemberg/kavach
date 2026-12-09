@@ -151,7 +151,7 @@ pres.addSection({ title: "The product" });
     "Workflow, input, action and proof. These four lines are also the first lines of the README.");
   const cols = [["person", "Workflow", "The on-call job an engineer does by hand: find the problem, fix it, prove it."],
     ["eye", "Input", "Hubble flows, kernel packet counters, pod status, events, logs, Service endpoints, CPU, memory, disk and nodes."],
-    ["shield", "Action", "15 detectors (18 exist), the root cause, a reversible fix from a fixed catalogue, guards and a dry run, then a person approves."],
+    ["shield", "Action", "17 detectors (20 exist), the root cause, a reversible fix from a fixed catalogue, guards and a dry run, then a person approves."],
     ["check", "Proof", "Checked on the live cluster, undone if it does not hold, a plain-English receipt, and a proof file anyone can check."]];
   cols.forEach(([ic, h, p], i) => {
     const x = 0.6 + i * 3.1;
@@ -165,7 +165,7 @@ pres.addSection({ title: "The product" });
 {
   const s = slide("The product", "How it works", "Four steps, every time",
     "Watch, understand, fix safely, prove. Each step uses the part that is best at it: detectors, rules and SIE models, a fixed catalogue with guards, and the cluster itself as the judge.");
-  const steps = [["eye", "1 · Watch", "15 detectors read flows, packet counters, events, logs and metrics every 15 s, and forecast trends."],
+  const steps = [["eye", "1 · Watch", "17 detectors read flows, packet counters, events, logs and metrics every 15 s, and forecast trends."],
     ["search", "2 · Understand", "One root cause behind many alarms: rules first, then SIE models; an LLM investigator when the rules are not sure."],
     ["shield", "3 · Fix safely", "One of 9 catalogue remedies, each with an undo, checked by guards and an API dry run, then a person approves."],
     ["check", "4 · Prove", "It replays the recorded attack against the new policy and watches the alarms go quiet. If not, it undoes the fix."]];
@@ -183,7 +183,7 @@ pres.addSection({ title: "The product" });
   const s = slide("The product", "Agentic", "An agent, not a dashboard",
     "Kavach runs its own loop every fifteen seconds, without anyone asking. Different parts decide different things. A model never writes a free-form change to the cluster, and the cluster, not a model, says whether a fix worked.");
   img(s, icon("loop"), 0.2, 2.05, 6.2, 4.09);
-  const rows = [["Is something wrong?", "15 detectors: every 15 s, no tokens"],
+  const rows = [["Is something wrong?", "17 detectors: every 15 s, no tokens"],
     ["What is the cause?", "rules and SIE models; the LLM investigator when unsure"],
     ["Which fix?", "the fixed catalogue (9); a model may only choose from it"],
     ["Is it safe?", "guards, the API dry run, the injection screen"],
@@ -423,7 +423,7 @@ pres.addSection({ title: "Results and next steps" });
   const b = D.bench, bc = b.by_category || {};
   const cat = (k) => (bc[k] ? `${bc[k][0]}/${bc[k][1]}` : "-");
   const s = slide("Results and next steps", "Measured honestly", "A small model, and a benchmark we never tuned on",
-    `We tested a small 4-billion-parameter model alone on the same recorded faults: it solved ${D.small.solved} of ${D.small.of} and cost ${D.small.credits.toLocaleString("en-US")} credits, against ${D.big.solved} of ${D.big.of} and ${D.big.credits.toLocaleString("en-US")} credits for the 27-billion model. On SIE both cost about the same per token and the small model needs more, so Kavach keeps the larger model. On 40 cases of the public Cloud-OpsBench, which we never tuned on, the investigator solved ${b.solved} of ${b.of}: strong on configuration faults, and blind where it has no tool yet.`);
+    `We tested a small 4-billion-parameter model alone on the same recorded faults: it solved ${D.small.solved} of ${D.small.of} and cost ${D.small.credits.toLocaleString("en-US")} credits, against ${D.big.solved} of ${D.big.of} and ${D.big.credits.toLocaleString("en-US")} credits for the 27-billion model. On SIE both cost about the same per token and the small model needs more, so Kavach keeps the larger model. On 40 cases of the public Cloud-OpsBench, which we never tuned on, the investigator solved ${b.solved} of ${b.of}: strong on configuration faults and, with the source, on code defects; weak on one node's network.`);
   const head = { bold: true, color: BRONZE, fill: { color: BG }, fontSize: 13 };
   s.addTable([[{ text: "INVESTIGATOR MODEL (25 RECORDED FAULTS)", options: head }, { text: "SOLVED", options: head }, { text: "CREDITS", options: head }],
     [{ text: "Qwen3.8-27B (kept)", options: { color: LIGHT } }, { text: `${D.big.solved}/${D.big.of}`, options: { color: GREEN, bold: true } }, { text: D.big.credits.toLocaleString("en-US"), options: { color: GREEN } }],
@@ -437,15 +437,15 @@ pres.addSection({ title: "Results and next steps" });
     ...rows.map(([a, v]) => [{ text: a, options: { color: LIGHT } }, { text: v, options: { color: BRONZE, bold: true } }])],
   { x: 6.8, y: 1.9, w: 5.9, colW: [3.8, 2.1], fontSize: 14, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
     rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
-  txt(s, "The small model was worse and more expensive, so Kavach keeps the 27B model. On 40 public cases it never saw, the investigator names the right component in 34 and solves 24; it does not read source code yet.",
+  txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. On 40 public cases it was never tuned on, the investigator solves ${b.solved} (24 before agentic memory and the source tools); it finds code defects in the source, with the function and the line.`,
     0.6, 4.6, 12.1, 0.8, { size: 16, color: MUTED });
-  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
+  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33-§34", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
 }
 {
   const s = slide("Results and next steps", "Next steps", "What we build next",
     "Four next steps, in this order. They are plans, not results: each one will be measured the same way as everything else in this deck, and reported only with its run files.");
-  const next = [["1", "Read the code path of an error", "Code defects are still 0/5: map a stack trace or an error line to the source file and the change that caused it."],
-    ["2", "Follow latency across services", "Performance faults are 1/5: the views show which services are slow, not which call path makes them slow."],
+  const next = [["1", "The runtime sensor, live", "The Tetragon sensor is built and unit-tested: next, a live run with real escape and token-read attempts."],
+    ["2", "Follow latency across nodes", "Performance faults are 1/5: the views show which services are slow, not the network path between nodes."],
     ["3", "More fixes to learn", "Learned fixes work for quotas today. Next: limit ranges, probe ports and Service selectors, each with its own live check."],
     ["4", "Try it online", "The console preview as a hosted page, so anyone can try it without Docker."]];
   next.forEach(([n, h, p], i) => {

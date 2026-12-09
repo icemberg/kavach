@@ -134,7 +134,7 @@ def slides(ev: dict) -> dict:
                   "<p><span class='bronze'>Action</span> &nbsp;root cause, a reversible fix, a person approves</p>"
                   "<p><span class='bronze'>Proof</span> &nbsp;checked on the live cluster, undone if it does not hold</p></div>",
         "03_how": "<div class='kicker'>How it works</div><div class='row'>"
-                  "<div class='card'><h3>Sense</h3><p>18 detectors (15 on by default): Hubble flows, packet counters, events, logs, metrics, forecasts</p></div><div class='arrow'>→</div>"
+                  "<div class='card'><h3>Sense</h3><p>20 detectors (17 on by default): Hubble flows, packet counters, events, logs, metrics, forecasts</p></div><div class='arrow'>→</div>"
                   "<div class='card'><h3>Reason</h3><p>root cause; SIE small models; LLM investigator on SIE with read-only tools</p></div><div class='arrow'>→</div>"
                   "<div class='card'><h3>Act safely</h3><p>fixed catalogue, guards, server dry run, a person approves</p></div><div class='arrow'>→</div>"
                   "<div class='card'><h3>Prove</h3><p>replay the attack, watch the alarms, undo if it fails</p></div></div>",

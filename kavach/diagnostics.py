@@ -29,6 +29,13 @@ _ERROR = re.compile(r"\b(error|exception|fail(ed|ure)?|refused|timed? ?out|timeo
 # A line that says it is info or debug is not an error, even if a word in it is "failed" or "error".
 _NOT_ERROR = re.compile(r'"(severity|level)"\s*:\s*"(info|debug|trace)"|\blevel=(info|debug|trace)\b|^\S*\s*(INFO|DEBUG|TRACE)\b'
                         r'|\[(info|debug)\]|\t(info|debug)\t', re.I)
+# A settings line is not an error either (found on the public benchmark, 2026-12-09: Redis prints "bf-error-rate : 0.01"
+# and "query timeout (ms): 10000" at start, and these lines ranked first while the real start failure ranked last).
+_CONFIG = re.compile(r"\w-(error|timeout)|(error|timeout)-\w|(error|timeout)\s*\((ms|s|sec|seconds)\)\s*:"
+                     r"|(error|timeout)\s+(policy|rate|threshold|limit)\s*:|\btimeout\s*:\s*\d+\s*(ms|s)\b", re.I)
+# Lines that say a container could not start or crashed: these are shown first, whatever their count.
+_SEVERE = re.compile(r"can't be pulled|cannot be pulled|ImagePullBackOff|ErrImagePull|waiting to start|CrashLoopBackOff"
+                     r"|OOMKilled|\bpanic:|Traceback \(most recent|\bfatal error\b|segmentation fault", re.I)
 
 
 def _selects(selector: Dict[str, str], labels: Dict[str, str]) -> bool:
@@ -71,6 +78,12 @@ def service_wiring(services: List[Dict[str, Any]], pods: List[Dict[str, Any]]) -
                 row["problems"].append(f"port {sp.get('port')}: {port['problem']}")
             row["ports"].append(port)
         ready = [p for p in chosen if p.get("ready")]
+        # found on the public benchmark (2026-12-09): a pod in ErrImagePull behind a Service with a stale endpoint
+        # count was not shown as a problem, and the investigator followed log noise in another service
+        for p in chosen:
+            if not p.get("ready"):
+                why = p.get("reason") or p.get("phase") or "not ready"
+                row["problems"].append(f"selected pod {p['name']} is not ready ({why})")
         if chosen and ready and s.get("ready_endpoints") == 0:
             row["problems"].append(f"0 ready endpoints although {len(ready)} selected pods are ready")
         if row["problems"]:
@@ -177,21 +190,99 @@ def error_summary(logs: Dict[str, str], service_of=None, per_service: int = 3) -
     agg: Dict[str, Dict[str, Any]] = {}
     for pod, text in logs.items():
         lines = str(text or "").splitlines()
-        errs = [line for line in lines if _ERROR.search(line) and not _NOT_ERROR.search(line)]
-        a = agg.setdefault(svc(pod), {"lines": 0, "error_lines": 0, "forms": Counter(), "exceptions": Counter()})
+        errs = [line for line in lines if _SEVERE.search(line) or (_ERROR.search(line) and not _NOT_ERROR.search(line)
+                                                                 and not _CONFIG.search(line))]
+        a = agg.setdefault(svc(pod), {"lines": 0, "error_lines": 0, "forms": Counter(), "exceptions": Counter(),
+                                      "severe": Counter()})
         a["lines"] += len(lines)
         a["error_lines"] += len(errs)
         for line in errs:
             form = re.sub(r"\d+", "N", re.sub(r"[0-9a-f]{8,}", "H", line.strip()))[:200]
             a["forms"][form] += 1
+            if _SEVERE.search(line):
+                a["severe"][form] += 1
             a["exceptions"].update(re.findall(r"\b[A-Z][A-Za-z]{2,40}(?:Error|Exception)\b", line))
-    rows = []
+    rows, problems = [], []
     for name, a in agg.items():
         if not a["error_lines"]:
             continue
-        rows.append({"service": name, "error_lines": a["error_lines"], "of_lines": a["lines"],
-                     "exceptions": [e for e, _ in a["exceptions"].most_common(3)],
-                     "most_common": [f"x{n} {f}" for f, n in a["forms"].most_common(per_service)]})
-    rows.sort(key=lambda r: -r["error_lines"])
+        row = {"service": name, "error_lines": a["error_lines"], "of_lines": a["lines"],
+               "exceptions": [e for e, _ in a["exceptions"].most_common(3)],
+               "most_common": [f"x{n} {f}" for f, n in a["forms"].most_common(per_service)]}
+        if a["severe"]:
+            row["start_failure_or_crash"] = [f for f, _ in a["severe"].most_common(2)]
+            problems.append(f"{name}: {row['start_failure_or_crash'][0][:160]}")
+        rows.append(row)
+    rows.sort(key=lambda r: (not r.get("start_failure_or_crash"), -r["error_lines"]))
     quiet = sorted(n for n, a in agg.items() if not a["error_lines"])
-    return {"services_with_errors": rows[:12], "services_without_errors": quiet}
+    out = {"services_with_errors": rows[:12], "services_without_errors": quiet}
+    out["blamed_by_callers_errors"] = blamed_by_errors(out, sorted(n for n in agg if "." not in n))
+    problems += [f"callers' errors point at {b['service']} ({b['error_lines_that_name_it']} lines"
+                 + (f", by the word '{b['by_word']}')" if b.get("by_word") else ")") for b in out["blamed_by_callers_errors"][:2]]
+    return dict({"problems": problems or ["no start failure or crash in the logs"]}, **out)
+
+
+def latency_origin(usage: Dict[str, Any], deps: Dict[str, List[str]], pod_nodes: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """Where slowness starts (found on the public benchmark, 2026-12-09: the views showed many slow services and the
+    investigator blamed the busiest one). `usage` is a resource_usage() result, `deps` caller -> the services it calls.
+    A degraded service whose own dependencies are healthy is where it starts; services that are slow only because they
+    wait for it are symptoms. When the degraded services share one node, or a node retransmits, that node is named."""
+    flagged = {r["pod"]: r.get("problems", []) for r in usage.get("pods", []) if r.get("problems")}
+    nodes_bad = [n for n, p in flagged.items() if any("retransmissions" in x for x in p)]
+    services = {s: p for s, p in flagged.items() if s not in nodes_bad}
+    origins, symptoms = [], []
+    for s, problems in services.items():
+        down = [d for d in deps.get(s, []) if d in services]
+        own = [p for p in problems if "throttled" in p or "CPU" in p or "success rate" in p or "memory" in p]
+        if not down or own:
+            origins.append({"service": s, "why": problems + ([f"its dependencies {deps.get(s)} are healthy"] if not down and deps.get(s) else [])})
+        else:
+            symptoms.append({"service": s, "waits_for": down})
+    shared = []
+    if pod_nodes and len(services) >= 2:
+        on = defaultdict(list)
+        for s in services:
+            if pod_nodes.get(s):
+                on[pod_nodes[s]].append(s)
+        shared = [{"node": n, "degraded_services_on_it": ss} for n, ss in on.items() if len(ss) >= 2 and len(ss) >= 0.6 * len(services)]
+    out = {"likely_origin": origins[:5], "slow_only_because_they_wait": symptoms[:8]}
+    if nodes_bad or shared:
+        out["node"] = {"retransmitting": nodes_bad, "shared": shared}
+    out["problems"] = ([f"origin: {o['service']} ({'; '.join(o['why'][:2])})" for o in origins[:3]] +
+                       [f"node {n}: TCP retransmissions rising" for n in nodes_bad] +
+                       [f"node {x['node']} hosts {len(x['degraded_services_on_it'])} of the degraded services" for x in shared]
+                       ) or ["no slowness found"]
+    return out
+
+
+def blamed_by_errors(summary: Dict[str, Any], services: List[str]) -> List[Dict[str, Any]]:
+    """Which service the callers' error lines point at: 'could not reach payment' in checkout's errors blames payment."""
+    blame, by_word = Counter(), {}
+    for row in summary.get("services_with_errors", []):
+        for line in row.get("most_common", []):
+            low = line.lower()
+            m = re.match(r"x(\d+) ", line)
+            n = int(m.group(1)) if m else 1
+            named = [s for s in services if s != row["service"] and s.lower() in low]
+            if not named and _REMOTE.search(low):
+                # a failed remote call often names the THING, not the service: "could not retrieve product: rpc
+                # error" blames productcatalogservice (found on the public benchmark, 2026-12-09). One match only.
+                words = set(re.findall(r"[a-z]{4,}", low)) - _COMMON
+                hits = [(s, w) for s in services if s != row["service"] for w in words
+                        if _stem(s).startswith(w) and len(w) >= 0.4 * len(_stem(s))]
+                if len({s for s, _ in hits}) == 1:
+                    named = [hits[0][0]]
+                    by_word[hits[0][0]] = hits[0][1]
+            for s in named:
+                blame[s] += n
+    return [dict({"service": s, "error_lines_that_name_it": n}, **({"by_word": by_word[s]} if s in by_word else {}))
+            for s, n in blame.most_common(5)]
+
+
+_REMOTE = re.compile(r"rpc error|code\s*=\s*\w+|status\s*(code)?\s*[=:]?\s*[45]\d\d|connection refused|deadline exceeded")
+_COMMON = {"error", "could", "retrieve", "failed", "code", "desc", "with", "from", "service", "request", "message",
+           "severity", "timestamp", "http", "unavailable", "internal", "unknown", "found", "invalid"}
+
+
+def _stem(service: str) -> str:
+    return re.sub(r"[-_]?(service|svc|server|api)$", "", service.lower())

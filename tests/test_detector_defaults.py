@@ -3,9 +3,9 @@ from kavach.bootstrap import DETECTORS, OFF_BY_DEFAULT, Settings, build_registry
 
 
 def test_the_legacy_network_models_exist_but_are_off_by_default():
-    assert len(DETECTORS) == 18 and set(OFF_BY_DEFAULT) <= set(DETECTORS)
+    assert len(DETECTORS) == 20 and set(OFF_BY_DEFAULT) <= set(DETECTORS)
     on = Settings().detectors
-    assert len(on) == 15 and not set(OFF_BY_DEFAULT) & set(on)
+    assert len(on) == 17 and not set(OFF_BY_DEFAULT) & set(on)
     assert "host_behaviour" in on and "service_contract" in on
 
 

@@ -48,3 +48,101 @@ def test_error_summary_counts_errors_per_service_and_ignores_info_lines():
                             "web-1a2b3c4d5e-fghij": '{"severity":"info","message":"request failed? no, it is fine"}'})
     assert out["services_with_errors"][0]["service"] == "checkout" and out["services_with_errors"][0]["error_lines"] == 2
     assert out["services_without_errors"] == ["web"]
+
+
+def test_slowness_is_traced_to_where_it_starts_not_to_the_services_that_wait():
+    usage = dg.resource_usage([{"pod": "frontend", "latency_ms": 500, "latency_base_ms": 40},
+                               {"pod": "checkout", "latency_ms": 400, "latency_base_ms": 20},
+                               {"pod": "shipping", "success_rate": 0.6, "success_base": 1.0}])
+    out = dg.latency_origin(usage, {"frontend": ["checkout"], "checkout": ["shipping"], "shipping": []})
+    assert [o["service"] for o in out["likely_origin"]] == ["shipping"]
+    assert {s["service"] for s in out["slow_only_because_they_wait"]} == {"frontend", "checkout"}
+
+
+def test_source_search_cannot_leave_its_root(tmp_path):
+    import pytest
+
+    from kavach.source_search import SourceIndex
+
+    (tmp_path / "svc").mkdir()
+    (tmp_path / "secret.txt").write_text("x", encoding="utf-8")
+    with pytest.raises(KeyError):
+        SourceIndex({"svc": str(tmp_path / "svc")}).read("svc", "../secret.txt")
+
+
+def test_a_selected_pod_that_cannot_start_is_a_wiring_problem_even_with_a_stale_endpoint_count():
+    from kavach.diagnostics import service_wiring
+
+    svc = [{"name": "email", "selector": {"app": "email"}, "ready_endpoints": 1, "ports": []}]
+    pods = [{"name": "email-7f-abcde", "labels": {"app": "email"}, "ready": False, "phase": "Pending", "reason": "ErrImagePull"}]
+    assert service_wiring(svc, pods)["problems"] == ["Service email: selected pod email-7f-abcde is not ready (ErrImagePull)"]
+
+
+def test_start_failures_rank_first_and_settings_lines_are_not_errors():
+    from kavach.diagnostics import error_summary
+
+    logs = {"redis-cart": "<bf> { bf-error-rate : 0.01 }\nquery timeout (ms): 10000, timeout policy: return\n"
+                          "Cluster configuration: coordinator timeout: 10000ms",
+            "frontend": "\n".join(['{"severity":"error","message":"x failed"}'] * 3),
+            "email": 'container "server" in pod "email-1" is waiting to start: image can\'t be pulled'}
+    out = error_summary(logs, service_of=lambda x: x)
+    assert "redis-cart" in out["services_without_errors"]
+    assert out["services_with_errors"][0]["service"] == "email"
+    assert out["problems"][0].startswith("email: ")
+
+
+def test_a_failed_remote_call_that_names_the_thing_blames_the_service_that_owns_it():
+    from kavach.diagnostics import error_summary
+
+    line = '{"error":"could not retrieve product: rpc error: code = NotFound desc = no product with ID"}'
+    logs = {"frontend": line, "productcatalogservice": "ok", "cartservice": "ok", "adservice": "ok"}
+    out = error_summary(logs, service_of=lambda x: x)
+    assert out["blamed_by_callers_errors"] == [{"service": "productcatalogservice", "error_lines_that_name_it": 1,
+                                                "by_word": "product"}]
+    assert "callers' errors point at productcatalogservice" in out["problems"][0]
+    # a word that fits two services blames neither
+    logs2 = {"frontend": '{"error":"could not get cart: rpc error: code = Unavailable"}', "cartservice": "ok",
+             "cartcache": "ok"}
+    assert error_summary(logs2, service_of=lambda x: x)["blamed_by_callers_errors"] == []
+
+
+def test_source_changes_show_only_the_new_code_of_a_release(tmp_path):
+    from kavach.source_search import SourceIndex
+
+    (tmp_path / "old" / "checkout").mkdir(parents=True)
+    (tmp_path / "new" / "checkout").mkdir(parents=True)
+    base = "package main\n\nfunc PlaceOrder() {\n\ttotal := MultiplySlow(a, b)\n}\n"
+    (tmp_path / "old" / "checkout" / "main.go").write_text(base)
+    (tmp_path / "new" / "checkout" / "main.go").write_text(base.replace(
+        "}\n", "\tfor i := 0; i < 10; i++ {\n\t\tos.ReadFile(\"/src/log.csv\")\n\t}\n}\n", 1))
+    idx = SourceIndex({"checkout": str(tmp_path / "new" / "checkout")},
+                      previous_roots={"checkout": str(tmp_path / "old" / "checkout")})
+    out = idx.changes("checkout")
+    added = [x for x in out["diff"] if x.startswith("+") and not x.startswith("+++")]
+    assert idx.has_changes() and out["changed_lines"] == 3 and any("log.csv" in x for x in added)
+    assert not any("MultiplySlow" in x for x in added)            # old code is not shown as a change
+    assert SourceIndex({"checkout": str(tmp_path / "new" / "checkout")}).changes("checkout")["changes"] == []
+
+
+def test_source_changes_is_offered_only_when_a_previous_release_is_known(tmp_path):
+    from kavach.investigator import FixtureReader, Investigator
+    from kavach.source_search import SourceIndex
+
+    (tmp_path / "svc").mkdir()
+    plain = Investigator(None, FixtureReader({}, source=SourceIndex({"svc": str(tmp_path / "svc")})))._available()
+    both = Investigator(None, FixtureReader({}, source=SourceIndex({"svc": str(tmp_path / "svc")},
+                                                                   previous_roots={"svc": str(tmp_path)})))._available()
+    assert "search_source" in plain and "source_changes" not in plain and "source_changes" in both
+
+
+def test_source_changes_without_a_service_names_the_changed_ones(tmp_path):
+    from kavach.source_search import SourceIndex
+
+    for side in ("old", "new"):
+        for svc in ("a", "b"):
+            (tmp_path / side / svc).mkdir(parents=True)
+            (tmp_path / side / svc / "m.py").write_text("def f():\n    return 1\n")
+    (tmp_path / "new" / "b" / "m.py").write_text("def f():\n    return None\n")
+    idx = SourceIndex({s: str(tmp_path / "new" / s) for s in "ab"}, previous_roots={s: str(tmp_path / "old" / s) for s in "ab"})
+    out = idx.changes_all()
+    assert out["changed_services"] == {"b": 2} and out["unchanged"] == ["a"] and "+    return None" in out["diff"]

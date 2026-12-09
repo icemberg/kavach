@@ -162,6 +162,20 @@ class RulePlanner(PlannerPort):
         base = {"incident_id": inc.id}
         pod = self.cluster.get("Pod", subj.name, subj.namespace) if subj.kind is SubjectKind.POD else None
         workload = _workload_of(inc)
+        labels = set(inc.anomalous_labels)
+
+        # Runtime sensor (kavach/detectors/runtime.py): a process that escapes, reads secrets or calls out is contained;
+        # isolate_pod is HIGH risk, so a person approves it.
+        if labels & {"SensitiveFileRead", "EscapeAttempt", "ReverseShell", "AttackTool", "CryptoMiner"} \
+                and subj.kind is SubjectKind.POD:
+            return [_p("isolate_pod", inc, {**base, "pod": subj.name, "namespace": subj.namespace}, d)]
+        # AI inference servers (kavach/detectors/inference.py): more replicas for a backlog or a full KV cache.
+        if labels & {"QueueBacklog", "KVCacheSaturated", "Preempting"} and subj.kind is SubjectKind.WORKLOAD:
+            return [_p("scale_deployment", inc, {**base, "deployment": subj.name, "namespace": subj.namespace, "add": 1}, d)]
+        if labels & {"GPUOutOfMemory", "ModelLoadFailure"}:
+            self.last_reason = (f"{sorted(labels & {'GPUOutOfMemory', 'ModelLoadFailure'})[0]}: the server needs a smaller "
+                                "batch or context, another GPU, or a fixed model path: a person decides")
+            return []
 
         if d.category == "network_attack":
             if _role(inc) == "unknown":

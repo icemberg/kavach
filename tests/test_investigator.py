@@ -242,3 +242,64 @@ def test_old_tool_answers_are_shortened_to_stay_inside_the_context_window():
     assert json.loads(msgs[1]["content"])["problems"] == ["node w2: kube-proxy on this node: inactive (dead)"]
     assert msgs[-1]["content"] == big and msgs[-2]["content"] == big   # the two newest answers stay whole
     assert len(json.dumps(msgs)) <= (8192 - 1500 - 400) * Investigator.CHARS_PER_TOKEN
+
+
+def test_agentic_memory_stores_full_answers_and_notes_outside_the_window():
+    from kavach.investigator import WorkingMemory
+
+    m = WorkingMemory()
+    mid = m.store("describe_service", {"namespace": "shop", "name": "cart"}, "selector app=kart\nports 8080\nendpoints none")
+    assert mid == "m1" and m.recall("m1") .startswith("selector app=kart")
+    assert m.recall(query="endpoints") == "m1 describe_service: endpoints none"
+    m.note("cart Service selects app=kart, pods are app=cart")
+    block = m.notes_block()
+    assert "cart Service selects app=kart" in block and "m1=describe_service(shop, cart)" in block
+
+
+def test_a_long_answer_points_to_its_stored_copy_and_the_model_can_recall_it():
+    data = {"get_logs": {"shop/cart-1": "\n".join(f"line {i}" for i in range(3000)) + "\nPANIC at the very end"}}
+    llm = FakeLLM([call("get_logs", namespace="shop", pod="cart-1"), call("recall", id="m1", query="PANIC"),
+                   call("note", text="cart panics"), conclude("x")])
+    inv = Investigator(llm, FixtureReader(data), max_steps=5)
+    rep = inv.investigate("alarm", [])
+    assert "[full answer stored as m1" in rep.steps[0].output
+    assert rep.steps[1].output == "m1 get_logs: PANIC at the very end"
+    assert rep.memory["notes"] == ["cart panics"] and rep.memory["stored"][0]["id"] == "m1"
+    assert "cart panics" in json.dumps(llm.seen[-1][0])          # notes stay in the system message
+
+
+def test_source_tools_are_offered_only_when_there_is_source(tmp_path):
+    from kavach.investigator import _tool_specs
+    from kavach.source_search import SourceIndex
+
+    (tmp_path / "checkout").mkdir()
+    (tmp_path / "checkout" / "main.go").write_text("package main\nfunc PlaceOrder(a int) {\n  ship(a)\n}\n", encoding="utf-8")
+    without = {t["function"]["name"] for t in _tool_specs(Investigator(FakeLLM([]), FixtureReader({}))._available())}
+    reader = FixtureReader({}, source=SourceIndex({"checkout": str(tmp_path / "checkout")}))
+    with_src = {t["function"]["name"] for t in _tool_specs(Investigator(FakeLLM([]), reader)._available())}
+    assert "search_source" not in without and {"search_source", "read_source", "list_source_files"} <= with_src
+    assert reader.search_source("checkout", "PlaceOrder")["matches"] == ["main.go:2: func PlaceOrder(a int) {"]
+    assert reader.list_source_files("checkout")["files"][0]["defines"] == ["PlaceOrder"]
+    assert "3:   ship(a)" in reader.read_source("checkout", "main.go", 3)["code"]
+
+
+def test_recall_is_limited_and_does_not_use_up_the_reads_or_the_rounds():
+    """Found on the public benchmark (2026-12-09): every case with 2+ recalls spent its rounds recalling and missed."""
+    data = {"get_logs": {"shop/cart-1": "\n".join(f"line {i}" for i in range(3000))}}
+    script = [call("get_logs", namespace="shop", pod="cart-1")]
+    script += [call("recall", id="m1", query=f"line {i}") for i in range(4)]
+    script += [call("list_pods", namespace="shop"), conclude('secret "db-credentials" not found')]
+    inv = Investigator(FakeLLM(script), FixtureReader(dict(FIXTURE, **data)), max_steps=4)
+    rep = inv.investigate("alarm", [])
+    outs = [s.output for s in rep.steps if s.tool == "recall"]
+    assert len(outs) == 4 and outs[-1].startswith("recall limit reached")   # the 4th recall is refused
+    assert [s.tool for s in rep.steps][-1] == "list_pods"                     # 2 spare rounds: still room to read
+    assert "step limit" not in rep.stopped and rep.root_cause           # it still concluded
+
+
+def test_a_recall_by_id_alone_returns_a_short_form_and_says_how_to_search():
+    data = {"get_logs": {"shop/cart-1": "\n".join(f"line {i}" for i in range(3000))}}
+    inv = Investigator(FakeLLM([call("get_logs", namespace="shop", pod="cart-1"), call("recall", id="m1"), conclude("x")]),
+                       FixtureReader(data), max_steps=4, max_output_chars=5000)
+    rep = inv.investigate("alarm", [])
+    assert len(rep.steps[1].output) < 1400 and "query='words'" in rep.steps[1].output

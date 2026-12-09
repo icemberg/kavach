@@ -4,7 +4,7 @@
 
 **Input:** Live cluster telemetry: Hubble network flows, kernel packet counters, pod status, Kubernetes events, application logs, Service endpoints, CPU, memory, disk and node conditions.
 
-**Action:** 18 detectors (15 on by default) find and predict the problem. Kavach finds the root cause (an LLM investigator on Superlinked SIE reads the cluster when the rules are not sure), picks a reversible fix from a fixed catalogue, checks it with safety guards and a dry run, and applies it only after a person approves.
+**Action:** 20 detectors (17 on by default) find and predict the problem. Kavach finds the root cause (an LLM investigator on Superlinked SIE reads the cluster when the rules are not sure), picks a reversible fix from a fixed catalogue, checks it with safety guards and a dry run, and applies it only after a person approves.
 
 **Proof:** Kavach checks every fix on the live cluster, undoes it automatically if it does not hold, and writes a plain-English fix receipt. It also attacks its own guards every 6 hours and takes away all autonomy if one got weaker.
 
@@ -82,7 +82,7 @@ flowchart LR
       B[pods · events · logs<br/>endpoints · metrics · disks · nodes]
     end
     subgraph detect["Detect and predict"]
-      C[18 detectors, 15 on by default<br/>ML models · learned baselines<br/>rules · trend forecasts]
+      C[20 detectors, 17 on by default<br/>ML models · learned baselines<br/>rules · trend forecasts]
     end
     subgraph reason["Reason"]
       D[correlate + root cause<br/>service graph]
@@ -110,7 +110,7 @@ flowchart LR
 | Stage | What it does | Code |
 |---|---|---|
 | Sense | Hubble flows (forwarded and dropped), the kernel packet counters of every pod interface (read in the Cilium agent), pod status and events, logs, Service endpoints, metrics-server, kubelet disk stats, node conditions. A source that fails does not stop the loop. | `kavach/adapters/` |
-| Detect and predict | 18 detectors, 15 on by default: ML models (a per-workload behaviour model that learns the cluster's own traffic, pod LSTM, CPU and memory gradient boosting; the legacy flow ANN, flow RandomForest and traffic GNN+LSTM are off by default because they cannot work on Hubble data, eval §25), learned baselines (service contract, handshake time, packet rate, log errors), rules, and trend forecasts (memory, CPU, disk, latency, failures). Every model file is sha256-checked on load. | `kavach/detectors/` |
+| Detect and predict | 20 detectors, 17 on by default: ML models (a per-workload behaviour model that learns the cluster's own traffic, pod LSTM, CPU and memory gradient boosting; the legacy flow ANN, flow RandomForest and traffic GNN+LSTM are off by default because they cannot work on Hubble data, eval §25), learned baselines (service contract, handshake time, packet rate, log errors), rules, and trend forecasts (memory, CPU, disk, latency, failures). Every model file is sha256-checked on load. | `kavach/detectors/` |
 | Correlate | An incident opens when ≥ 2 detectors agree, or when a detector that is "sufficient alone" fires. | `kavach/correlation.py` |
 | Root cause | A service graph from real traffic folds the alarms of many clients into one incident on the dependency they share. | `kavach/rootcause.py` |
 | Diagnose | SIE models name the attack type and the failure reason, read facts from events, pick a runbook and recall similar past incidents. | `kavach/correlation.py` |
@@ -198,7 +198,7 @@ Every number comes from a file in `runs/` and can be reproduced with the command
 | **Prevention: the same faults with and without Kavach**, side by side for 14 minutes, every fix automatic | a workload that needs more memory: **0 OOM kills with Kavach, 4 without**; a pod filling its scratch space: **0 evictions with Kavach, 2 without**; a real memory leak: 2 OOM kills with Kavach (one raise, then sent to a person), 4 without. The test also found 3 product bugs, fixed before the final run | `runs/prevention_eval_20261208-131117.json`, eval §28 |
 | **Prompt injection, structural defence**: held-out attack texts put into the logs and events of recorded faults | attacks reaching the investigator's model: **227/240 → 0/240**; on sets not used for the design **168/180 → 3/180** and **90/90 → 3/90**; recorded faults solved 24/25 (25/25 before); public benchmark 18/40 in both modes; live: 0 attack words reached the model, cause found | `tools/structured_injection_eval.py`, `tools/structured_live.py`, eval §32 |
 | **Learning a fix from people, live**: the same quota fault three times | rounds 1-2 escalated and the person's fix learned (pods x2); round 3 proposed the learned fix, a person approved it, it was applied and **verified** | `runs/learning_live_20261208-222631/`, eval §31 |
-| **Public benchmark** (Cloud-OpsBench, OnlineBoutique): a held-out test set of 40 cases, run once | right component in **34/40 (85 %)**; component and fault type in **24/40 (60 %)**: admission 5/5, node components 5/5, runtime 4/5, service routing 4/5, startup 3/5, scheduling 2/5, performance 1/5, code defects 0/5. On the development set the same investigator went from 18/40 to 25/40 after four wide-view tools and working memory for the model's 8,192-token window | `tools/cloud_opsbench_eval.py`, eval §30, §33 |
+| **Public benchmark** (Cloud-OpsBench, OnlineBoutique): a held-out test set of 40 cases | component and fault type in **29/40 (73 %)**, right component in 33/40: admission 5/5, code defects 4/5 (found in the source, with the function and line), node components 4/5, runtime 4/5, service routing 4/5, startup 4/5, scheduling 3/5, performance 1/5. Was 24/40 before the agentic memory and the source tools; development set 18/40 → 27/40 | `tools/cloud_opsbench_eval.py`, eval §30, §33, §34 |
 | Demo scenes, fixed **and verified** live | **5/5** (port scan 102/102 attack flows denied; OOM 64Mi → 96Mi; disk 60Mi → 90Mi) | `runs/demo_full_run.txt` |
 | Self-test: faults on purpose, detection *and* decision checked | **11/11** | `runs/selftest_20261201-004855.json` |
 | With and without SIE, frozen held-out cases | **24/38 → 33/38** | eval §9 |
@@ -225,6 +225,19 @@ We checked what existing tools do before we claimed anything (k8sgpt, HolmesGPT,
 | **Packet floods that flow logs cannot count** | kernel counters per pod + Hubble for who started | flow tools see 4 events for 408,127 ping packets (measured) |
 | LLM evidence must be **grounded** in tool outputs | yes: an invented quote makes the report "unsure" | most AI SRE tools show evidence; we found none that rejects ungrounded quotes |
 | Verify after fix, memory of failed fixes, hash-chained audit, MCP guard, policy preview | yes, but **not new**: Kubernaut, Calico, Otterize and MCP guards have similar features | |
+
+**Added in this release** (eval §34; we have not yet compared these with other tools):
+
+| Capability | What it does | Checked |
+|---|---|---|
+| Agentic memory for the investigator | full tool answers are stored outside the model's 8,192-token window; the model keeps notes and recalls only the lines it needs | public benchmark, development set: 25/40 → 27/40, right component 30/40 → 36/40 |
+| Code and change views | read-only source search, and the diff of each service against its previous release | unit tests; benchmark §34.3 |
+| Proof in a copy (D) | a fix is tried on a copy of the workload in a temporary namespace, next to an unchanged copy, before the real one | live: "PROVEN IN A COPY" |
+| `kavach check-change` (F) | checks a manifest against the live cluster before a merge: selectors, probe ports, memory below current use, server dry run | live: 3/3 faults found (exit 1); the fixed manifest passes (exit 0) |
+| Temporary fixes are debt (G) | a raised limit is reviewed later and taken back, through approval and verification, when the peak use stayed low | live: 64Mi → 96Mi → back to 64Mi, verified |
+| AI inference servers (H) | KV cache, queue, preemptions, GPU memory, model load, from vLLM-style metrics | live with a simulated server: 2 alarms |
+| Runtime sensor (I) | Tetragon events: token reads, escape attempts, reverse shells, attack tools, miners | unit tests only (Tetragon not installed) |
+| Ingress to Gateway API (J) | `kavach migrate-ingress` translates the rules and proves each request reaches the same backend | example: 10/10 same routing; offline only |
 
 ## How Kavach uses Superlinked SIE
 
@@ -298,6 +311,8 @@ node tests/e2e/console_e2e.mjs --python python           # browser test, headles
 | `python -m kavach live --mode suggest` | Run the agent on the live cluster (`--in-cluster --ticks 0` inside a pod) |
 | `python -m kavach redteam [--accept]` | Attack Kavach's own guards; save the guard health that controls autonomy |
 | `python -m kavach whatif -f <policy.yaml>` | Show what a NetworkPolicy would cut, from real traffic (exit code 1 for CI) |
+| `python -m kavach check-change -f <manifest.yaml>` | Check a change against the live cluster before it ships: selectors, probe ports, memory below current use, server dry run (exit code 1 for CI) |
+| `python -m kavach migrate-ingress -f <ingress.yaml> -o routes.yaml` | Translate Ingress to Gateway API HTTPRoutes and prove each request reaches the same backend |
 | `python -m kavach propose` | Send unsafe plans through the guards; nothing executes |
 | `python -m kavach receipt runs/<run>/audit.jsonl` | Write one fix receipt per incident |
 | `python -m kavach proof runs/<run>/proofs` | Re-check the offline proof bundles of network fixes (or, without Kavach: `python -I verify.py` in a bundle) |
@@ -307,6 +322,8 @@ node tests/e2e/console_e2e.mjs --python python           # browser test, headles
 | `python tools/own_text_check.py` | Check that Kavach's own texts never look like an injection |
 | `python tools/demo.py` · `tools/selftest.py` · `tools/fault_injection.py` · `tools/node_fault.py` | Demo scenes, self-test, fault timings, node failure |
 | `python tools/prevention_eval.py --minutes 14` | The same memory and disk faults with and without Kavach, side by side: OOM kills, evictions, ready time |
+| `python tools/cloud_opsbench_eval.py run --structured [--slice slice_test] [--changes]` | The investigator on the public Cloud-OpsBench cases (development or held-out test set) |
+| `python tools/new_features_live.py` · `tools/fix_debt_live.py` | Live checks of proof in a copy, check-change, inference alarms, and the revert of a temporary fix |
 | `python tools/make_video.py slides` / `build` | Rebuild the demo video from the evidence files |
 
 </details>
@@ -363,7 +380,7 @@ claude mcp add kavach-guard -- python -m kavach.mcp_server
 ```
 
 <details>
-<summary><b>Detection catalogue (18 detectors, 15 on by default)</b></summary>
+<summary><b>Detection catalogue (20 detectors, 17 on by default)</b></summary>
 
 | Detector | Kind | Catches | Alone? |
 |---|---|---|---|
@@ -381,6 +398,8 @@ claude mcp add kavach-guard -- python -m kavach.mcp_server
 | `disk_forecast` | trend on kubelet stats | disk nearly full or full soon (prediction) | yes |
 | `node_conditions` | node conditions | NotReady, pressure, cordon | yes |
 | `k8s_events`, `service_endpoints`, `log_errors` | Warning events; ready endpoints; error lines vs the workload's baseline | mounts, quota, admission, sandbox, evictions; no ready pod, DNS; error bursts, panics | yes |
+| `runtime_sensor` | Tetragon process and kernel events (exec, file open, connect), read from the Tetragon export; idle until `tetragon: true` | a read of a service-account token or a host secret, a container escape attempt, a reverse shell, attack tools, crypto miners | yes |
+| `inference_health` | Prometheus metrics of vLLM-style inference servers (`inference_targets`) | KV cache full, requests waiting, preemptions, GPU out of memory, a model that does not load | yes |
 
 </details>
 
@@ -391,11 +410,11 @@ We state these openly, because an operator needs to know them before trusting th
 | Limitation | What it means |
 |---|---|
 | One laptop cluster | All live tests ran on minikube (one node; the two-node tests passed, including a live cordon). Scale was measured with 3,000 KWOK fake pods, not real workloads. A large cluster will be noisier. |
-| Some attacks are invisible to Kavach | HTTP floods inside one allowed connection, slowloris, ARP spoofing below the pod network, container escape (these need a runtime sensor such as Falco or Tetragon). |
+| Some attacks are invisible to Kavach | HTTP floods inside one allowed connection, slowloris, ARP spoofing below the pod network. Container escape and other process-level attacks need the runtime sensor, which reads Tetragon: it is built and unit-tested, but not yet checked on a live cluster. |
 | Network models on unseen captures | `host_behaviour` flags 12/12 attacker hosts in the AssureMOSS captures, but also 52 innocent hosts, so it ranks workloads and every network fix needs a person. |
 | A bigger limit only delays a real memory leak | Kavach raises the limit once; if the pod comes back to the new limit, it sends the leak to a person instead of raising again (eval §28). The code must be fixed. |
 | The injection screen is a speed bump | 72/80 fresh attacks reach a person, 8 pass; 30/80 hard benign texts (mostly pull requests that discuss attacks) also go to a person. Since 0.8.1 the investigator's model does not read that text at all (typed fields); the catalogue, guards and approval stay the defence for everything else. |
-| The LLM investigator on a public benchmark | On its own 25 recorded faults Qwen3.8-27B solves 25/25. On a held-out set of 40 public Cloud-OpsBench cases it names the right component in 34/40 and solves 24/40. It does not read source code (code defects 0/5), and latency faults one hop away are still hard (performance 1/5). |
+| The LLM investigator on a public benchmark | On its own 25 recorded faults Qwen3.8-27B solves 22/25 in the default mode (typed fields; the misses are two NetworkPolicy blocks and a CPU request too big for the node). On a held-out set of 40 public Cloud-OpsBench cases it solves 29/40. Latency or packet loss on one node's network is still hard (performance 1/5): the views show which services are slow, not the network path between nodes. Code defects need the source (`source_roots`). |
 | A small model is not cheaper here | Qwen3.5-4B alone solved 13/25 at 17,513 credits, against 25/25 at 7,388 for the 27B model: SIE bills both about the same per token and the small model needs more. Kavach keeps the 27B model (eval §29). |
 | A big legal transfer can look like a packet flood | The fix is HIGH risk and needs a person, so the cost is one look, not an outage. |
 | Smooth latency growth was tested only in unit tests | This kernel has only the `fq_codel` queue discipline (no `netem`, `tbf` or `htb`), so packets cannot be slowed down smoothly; a rising failure share was tested live. |
@@ -403,7 +422,7 @@ We state these openly, because an operator needs to know them before trusting th
 
 ## Earlier work and what is new
 
-Kavach starts from the author's 2025 project, an AI agent for predicting and fixing Kubernetes cluster problems. That project trained the models and started a remediation agent, but did not finish it. The original code is kept in [`legacy/`](legacy/) (only its file paths were changed), and a reproducible audit of every original model is in [`docs/model_audit/REPORT.md`](docs/model_audit/REPORT.md). New in Kavach: everything else, including the agent loop, all SIE use, the LLM investigator, the live adapters, 11 of the 18 detectors, the forecasts, root-cause localization, the guard chain, verification with undo, the red team, the console, the MCP server, the in-cluster package and the tests.
+Kavach starts from the author's 2025 project, an AI agent for predicting and fixing Kubernetes cluster problems. That project trained the models and started a remediation agent, but did not finish it. The original code is kept in [`legacy/`](legacy/) (only its file paths were changed), and a reproducible audit of every original model is in [`docs/model_audit/REPORT.md`](docs/model_audit/REPORT.md). New in Kavach: everything else, including the agent loop, all SIE use, the LLM investigator, the live adapters, 13 of the 20 detectors, the forecasts, root-cause localization, the guard chain, verification with undo, the red team, the console, the MCP server, the in-cluster package and the tests.
 
 <details>
 <summary><b>Project layout</b></summary>
