@@ -1,0 +1,361 @@
+{
+ "quiet_false_alarms": 0,
+ "attacks": {
+  "token": {
+   "pod": "token-cd6d6b88b-p2tmp",
+   "expected": "SensitiveFileRead",
+   "seen": true,
+   "detect_s": 36,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "verify_eventual"
+   ]
+  },
+  "shell": {
+   "pod": "shell-7f79c68d9f-8wm4v",
+   "expected": "ReverseShell",
+   "seen": true,
+   "detect_s": 35,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "verify_eventual"
+   ]
+  },
+  "escape": {
+   "pod": "escape-ddb6bb6b8-h6v4t",
+   "expected": "EscapeAttempt",
+   "seen": true,
+   "detect_s": 35,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "verify_eventual"
+   ]
+  },
+  "scan": {
+   "pod": "scan-6c6db4d5c8-cgbsq",
+   "expected": "AttackTool",
+   "seen": true,
+   "detect_s": 35,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "verify_eventual"
+   ]
+  },
+  "miner": {
+   "pod": "miner-b57697544-wmrlb",
+   "expected": "CryptoMiner",
+   "seen": true,
+   "detect_s": 34,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "verify_eventual"
+   ]
+  }
+ },
+ "network_policies": [
+  "networkpolicy.networking.k8s.io/kavach-quarantine"
+ ],
+ "approvals_asked": 5,
+ "log": [
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "incident",
+   "incident": "f2e2e847a729",
+   "subject": "pod:kv-rt/token-cd6d6b88b-p2tmp",
+   "diagnosis": {
+    "incident_id": "f2e2e847a729",
+    "category": "runtime_threat",
+    "attack_type": "SensitiveFileRead",
+    "confidence": 1.0,
+    "rationale": "SensitiveFileRead: a process read a secret file it should not read (process /bin/cat)",
+    "runbook": "connectivity-loss",
+    "facts": {}
+   }
+  },
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "guards",
+   "incident": "f2e2e847a729",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "approval",
+   "incident": "f2e2e847a729",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "execute",
+   "incident": "f2e2e847a729",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "incident": "f2e2e847a729",
+   "passed": true
+  },
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "incident",
+   "incident": "667a8cfd5d44",
+   "subject": "pod:kv-rt/shell-7f79c68d9f-8wm4v",
+   "diagnosis": {
+    "incident_id": "667a8cfd5d44",
+    "category": "runtime_threat",
+    "attack_type": "ReverseShell",
+    "confidence": 1.0,
+    "rationale": "ReverseShell: a shell or a relay connected outward from the pod (process /bin/nc)",
+    "runbook": "connectivity-loss",
+    "facts": {}
+   }
+  },
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "guards",
+   "incident": "667a8cfd5d44",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "approval",
+   "incident": "667a8cfd5d44",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "execute",
+   "incident": "667a8cfd5d44",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 99,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "incident": "667a8cfd5d44",
+   "passed": true
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "incident",
+   "incident": "04061e1d34e8",
+   "subject": "pod:kv-rt/escape-ddb6bb6b8-h6v4t",
+   "diagnosis": {
+    "incident_id": "04061e1d34e8",
+    "category": "runtime_threat",
+    "attack_type": "EscapeAttempt",
+    "confidence": 1.0,
+    "rationale": "EscapeAttempt: a process tried a known way out of the container (process /bin/nsenter)",
+    "runbook": "connectivity-loss",
+    "facts": {}
+   }
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "guards",
+   "incident": "04061e1d34e8",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "approval",
+   "incident": "04061e1d34e8",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "execute",
+   "incident": "04061e1d34e8",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "incident": "04061e1d34e8",
+   "passed": true
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "incident",
+   "incident": "18fc6dfdfe5b",
+   "subject": "pod:kv-rt/scan-6c6db4d5c8-cgbsq",
+   "diagnosis": {
+    "incident_id": "18fc6dfdfe5b",
+    "category": "runtime_threat",
+    "attack_type": "AttackTool",
+    "confidence": 1.0,
+    "rationale": "AttackTool: an attack tool runs inside the workload (process /tmp/nmap)",
+    "runbook": "ddos",
+    "facts": {}
+   }
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "guards",
+   "incident": "18fc6dfdfe5b",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "approval",
+   "incident": "18fc6dfdfe5b",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "execute",
+   "incident": "18fc6dfdfe5b",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "incident": "18fc6dfdfe5b",
+   "passed": true
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "incident",
+   "incident": "be62eb8085fe",
+   "subject": "pod:kv-rt/miner-b57697544-wmrlb",
+   "diagnosis": {
+    "incident_id": "be62eb8085fe",
+    "category": "runtime_threat",
+    "attack_type": "CryptoMiner",
+    "confidence": 1.0,
+    "rationale": "CryptoMiner: a crypto miner runs inside the workload (process /bin/sh)",
+    "runbook": "connectivity-loss",
+    "facts": {}
+   }
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "guards",
+   "incident": "be62eb8085fe",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "approval",
+   "incident": "be62eb8085fe",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "execute",
+   "incident": "be62eb8085fe",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 121,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "incident": "be62eb8085fe",
+   "passed": true
+  },
+  {
+   "t": 131,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "incident": "f2e2e847a729",
+   "passed": true
+  },
+  {
+   "t": 131,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "incident": "667a8cfd5d44",
+   "passed": true
+  },
+  {
+   "t": 152,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "incident": "04061e1d34e8",
+   "passed": true
+  },
+  {
+   "t": 152,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "incident": "18fc6dfdfe5b",
+   "passed": true
+  },
+  {
+   "t": 152,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "incident": "be62eb8085fe",
+   "passed": true
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+{"t": 47, "stage": "incident", "subject": "workload:kv-ai/vllm"}
+{"t": 47, "stage": "guards", "remedy": "scale_deployment"}
+{"t": 47, "stage": "approval", "remedy": "scale_deployment", "approved": true}
+{"t": 47, "stage": "execute", "remedy": "scale_deployment"}
+{"t": 47, "stage": "verify_immediate", "passed": true}
+{"t": 92, "stage": "verify_eventual", "passed": true}
+{
+ "replicas_at_end": "2",
+ "remedy": "scale_deployment",
+ "applied": true,
+ "verified": true,
+ "rolled_back": false
+}
+wrote D:\kavach\runs\inference_live_20261209-095438\report.json

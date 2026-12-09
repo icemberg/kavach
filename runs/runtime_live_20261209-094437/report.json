@@ -1,0 +1,261 @@
+{
+ "quiet_false_alarms": 0,
+ "attacks": {
+  "token": {
+   "pod": "token-cd6d6b88b-vnlcc",
+   "expected": "SensitiveFileRead",
+   "seen": false,
+   "detect_s": 35,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident"
+   ]
+  },
+  "shell": {
+   "pod": "shell-7f79c68d9f-777lk",
+   "expected": "ReverseShell",
+   "seen": false,
+   "detect_s": 35,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident"
+   ]
+  },
+  "escape": {
+   "pod": "escape-ddb6bb6b8-65qp2",
+   "expected": "EscapeAttempt",
+   "seen": false,
+   "detect_s": 34,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident"
+   ]
+  },
+  "scan": {
+   "pod": "scan-6c6db4d5c8-m2gqk",
+   "expected": "AttackTool",
+   "seen": false,
+   "detect_s": 34,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident"
+   ]
+  },
+  "miner": {
+   "pod": "miner-b57697544-2chmd",
+   "expected": "CryptoMiner",
+   "seen": false,
+   "detect_s": 34,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident"
+   ]
+  }
+ },
+ "network_policies": [
+  "networkpolicy.networking.k8s.io/kavach-quarantine"
+ ],
+ "approvals_asked": 5,
+ "log": [
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/token-cd6d6b88b-vnlcc"
+  },
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "guards",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "approval",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "execute",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "passed": true
+  },
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/shell-7f79c68d9f-777lk"
+  },
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "guards",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "approval",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "execute",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 98,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "passed": true
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/escape-ddb6bb6b8-65qp2"
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "guards",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "approval",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "execute",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "passed": true
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/scan-6c6db4d5c8-m2gqk"
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "guards",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "approval",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "execute",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "passed": true
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/miner-b57697544-2chmd"
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "guards",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "approval",
+   "remedy": "isolate_pod",
+   "approved": true
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "execute",
+   "remedy": "isolate_pod"
+  },
+  {
+   "t": 119,
+   "phase": "attack",
+   "stage": "verify_immediate",
+   "passed": true
+  },
+  {
+   "t": 129,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "passed": true
+  },
+  {
+   "t": 129,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "passed": true
+  },
+  {
+   "t": 150,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "passed": true
+  },
+  {
+   "t": 150,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "passed": true
+  },
+  {
+   "t": 150,
+   "phase": "attack",
+   "stage": "verify_eventual",
+   "passed": true
+  }
+ ]
+}

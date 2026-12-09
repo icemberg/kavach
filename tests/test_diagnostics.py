@@ -146,3 +146,23 @@ def test_source_changes_without_a_service_names_the_changed_ones(tmp_path):
     idx = SourceIndex({s: str(tmp_path / "new" / s) for s in "ab"}, previous_roots={s: str(tmp_path / "old" / s) for s in "ab"})
     out = idx.changes_all()
     assert out["changed_services"] == {"b": 2} and out["unchanged"] == ["a"] and "+    return None" in out["diff"]
+
+
+def test_one_node_whose_retransmissions_stand_out_is_named_alone():
+    from kavach.diagnostics import latency_origin, resource_usage
+
+    rows = [{"pod": n, "tcp_retransmits": r, "tcp_retransmits_base": b} for n, r, b in
+            (("master", 0.14, 0.02), ("worker-01", 0.19, 0.08), ("worker-02", 2.08, 0.27), ("worker-03", 0.15, 0.05))]
+    rows.append({"pod": "adservice", "latency_ms": 45, "latency_base_ms": 14})
+    on = {"adservice": "worker-02"}
+    assert "retransmit_leader" not in resource_usage(rows)                     # nodes unknown: no node is named
+    assert "retransmit_leader" not in resource_usage(rows, pod_nodes={"adservice": "worker-01"})  # nothing slow on it
+    u = resource_usage(rows, pod_nodes=on)
+    assert u["retransmit_leader"] == "worker-02" and u["problems"][0].startswith("worker-02: TCP retransmissions rose")
+    out = latency_origin(u, {})
+    assert out["node"]["retransmitting"] == ["worker-02"]
+    even = resource_usage([{"pod": "a", "tcp_retransmits": 1.0, "tcp_retransmits_base": 0.1},
+                           {"pod": "b", "tcp_retransmits": 0.9, "tcp_retransmits_base": 0.1},
+                           {"pod": "svc", "latency_ms": 90, "latency_base_ms": 10}], pod_nodes={"svc": "a"})
+    assert "retransmit_leader" not in even                     # two nodes alike: no single node is named
+

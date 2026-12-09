@@ -1,0 +1,7 @@
+performance_28         no     comp=False type=False grounded=6/6  34.0s   788cr | node/worker-02 node_network_packet_loss <- namespace/boutique
+performance_27         SOLVED comp=True  type=True  grounded=5/5  16.4s   380cr | node/worker-02 node_network_packet_loss <- Node/worker-02
+performance_24         no     comp=False type=True  grounded=5/5  33.0s   626cr | node/worker-02 node_network_delay <- namespace/boutique
+performance_4          SOLVED comp=True  type=True  grounded=4/4  19.9s   536cr | app/currencyservice pod_cpu_overload <- Deployment/currencyservice
+performance_18         no     comp=False type=True  grounded=6/6  32.0s   828cr | app/paymentservice pod_network_delay <- Node/worker-02
+== Qwen/Qwen3.8-27B-FP8+structured: solved 2/5, JRA 2, component 2, credits 3158, by category {'performance': [2, 5]}
+wrote D:\kavach\runs\cloud_opsbench_eval_20261209-101337.json

@@ -39,6 +39,21 @@ def needs_secrets(dep: Dict[str, Any]) -> List[str]:
     return sorted(set(names))
 
 
+def claims(dep: Dict[str, Any]) -> List[str]:
+    """PersistentVolumeClaims: a copy would share (and could change) the real workload's data."""
+    return sorted(v["persistentVolumeClaim"]["claimName"] for v in dep["spec"]["template"]["spec"].get("volumes") or []
+                  if v.get("persistentVolumeClaim"))
+
+
+def applicable(plan_remedy: str, changes) -> bool:
+    """A proof in a copy fits a patch of ONE Deployment's pod template (a limit, a probe, a port, an image, a
+    variable). A restart or an undo has nothing to compare: the control would be the same fresh start."""
+    if plan_remedy in ("rollout_restart", "rollout_undo", "scale_deployment") or len(changes) != 1:
+        return False
+    c = changes[0]
+    return c.kind == "Deployment" and c.action == "patch" and "template" in (c.spec.get("spec") or {})
+
+
 def configmaps(dep: Dict[str, Any]) -> List[str]:
     spec = dep["spec"]["template"]["spec"]
     names = [v["configMap"]["name"] for v in spec.get("volumes") or [] if v.get("configMap")]
@@ -56,6 +71,11 @@ def copy_for(dep: Dict[str, Any], namespace: str, name: str, patch: Optional[Dic
     tmpl = src["spec"]["template"]
     tmpl.setdefault("metadata", {})["labels"] = labels
     tmpl["spec"].pop("nodeName", None)
+    # The workload's ServiceAccount does not exist in the shadow namespace (the pods would never be created), and a copy
+    # has no business with the Kubernetes API: no account, no token.
+    tmpl["spec"].pop("serviceAccountName", None)
+    tmpl["spec"].pop("serviceAccount", None)
+    tmpl["spec"]["automountServiceAccountToken"] = False
     return {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": name, "namespace": namespace, "labels": labels},
             "spec": {"replicas": 1, "selector": {"matchLabels": labels}, "template": tmpl}}
 
@@ -75,10 +95,14 @@ class ShadowProof:
     """Runs the two copies with the Kubernetes API (needs: create namespaces, deployments and configmaps)."""
 
     def __init__(self, context: Optional[str] = None, wait_s: float = 120.0, settle_s: float = 20.0,
-                 clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep):
+                 clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
+                 in_cluster: bool = False):
         from kubernetes import client, config
 
-        config.load_kube_config(context=context) if context else config.load_kube_config()
+        if in_cluster:
+            config.load_incluster_config()
+        else:
+            config.load_kube_config(context=context) if context else config.load_kube_config()
         self.core, self.apps = client.CoreV1Api(), client.AppsV1Api()
         self.wait_s, self.settle_s, self.clock, self.sleep = wait_s, settle_s, clock, sleep
 
@@ -95,6 +119,9 @@ class ShadowProof:
         secrets = needs_secrets(dep)
         if secrets:
             return {"verdict": f"REFUSED: the workload needs Secrets {secrets}; Kavach does not copy secret values"}
+        pvcs = claims(dep)
+        if pvcs:
+            return {"verdict": f"REFUSED: the workload mounts PersistentVolumeClaims {pvcs}; a copy would share its data"}
         shadow = f"kavach-shadow-{uuid.uuid4().hex[:6]}"
         self.core.create_namespace({"metadata": {"name": shadow, "labels": {"app.kubernetes.io/managed-by": "kavach"}}})
         try:

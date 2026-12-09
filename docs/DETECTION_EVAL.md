@@ -1235,3 +1235,69 @@ and sends every request through both rule sets with their own matching rules (Ex
 wins). The migration is "same routing" only when no request reaches a different backend. Annotations without a safe
 equivalent are flagged for a person. On `deploy/examples/shop-ingress.yaml`: SAME ROUTING, 10/10 requests reach the same
 backend, and `rewrite-target` is flagged. Checked offline only: the laptop cluster has no Gateway API CRDs.
+
+## 35. Each new feature checked end to end, the defects that only live runs showed, and where Kavach is weak (2026-12-09)
+
+§34 checked some features only in parts (a detector alone, a library alone). Here each one goes through the real
+controller on minikube: alarm → plan → guards → (proof) → approval → applied → verified.
+
+| Feature | Live check through the controller | Result | Run files |
+|---|---|---|---|
+| D proof in a copy | `tools/shadow_live.py`, `shadow_proof: true` | "fits" (needs ~80 MB, 64Mi limit): PROVEN IN A COPY, approved, 64Mi → 96Mi, verified. "toobig" (needs ~200 MB): NOT PROVEN, sent to a person, the real Deployment stays 64Mi | `runs/shadow_live_20261209-095638/` |
+| G temporary fixes | `tools/fix_debt_live.py` (§34.6) | 64Mi → 96Mi → reverted to 64Mi, verified | `runs/fix_debt_live_20261209-080534/` |
+| H inference servers | `tools/inference_live.py`: the simulated server splits its load between the replicas it finds behind a headless Service | alarm at 47 s, scale 1 → 2, verified at 92 s (the alarm stayed quiet with two replicas) | `runs/inference_live_20261209-095438/` |
+| I runtime sensor | `tools/runtime_live.py`, Tetragon 1.8.0 installed (`deploy/tetragon/`) | 0 false alarms in the quiet period; 5/5 attacks (token read, reverse shell, nsenter, a scanner, a miner) detected in 34-36 s, pod isolated, approved, verified | `runs/runtime_live_20261209-*/` (third run) |
+| F check-change, J migration | CLI (§34.5, §34.9) | unchanged | |
+
+**Defects that only the live runs showed (all fixed, each with a test):**
+
+1. **D was not wired in.** Only the live test script called `ShadowProof`. Now the controller runs it before approval
+   for a patch of one Deployment's pod template (`shadow_proof: true`, off by default because it adds up to
+   `shadow_wait_s`). The verdict is on the approval card; a fix that fails in the copy never reaches the real workload.
+   A copy no longer keeps the workload's ServiceAccount (it does not exist in the temporary namespace, so the copies
+   were never created and every verdict would have been "not proven"); a workload with a PersistentVolumeClaim is
+   refused (a copy would share its data).
+2. **Runtime alarms were never acted on.** All five live attacks were detected, but the diagnosis sent them through the
+   network-attack branch, which does not know their labels: confidence 0.20, and each one went to a person with no
+   plan. Runtime and inference labels now have their own diagnosis (confidence 1.0, as for the other rules that may act
+   alone).
+3. **109 false alarms in 10 minutes.** The reverse-shell rule fired on every `nc`; the shop's health check runs
+   `nc -z` all the time. Now `nc`/`ncat`/`socat` count only with a program to run (`-e`, `-c`, `--exec`, `exec:`).
+   On the same 3,146 recorded events: 109 → 0.
+4. **A token read could never match.** The token is a symlink (`..data/token`) and the kernel reports the kubelet's
+   host path (`/var/lib/kubelet/pods/<uid>/volumes/kubernetes.io~projected/kube-api-access-x/..<time>/token`); the rule
+   compared one exact path. The rule "not the workload's own program" was not implemented at all, so every app that reads
+   its own token (client libraries do) would have raised an alarm. Now both path forms match, and only a process outside
+   the container's init tree, or a shell tool, counts. On this cluster (minikube inside Docker) Tetragon cannot link
+   file-read events to a process or pod, so the live alarm came from the started process's arguments (`cat .../token`).
+5. **Tetragon 1.8.0 on Kubernetes 1.30.** Its operator cannot register the TracingPolicy CRD; the policy is loaded from
+   the agent's directory instead, mounted with `subPath` (a whole ConfigMap volume also holds a `..data` copy, and the
+   agent stopped: "a sensor collection with the key already exists"). `deploy/tetragon/values.yaml` has the details.
+
+Recorded Tetragon events (normal traffic and the five attacks) are a test fixture now:
+`data/benchmarks/tetragon_live_20261209.jsonl`, `tests/test_runtime_sensor.py`. Tests: 8 for D in the controller,
+5 for the runtime sensor.
+
+**Performance faults on the public benchmark.** One node's network losing packets: its retransmissions rise far more
+than any other node's (worker-02 by 1.8/s, the others by at most 0.12/s), and it hosts a slow service. `resource_usage`
+now names that node alone; before, all four nodes were "rising". On the 10 performance cases (5 development, 5 test):
+3/10 → 4/10 (performance_27, packet loss on worker-02, now solved; `runs/cloud_opsbench_eval_20261209-102603.json`).
+The held-out test set is then 30/40 (29 from §34.3, plus this case). A second change, a hint that the time is "lost
+waiting" when CPU did not change, fixed the fault-type words for a delay on a pod's network but moved the blamed object
+from the slow service to a node or a callee (2 cases); it was measured, did not help, and was removed. Two test cases
+(performance_24 and _28) have no metrics in the benchmark data, so no view can see them.
+
+**Where Kavach is weak** (checked against other tools on 2026-12-09; sources are the projects' own pages):
+
+| Weakness | Who does it better | First step |
+|---|---|---|
+| The investigator has no metric history, traces or tools outside Kubernetes | HolmesGPT (Prometheus, Grafana, Loki, Tempo, Datadog, cloud APIs; github.com/robusta-dev/holmesgpt) | a typed PromQL range-query tool |
+| A proof in a copy has no traffic: it proves readiness and restarts, not latency or errors | Istio traffic mirroring (istio.io), Speedscale replay, Argo Rollouts Experiments with analysis | mirror live requests to both copies (Gateway API `RequestMirror`) and compare their error rates |
+| A proof in a copy refuses workloads that need Secrets or a volume, and copies one Deployment, no dependencies | vCluster (syncs Secrets from the host), Signadot (forks a workload and routes by key) | run the copy in the same namespace, with no Service and egress denied, so it mounts the Secret by reference and Kavach never reads it |
+| A quarantine cuts the network only: a miner or a shell keeps running in the pod | Tetragon enforcement (`Sigkill` actions), Falco Talon | an optional "stop the process" step for runtime threats, with a person's approval |
+| No link to deploys in Argo CD, Flux or CI | Azure SRE Agent, AWS DevOps Agent, Robusta | a read tool for Argo CD and Flux sync events in the incident window |
+| No rightsizing from history, autoscaling or cost | VPA recommender, Goldilocks, OpenCost, Karpenter | feed VPA recommendations (Off mode) into the fix-debt review |
+| No gradual rollout after a proof | Argo Rollouts, Flagger | propose the fix as a canary step where Rollouts is installed |
+| 9 fixed remedies, no runbook engine | Kubernaut (Jobs, Tekton, Ansible) | a signed, guarded Tekton pipeline as a remedy type |
+| Tested on one laptop cluster; Slack and PagerDuty only against stand-ins | Robusta, Komodor (multi-cluster, real integrations) | a 3-node managed cluster with real sandbox accounts |
+| Below the best published agents on the benchmark | Cloud-OpsBench paper (arXiv 2603.00468 v3), OnlineBoutique: GLM-5.1 JRA 0.78, Qwen3.5-27B 0.72, GPT-5 0.68 | Kavach: 30/40 = 0.75 on a 40-case slice with its own keyword scorer, so not directly comparable; next, the full OnlineBoutique set with the paper's scorer |

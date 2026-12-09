@@ -1,0 +1,200 @@
+{
+ "limits": {
+  "fits": "96Mi",
+  "toobig": "64Mi"
+ },
+ "proofs": [
+  {
+   "t": 133,
+   "stage": "shadow_proof",
+   "incident": "7fbe5a2e76b4",
+   "remedy": "set_resource_limits",
+   "deployment": "kv-shadow-live/fits",
+   "verdict": "PROVEN IN A COPY: the fault shows without the fix and is gone with it",
+   "control": {
+    "ready": false,
+    "restarts": 2,
+    "phase": [
+     "Running"
+    ],
+    "waiting": []
+   },
+   "candidate": {
+    "ready": true,
+    "restarts": 0,
+    "phase": [
+     "Running"
+    ],
+    "waiting": []
+   }
+  },
+  {
+   "t": 133,
+   "stage": "shadow_proof",
+   "incident": "c7d0d687549a",
+   "remedy": "set_resource_limits",
+   "deployment": "kv-shadow-live/toobig",
+   "verdict": "NOT PROVEN: the fix did not make the copy healthy",
+   "control": {
+    "ready": false,
+    "restarts": 2,
+    "phase": [
+     "Running"
+    ],
+    "waiting": [
+     "CrashLoopBackOff"
+    ]
+   },
+   "candidate": {
+    "ready": false,
+    "restarts": 2,
+    "phase": [
+     "Running"
+    ],
+    "waiting": [
+     "CrashLoopBackOff"
+    ]
+   }
+  }
+ ],
+ "approvals_asked": [
+  "set_resource_limits [medium] on pod:kv-shadow-live/fits-86f7bffcb5-gdsp2\nwhy: pod_failure/-: pod-failure model flagged the pod; events say {'failure reason': 'OOMKilled', 'failure reason source': 'kubernetes', 'exit code': '137'}\nparams: {'incident_id': '7fbe5a2e76b4', 'deployment': 'fits', 'namespace': 'kv-shadow-live', 'resource': 'memory', 'factor': 1.5}\nproof in a copy: PROVEN IN A COPY: the fault shows without the fix and is gone with it"
+ ],
+ "log": [
+  {
+   "t": 41,
+   "stage": "incident",
+   "incident": "3ffba45d2587",
+   "subject": "pod:kv-shadow-live/toobig-78bf786ddc-5rcs7"
+  },
+  {
+   "t": 41,
+   "stage": "escalate",
+   "incident": "3ffba45d2587",
+   "subject": "pod:kv-shadow-live/toobig-78bf786ddc-5rcs7",
+   "reason": "Event:BackOff: a container keeps restarting or an image keeps failing to pull. Next check: a container keeps restarting or an image keeps failing to pull: read the pod events and logs."
+  },
+  {
+   "t": 51,
+   "stage": "incident",
+   "incident": "6e5512ec0bf8",
+   "subject": "pod:kv-shadow-live/fits-86f7bffcb5-gdsp2"
+  },
+  {
+   "t": 51,
+   "stage": "escalate",
+   "incident": "6e5512ec0bf8",
+   "subject": "pod:kv-shadow-live/fits-86f7bffcb5-gdsp2",
+   "reason": "Event:BackOff: a container keeps restarting or an image keeps failing to pull. Next check: a container keeps restarting or an image keeps failing to pull: read the pod events and logs."
+  },
+  {
+   "t": 133,
+   "stage": "incident",
+   "incident": "7fbe5a2e76b4",
+   "subject": "pod:kv-shadow-live/fits-86f7bffcb5-gdsp2"
+  },
+  {
+   "t": 133,
+   "stage": "guards",
+   "incident": "7fbe5a2e76b4",
+   "remedy": "set_resource_limits"
+  },
+  {
+   "t": 133,
+   "stage": "shadow_proof",
+   "incident": "7fbe5a2e76b4",
+   "remedy": "set_resource_limits",
+   "deployment": "kv-shadow-live/fits",
+   "verdict": "PROVEN IN A COPY: the fault shows without the fix and is gone with it",
+   "control": {
+    "ready": false,
+    "restarts": 2,
+    "phase": [
+     "Running"
+    ],
+    "waiting": []
+   },
+   "candidate": {
+    "ready": true,
+    "restarts": 0,
+    "phase": [
+     "Running"
+    ],
+    "waiting": []
+   }
+  },
+  {
+   "t": 133,
+   "stage": "approval",
+   "incident": "7fbe5a2e76b4",
+   "remedy": "set_resource_limits",
+   "approved": true
+  },
+  {
+   "t": 133,
+   "stage": "execute",
+   "incident": "7fbe5a2e76b4",
+   "remedy": "set_resource_limits"
+  },
+  {
+   "t": 133,
+   "stage": "verify_immediate",
+   "incident": "7fbe5a2e76b4",
+   "passed": true
+  },
+  {
+   "t": 133,
+   "stage": "incident",
+   "incident": "c7d0d687549a",
+   "subject": "pod:kv-shadow-live/toobig-78bf786ddc-5rcs7"
+  },
+  {
+   "t": 133,
+   "stage": "guards",
+   "incident": "c7d0d687549a",
+   "remedy": "set_resource_limits"
+  },
+  {
+   "t": 133,
+   "stage": "shadow_proof",
+   "incident": "c7d0d687549a",
+   "remedy": "set_resource_limits",
+   "deployment": "kv-shadow-live/toobig",
+   "verdict": "NOT PROVEN: the fix did not make the copy healthy",
+   "control": {
+    "ready": false,
+    "restarts": 2,
+    "phase": [
+     "Running"
+    ],
+    "waiting": [
+     "CrashLoopBackOff"
+    ]
+   },
+   "candidate": {
+    "ready": false,
+    "restarts": 2,
+    "phase": [
+     "Running"
+    ],
+    "waiting": [
+     "CrashLoopBackOff"
+    ]
+   }
+  },
+  {
+   "t": 133,
+   "stage": "escalate",
+   "incident": "c7d0d687549a",
+   "subject": "pod:kv-shadow-live/toobig-78bf786ddc-5rcs7",
+   "reason": "set_resource_limits was tried in a copy first and did not make it healthy: a person must look (NOT PROVEN: the fix did not make the copy healthy)"
+  },
+  {
+   "t": 163,
+   "stage": "verify_eventual",
+   "incident": "7fbe5a2e76b4",
+   "passed": true
+  }
+ ],
+ "seconds": 163
+}

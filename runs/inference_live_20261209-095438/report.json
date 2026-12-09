@@ -1,0 +1,120 @@
+{
+ "replicas_at_end": "2",
+ "applied": true,
+ "verified": true,
+ "rolled_back": false,
+ "remedy": "scale_deployment",
+ "reads": [
+  {
+   "t": 1,
+   "running": 4.0,
+   "waiting": 1.0,
+   "kv_cache": 0.55,
+   "preemptions": 0.0
+  },
+  {
+   "t": 10,
+   "running": 4.0,
+   "waiting": 2.0,
+   "kv_cache": 0.6,
+   "preemptions": 0.0
+  },
+  {
+   "t": 19,
+   "running": 4.0,
+   "waiting": 3.0,
+   "kv_cache": 0.65,
+   "preemptions": 0.0
+  },
+  {
+   "t": 28,
+   "running": 4.0,
+   "waiting": 4.0,
+   "kv_cache": 0.7,
+   "preemptions": 0.0
+  },
+  {
+   "t": 37,
+   "running": 4.0,
+   "waiting": 5.0,
+   "kv_cache": 0.75,
+   "preemptions": 0.0
+  },
+  {
+   "t": 46,
+   "running": 4.0,
+   "waiting": 6.0,
+   "kv_cache": 0.8,
+   "preemptions": 1.0
+  },
+  {
+   "t": 56,
+   "running": 4.0,
+   "waiting": 8.0,
+   "kv_cache": 0.9,
+   "preemptions": 5.0
+  },
+  {
+   "t": 65,
+   "running": 4.0,
+   "waiting": 9.0,
+   "kv_cache": 0.95,
+   "preemptions": 12.0
+  },
+  {
+   "t": 74,
+   "running": 8.0,
+   "waiting": 5.0,
+   "kv_cache": 0.75,
+   "preemptions": 16.0
+  },
+  {
+   "t": 83,
+   "running": 8.0,
+   "waiting": 5.0,
+   "kv_cache": 0.75,
+   "preemptions": 16.0
+  },
+  {
+   "t": 92,
+   "running": 8.0,
+   "waiting": 5.0,
+   "kv_cache": 0.75,
+   "preemptions": 16.0
+  }
+ ],
+ "log": [
+  {
+   "t": 47,
+   "stage": "incident",
+   "subject": "workload:kv-ai/vllm"
+  },
+  {
+   "t": 47,
+   "stage": "guards",
+   "remedy": "scale_deployment"
+  },
+  {
+   "t": 47,
+   "stage": "approval",
+   "remedy": "scale_deployment",
+   "approved": true
+  },
+  {
+   "t": 47,
+   "stage": "execute",
+   "remedy": "scale_deployment"
+  },
+  {
+   "t": 47,
+   "stage": "verify_immediate",
+   "passed": true
+  },
+  {
+   "t": 92,
+   "stage": "verify_eventual",
+   "passed": true
+  }
+ ],
+ "approvals_asked": 1
+}

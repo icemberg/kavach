@@ -1,0 +1,266 @@
+{
+ "benchmark": "Cloud-OpsBench (OnlineBoutique slice)",
+ "slice_name": "slice",
+ "slice": {
+  "seed": 7,
+  "per_category": 5,
+  "excluded": "",
+  "cases": [
+   "benchmark/boutique/admission/28",
+   "benchmark/boutique/admission/18",
+   "benchmark/boutique/admission/32",
+   "benchmark/boutique/admission/47",
+   "benchmark/boutique/admission/12",
+   "benchmark/boutique/codedefect/18",
+   "benchmark/boutique/codedefect/71",
+   "benchmark/boutique/codedefect/20",
+   "benchmark/boutique/codedefect/51",
+   "benchmark/boutique/codedefect/77",
+   "benchmark/boutique/infrastructure/12",
+   "benchmark/boutique/infrastructure/39",
+   "benchmark/boutique/infrastructure/21",
+   "benchmark/boutique/infrastructure/11",
+   "benchmark/boutique/infrastructure/14",
+   "benchmark/boutique/performance/21",
+   "benchmark/boutique/performance/11",
+   "benchmark/boutique/performance/16",
+   "benchmark/boutique/performance/25",
+   "benchmark/boutique/performance/10",
+   "benchmark/boutique/runtime/42",
+   "benchmark/boutique/runtime/16",
+   "benchmark/boutique/runtime/22",
+   "benchmark/boutique/runtime/5",
+   "benchmark/boutique/runtime/43",
+   "benchmark/boutique/scheduling/112",
+   "benchmark/boutique/scheduling/84",
+   "benchmark/boutique/scheduling/86",
+   "benchmark/boutique/scheduling/42",
+   "benchmark/boutique/scheduling/11",
+   "benchmark/boutique/service/22",
+   "benchmark/boutique/service/11",
+   "benchmark/boutique/service/41",
+   "benchmark/boutique/service/17",
+   "benchmark/boutique/service/26",
+   "benchmark/boutique/startup/33",
+   "benchmark/boutique/startup/18",
+   "benchmark/boutique/startup/40",
+   "benchmark/boutique/startup/16",
+   "benchmark/boutique/startup/42"
+  ]
+ },
+ "max_steps": 8,
+ "models": {
+  "Qwen/Qwen3.8-27B-FP8+structured": {
+   "solved": 2,
+   "jra": 2,
+   "component_ok": 3,
+   "of": 5,
+   "credits": 4160,
+   "by_category": {
+    "performance": [
+     2,
+     5
+    ]
+   },
+   "rows": [
+    {
+     "component_ok": true,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 6,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_21",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "app/shippingservice",
+      "root_cause": "pod_network_delay"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "shippingservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "shippingservice is failing ~38% of its requests (success rate 62% vs usual 100%) with \"not found\" errors containing the number 2025, which no other service or cluster object explains \u2014 a defect in shippingservice's own code path.",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "service_dependencies",
+      "list_pods",
+      "get_logs",
+      "list_source_files",
+      "search_source",
+      "search_source",
+      "read_source",
+      "read_source"
+     ],
+     "seconds": 30.9,
+     "credits": 865,
+     "tokens": 43345,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 4,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_11",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "app/shippingservice",
+      "root_cause": "pod_cpu_overload"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "shippingservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "shippingservice's CPU usage jumped to 4.2x its usual level (84m vs 20m) and it is now throttled 32% of the time against its 200m CPU limit, which inflates its request latency from ~4.4ms to ~11.1ms and propagates as increased service latency across the shop.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "describe_deployment",
+      "rollout_history",
+      "note"
+     ],
+     "seconds": 22.3,
+     "credits": 579,
+     "tokens": 20040,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": true,
+     "jra": false,
+     "solved": false,
+     "grounded": 7,
+     "evidence": 7,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_16",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "app/emailservice",
+      "root_cause": "pod_network_delay"
+     },
+     "culprit": {
+      "kind": "Node",
+      "name": "worker-02",
+      "namespace": "boutique"
+     },
+     "root_cause": "checkoutservice and emailservice latency jumped (692ms vs usual 132ms, 588ms vs 101ms) while CPU/throttling are unchanged \u2014 the time is lost waiting on the network path of their shared node worker-02 (192.168.0.53), not in any service's code or configuration; no wiring, policy, quota or node-conditi",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "check_service_wiring",
+      "list_network_policies",
+      "recall",
+      "recall",
+      "describe_pod",
+      "describe_pod",
+      "recall",
+      "recall",
+      "describe_nodes",
+      "get_events",
+      "note"
+     ],
+     "seconds": 39.1,
+     "credits": 1174,
+     "tokens": 57277,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": true,
+     "jra": false,
+     "solved": false,
+     "grounded": 6,
+     "evidence": 6,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_25",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "node/worker-02",
+      "root_cause": "node_network_delay"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "productcatalogservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "productcatalogservice is the slow dependency: its callers (cartservice, checkoutservice) show large latency while their own CPU/throttling are unchanged \u2014 the time is lost waiting on productcatalogservice, which also accounts for 156 caller error lines.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "check_service_wiring",
+      "list_pods",
+      "recall",
+      "recall",
+      "error_summary",
+      "describe_pod",
+      "get_logs",
+      "recall",
+      "recall",
+      "describe_pod",
+      "describe_pod"
+     ],
+     "seconds": 34.4,
+     "credits": 1000,
+     "tokens": 56754,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_10",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "app/redis-cart",
+      "root_cause": "pod_cpu_overload"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "redis-cart",
+      "namespace": "boutique"
+     },
+     "root_cause": "The redis-cart Deployment's CPU limit (200m) is too low for its current load: the pod uses 96m (5.6x its usual 17m) and is CPU-throttled 43% of the time, which slows it down and makes cartservice wait (latency 25 ms vs usual 5 ms).",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "describe_deployment",
+      "rollout_history",
+      "note"
+     ],
+     "seconds": 19.8,
+     "credits": 542,
+     "tokens": 19912,
+     "stopped": ""
+    }
+   ]
+  }
+ }
+}

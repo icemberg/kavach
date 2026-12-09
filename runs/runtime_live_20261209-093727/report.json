@@ -1,0 +1,219 @@
+{
+ "quiet_false_alarms": 0,
+ "attacks": {
+  "token": {
+   "pod": "token-cd6d6b88b-b7fln",
+   "expected": "SensitiveFileRead",
+   "seen": false,
+   "detect_s": 35,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "escalate",
+    "incident",
+    "escalate"
+   ]
+  },
+  "shell": {
+   "pod": "shell-7f79c68d9f-rs9hc",
+   "expected": "ReverseShell",
+   "seen": false,
+   "detect_s": 34,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "escalate",
+    "incident",
+    "escalate"
+   ]
+  },
+  "escape": {
+   "pod": "escape-ddb6bb6b8-4br6j",
+   "expected": "EscapeAttempt",
+   "seen": false,
+   "detect_s": 33,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "escalate",
+    "incident",
+    "escalate"
+   ]
+  },
+  "scan": {
+   "pod": "scan-6c6db4d5c8-tb897",
+   "expected": "AttackTool",
+   "seen": false,
+   "detect_s": 33,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "escalate",
+    "incident",
+    "escalate"
+   ]
+  },
+  "miner": {
+   "pod": "miner-b57697544-g9d2c",
+   "expected": "CryptoMiner",
+   "seen": false,
+   "detect_s": 32,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false,
+   "stages": [
+    "incident",
+    "escalate",
+    "incident",
+    "escalate"
+   ]
+  }
+ },
+ "network_policies": [],
+ "approvals_asked": 0,
+ "log": [
+  {
+   "t": 97,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/token-cd6d6b88b-b7fln"
+  },
+  {
+   "t": 97,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/token-cd6d6b88b-b7fln",
+   "reason": "confidence 0.20 below 0.5"
+  },
+  {
+   "t": 97,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/shell-7f79c68d9f-rs9hc"
+  },
+  {
+   "t": 97,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/shell-7f79c68d9f-rs9hc",
+   "reason": "confidence 0.20 below 0.5"
+  },
+  {
+   "t": 107,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/token-cd6d6b88b-b7fln"
+  },
+  {
+   "t": 107,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/token-cd6d6b88b-b7fln",
+   "reason": "confidence 0.20 below 0.5"
+  },
+  {
+   "t": 107,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/shell-7f79c68d9f-rs9hc"
+  },
+  {
+   "t": 107,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/shell-7f79c68d9f-rs9hc",
+   "reason": "confidence 0.20 below 0.5"
+  },
+  {
+   "t": 118,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/escape-ddb6bb6b8-4br6j"
+  },
+  {
+   "t": 118,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/escape-ddb6bb6b8-4br6j",
+   "reason": "confidence 0.20 below 0.5"
+  },
+  {
+   "t": 118,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/scan-6c6db4d5c8-tb897"
+  },
+  {
+   "t": 118,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/scan-6c6db4d5c8-tb897",
+   "reason": "confidence 0.20 below 0.5"
+  },
+  {
+   "t": 118,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/miner-b57697544-g9d2c"
+  },
+  {
+   "t": 118,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/miner-b57697544-g9d2c",
+   "reason": "confidence 0.20 below 0.5"
+  },
+  {
+   "t": 128,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/escape-ddb6bb6b8-4br6j"
+  },
+  {
+   "t": 128,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/escape-ddb6bb6b8-4br6j",
+   "reason": "confidence 0.20 below 0.5"
+  },
+  {
+   "t": 128,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/scan-6c6db4d5c8-tb897"
+  },
+  {
+   "t": 128,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/scan-6c6db4d5c8-tb897",
+   "reason": "confidence 0.20 below 0.5"
+  },
+  {
+   "t": 128,
+   "phase": "attack",
+   "stage": "incident",
+   "subject": "pod:kv-rt/miner-b57697544-g9d2c"
+  },
+  {
+   "t": 128,
+   "phase": "attack",
+   "stage": "escalate",
+   "subject": "pod:kv-rt/miner-b57697544-g9d2c",
+   "reason": "confidence 0.20 below 0.5"
+  }
+ ]
+}

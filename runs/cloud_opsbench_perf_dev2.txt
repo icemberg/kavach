@@ -1,0 +1,7 @@
+performance_21         no     comp=True  type=False grounded=5/5  33.7s   962cr | app/shippingservice pod_network_delay <- Deployment/shippingservice
+performance_11         SOLVED comp=True  type=True  grounded=5/5  25.2s   724cr | app/shippingservice pod_cpu_overload <- Deployment/shippingservice
+performance_16         no     comp=False type=True  grounded=6/6  35.3s  1045cr | app/emailservice pod_network_delay <- Service/productcatalogservice
+performance_25         no     comp=False type=True  grounded=5/5  33.5s  1005cr | node/worker-02 node_network_delay <- Deployment/productcatalogservice
+performance_10         SOLVED comp=True  type=True  grounded=4/4  18.4s   523cr | app/redis-cart pod_cpu_overload <- Deployment/redis-cart
+== Qwen/Qwen3.8-27B-FP8+structured: solved 2/5, JRA 2, component 3, credits 4259, by category {'performance': [2, 5]}
+wrote D:\kavach\runs\cloud_opsbench_eval_20261209-101024.json

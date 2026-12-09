@@ -17,7 +17,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Deque, Dict, List, Optional, Set
+from typing import Any, Callable, Deque, Dict, List, Optional, Set
 
 from kavach import telemetry
 from kavach.correlation import Correlator, Diagnoser
@@ -144,8 +144,11 @@ class Controller:
         proof_dir: Optional[Path] = None,
         learner=None,
         debts=None,
+        shadow=None,
     ):
         self.mode = mode
+        # Proof in a copy (kavach/shadow.py) before a person approves a pod-template patch; None: off.
+        self.shadow = shadow
         # Proof-gated learning of new fixes from what people do (kavach/learning.py); None: off.
         self.learner = learner
         # Temporary fixes as debt (kavach/fix_debt.py): reviewed later, reverted when no longer needed; None: off.
@@ -600,6 +603,18 @@ class Controller:
                                                          "a person must look at why the fix did not hold"})
             return False
 
+        proof = self._shadow_proof(incident, plan, changes)
+        if proof is not None:
+            if proof["verdict"].startswith("NOT PROVEN: the fix did not"):
+                report.blocked.append(incident.id)
+                self._note_escalated(_watch_key(incident.subject, incident.signals))
+                report.escalated.append(incident.id)
+                self.audit.record("escalate", {"incident": incident.id, "subject": incident.subject.key(),
+                                               "reason": f"{plan.remedy} was tried in a copy first and did not make it "
+                                                         f"healthy: a person must look ({proof['verdict']})"})
+                return False
+            verdicts = [GuardVerdict(True, "shadow_proof", proof["verdict"])] + list(verdicts)
+
         dry_run = self.mode is not Mode.ENFORCE
         autonomy = self.risk.reason(plan.remedy, remedy.risk)
         flagged = [v.reason for v in verdicts if v.allowed and v.reason.startswith("WARNING")]
@@ -607,6 +622,8 @@ class Controller:
             autonomy = f"a safety check raised a warning, so a person decides ({autonomy})"
         if not dry_run and (flagged or self.risk.needs_approval(plan.remedy, remedy.risk)):
             summary = f"{plan.remedy} [{remedy.risk.value}] on {plan.subject.key()}\nwhy: {plan.rationale}\nparams: {plan.params}"
+            if proof is not None:
+                summary += f"\nproof in a copy: {proof['verdict']}"
             approved = self.approval.request(plan, summary)
             self.audit.record("approval", {"incident": incident.id, "remedy": plan.remedy, "approved": approved,
                                            "by": self.approval.who, "autonomy": autonomy,
@@ -765,6 +782,25 @@ class Controller:
         d = self.debts.register(iid, plan, before, after)
         if d is not None:
             self.audit.record("fix_debt", {"incident": iid, "debt": d.id, "what": d.history[-1], "review_at": d.review_at})
+
+    def _shadow_proof(self, incident: Incident, plan: RemedyPlan, changes) -> Optional[Dict[str, Any]]:
+        """Try the fix on a copy of the workload first (kavach/shadow.py). Only for a patch of one Deployment's pod
+        template; any error leaves the normal path (guards, approval, verification) unchanged."""
+        if self.shadow is None:
+            return None
+        from kavach.shadow import applicable
+
+        if not applicable(plan.remedy, changes):
+            return None
+        c = changes[0]
+        try:
+            proof = self.shadow.run(c.namespace, c.name, c.spec)
+        except Exception as e:  # noqa: BLE001 - the proof is extra evidence, never a reason to crash the loop
+            proof = {"verdict": f"NOT RUN: {type(e).__name__}: {str(e)[:160]}"}
+        self.audit.record("shadow_proof", {"incident": incident.id, "remedy": plan.remedy, "deployment":
+                                           f"{c.namespace}/{c.name}", "verdict": proof.get("verdict"),
+                                           "control": proof.get("control"), "candidate": proof.get("candidate")})
+        return proof
 
     def review_debts(self, report) -> None:
         """Propose reverts of temporary fixes that are no longer needed (called once per tick)."""

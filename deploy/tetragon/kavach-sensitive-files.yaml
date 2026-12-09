@@ -1,0 +1,31 @@
+# Tetragon TracingPolicy for Kavach's runtime sensor (kavach/detectors/runtime.py): report READS of secret files.
+# Without a policy like this one Tetragon reports only process starts, and SensitiveFileRead can never fire.
+# Load it as a TracingPolicy (kubectl apply -f), or, where the TracingPolicy CRD cannot be installed, from the
+# agent's policy directory (values.yaml in this folder).
+apiVersion: cilium.io/v1alpha1
+kind: TracingPolicy
+metadata:
+  name: kavach-sensitive-files
+spec:
+  kprobes:
+  - call: "security_file_permission"
+    syscall: false
+    args:
+    - index: 0
+      type: "file"
+    - index: 1
+      type: "int"
+    selectors:
+    - matchArgs:
+      - index: 0
+        operator: "Prefix"
+        values:
+        - "/etc/shadow"
+        - "/etc/sudoers"
+        - "/root/.ssh/"
+        - "/var/run/secrets/kubernetes.io/serviceaccount/"
+        - "/run/secrets/kubernetes.io/serviceaccount/"
+      - index: 1
+        operator: "Equal"
+        values:
+        - "4"   # MAY_READ

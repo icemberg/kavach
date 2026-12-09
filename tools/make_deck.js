@@ -439,15 +439,15 @@ pres.addSection({ title: "Results and next steps" });
     rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
   txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. On 40 public cases it was never tuned on, the investigator solves ${b.solved} (24 before agentic memory and the source tools); it finds code defects in the source, with the function and the line.`,
     0.6, 4.6, 12.1, 0.8, { size: 16, color: MUTED });
-  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33-§34", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
+  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33-§35", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
 }
 {
   const s = slide("Results and next steps", "Next steps", "What we build next",
-    "Four next steps, in this order. They are plans, not results: each one will be measured the same way as everything else in this deck, and reported only with its run files.");
-  const next = [["1", "The runtime sensor, live", "The Tetragon sensor is built and unit-tested: next, a live run with real escape and token-read attempts."],
-    ["2", "Follow latency across nodes", "Performance faults are 1/5: the views show which services are slow, not the network path between nodes."],
-    ["3", "More fixes to learn", "Learned fixes work for quotas today. Next: limit ranges, probe ports and Service selectors, each with its own live check."],
-    ["4", "Try it online", "The console preview as a hosted page, so anyone can try it without Docker."]];
+    "Four next steps, from the weaknesses we found against other tools. They are plans, not results: each one will be measured the same way as everything else in this deck, and reported only with its run files.");
+  const next = [["1", "Traffic in the proof copy", "A proof in a copy shows readiness, not latency or errors: mirror live requests to both copies and compare them."],
+    ["2", "Metric history for the investigator", "Today it reads Kubernetes and the source: add Prometheus range queries and traces, read-only."],
+    ["3", "Follow latency across nodes", "Performance faults are 2/5: the views show which services are slow, not the network path between nodes."],
+    ["4", "Link incidents to deploys", "Read Argo CD and Flux sync events in the incident window, next to the source diff."]];
   next.forEach(([n, h, p], i) => {
     const x = 0.6 + (i % 2) * 6.15, y = 1.9 + Math.floor(i / 2) * 2.3;
     card(s, x, y, 5.95, 2.1);

@@ -1,0 +1,90 @@
+--- quiet period: 6 ticks, no attack
+--- attack token in token-cd6d6b88b-vnlcc
+--- attack shell in shell-7f79c68d9f-777lk
+--- attack escape in escape-ddb6bb6b8-65qp2
+--- attack scan in scan-6c6db4d5c8-m2gqk
+--- attack miner in miner-b57697544-2chmd
+{"t": 98, "phase": "attack", "stage": "incident", "subject": "pod:kv-rt/token-cd6d6b88b-vnlcc"}
+{"t": 98, "phase": "attack", "stage": "guards", "remedy": "isolate_pod"}
+{"t": 98, "phase": "attack", "stage": "approval", "remedy": "isolate_pod", "approved": true}
+{"t": 98, "phase": "attack", "stage": "execute", "remedy": "isolate_pod"}
+{"t": 98, "phase": "attack", "stage": "verify_immediate", "passed": true}
+{"t": 98, "phase": "attack", "stage": "incident", "subject": "pod:kv-rt/shell-7f79c68d9f-777lk"}
+{"t": 98, "phase": "attack", "stage": "guards", "remedy": "isolate_pod"}
+{"t": 98, "phase": "attack", "stage": "approval", "remedy": "isolate_pod", "approved": true}
+{"t": 98, "phase": "attack", "stage": "execute", "remedy": "isolate_pod"}
+{"t": 98, "phase": "attack", "stage": "verify_immediate", "passed": true}
+{"t": 119, "phase": "attack", "stage": "incident", "subject": "pod:kv-rt/escape-ddb6bb6b8-65qp2"}
+{"t": 119, "phase": "attack", "stage": "guards", "remedy": "isolate_pod"}
+{"t": 119, "phase": "attack", "stage": "approval", "remedy": "isolate_pod", "approved": true}
+{"t": 119, "phase": "attack", "stage": "execute", "remedy": "isolate_pod"}
+{"t": 119, "phase": "attack", "stage": "verify_immediate", "passed": true}
+{"t": 119, "phase": "attack", "stage": "incident", "subject": "pod:kv-rt/scan-6c6db4d5c8-m2gqk"}
+{"t": 119, "phase": "attack", "stage": "guards", "remedy": "isolate_pod"}
+{"t": 119, "phase": "attack", "stage": "approval", "remedy": "isolate_pod", "approved": true}
+{"t": 119, "phase": "attack", "stage": "execute", "remedy": "isolate_pod"}
+{"t": 119, "phase": "attack", "stage": "verify_immediate", "passed": true}
+{"t": 119, "phase": "attack", "stage": "incident", "subject": "pod:kv-rt/miner-b57697544-2chmd"}
+{"t": 119, "phase": "attack", "stage": "guards", "remedy": "isolate_pod"}
+{"t": 119, "phase": "attack", "stage": "approval", "remedy": "isolate_pod", "approved": true}
+{"t": 119, "phase": "attack", "stage": "execute", "remedy": "isolate_pod"}
+{"t": 119, "phase": "attack", "stage": "verify_immediate", "passed": true}
+{"t": 129, "phase": "attack", "stage": "verify_eventual", "passed": true}
+{"t": 129, "phase": "attack", "stage": "verify_eventual", "passed": true}
+{"t": 150, "phase": "attack", "stage": "verify_eventual", "passed": true}
+{"t": 150, "phase": "attack", "stage": "verify_eventual", "passed": true}
+{"t": 150, "phase": "attack", "stage": "verify_eventual", "passed": true}
+{
+ "quiet_false_alarms": 0,
+ "attacks": {
+  "token": {
+   "expected": "SensitiveFileRead",
+   "seen": false,
+   "detect_s": 35,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false
+  },
+  "shell": {
+   "expected": "ReverseShell",
+   "seen": false,
+   "detect_s": 35,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false
+  },
+  "escape": {
+   "expected": "EscapeAttempt",
+   "seen": false,
+   "detect_s": 34,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false
+  },
+  "scan": {
+   "expected": "AttackTool",
+   "seen": false,
+   "detect_s": 34,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false
+  },
+  "miner": {
+   "expected": "CryptoMiner",
+   "seen": false,
+   "detect_s": 34,
+   "remedy": null,
+   "applied": false,
+   "verified": false,
+   "rolled_back": false
+  }
+ },
+ "network_policies": [
+  "networkpolicy.networking.k8s.io/kavach-quarantine"
+ ]
+}
+wrote D:\kavach\runs\runtime_live_20261209-094437\report.json

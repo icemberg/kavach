@@ -19,6 +19,8 @@ ATTACK_LABELS = ("PortScan", "DDoS", "ICMPFlood", "FailedConnectionFanout", "Syn
 # Detector labels that name an attack type directly (no model guess needed). The service contract
 # flags a pod that talks to destinations or ports it never used: lateral movement (live: section 11).
 ATTACK_ALIASES = {"ContractViolation": "LateralMovement"}
+RUNTIME_LABELS = ("SensitiveFileRead", "EscapeAttempt", "ReverseShell", "AttackTool", "CryptoMiner")
+INFERENCE_LABELS = ("QueueBacklog", "KVCacheSaturated", "Preempting", "GPUOutOfMemory", "ModelLoadFailure")
 # Descriptive, clearly distinct labels: the SIE classify example shows overlapping
 # short labels confuse GLiClass.
 SIE_CATEGORIES = (
@@ -139,6 +141,20 @@ class Diagnoser:
     def diagnose(self, inc: Incident) -> Diagnosis:
         anomalous = [s for s in inc.signals if s.is_anomaly]
         domains = {s.domain for s in anomalous}
+        # Rules that name the process or the metric (runtime sensor, inference servers) are high precision: their
+        # own category and full confidence. Found live (2026-12-09): runtime alarms went through the network-attack
+        # branch, which does not know their labels, got confidence 0.20, and every one went to a person unplanned.
+        runtime = [s for s in anomalous if s.label in RUNTIME_LABELS]
+        inference = [s for s in anomalous if s.label in INFERENCE_LABELS]
+        if runtime:
+            s = runtime[0]
+            ev = s.evidence
+            why = (f"{s.label}: {ev.get('meaning', '')} (process {ev.get('binary', '?')}"
+                   + (f", file {ev['path']}" if ev.get("path") else "") + ")")
+            return Diagnosis(inc.id, "runtime_threat", s.label, 1.0, why, self._runbook(inc, "runtime_threat", s.label))
+        if inference:
+            why = "; ".join(f"{s.label}: {s.evidence.get('meaning', '')}" for s in inference)
+            return Diagnosis(inc.id, "inference_overload", None, 1.0, why, self._runbook(inc, "inference_overload", None))
         if Domain.NETWORK in domains:
             category, attack, conf, why = self._network(inc, anomalous)
         elif any(s.label == "DependencyUnreachable" for s in anomalous):

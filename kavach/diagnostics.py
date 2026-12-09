@@ -141,7 +141,8 @@ def node_health(nodes: List[Dict[str, Any]], system_pods: List[Dict[str, Any]],
     return {"problems": problems or ["no node problem found"], "control_plane": cp, "nodes": rows}
 
 
-def resource_usage(pods: List[Dict[str, Any]], near: float = 0.9) -> Dict[str, Any]:
+def resource_usage(pods: List[Dict[str, Any]], near: float = 0.9,
+                   pod_nodes: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """pods: {pod, cpu_m, cpu_request_m, cpu_limit_m, mem_mi, mem_limit_mi, latency_ms?, latency_base_ms?,
     errors_per_min?} (any field may be missing)."""
     problems, rows = [], []
@@ -181,7 +182,20 @@ def resource_usage(pods: List[Dict[str, Any]], near: float = 0.9) -> Dict[str, A
             problems += [f"{p['pod']}: {f}" for f in flags]
         rows.append(row)
     rows.sort(key=lambda r: (-len(r.get("problems", [])), -(r.get("cpu_of_limit") or 0)))
-    return {"problems": problems or ["no resource problem found"], "pods": rows[:20]}
+    out = {"problems": problems or ["no resource problem found"], "pods": rows[:20]}
+    # One node's network losing packets: its retransmissions rise far more than the others' (found on the public
+    # benchmark, 2026-12-09: all four nodes were "rising", worker-02 by 1.8/s, the others by at most 0.12/s).
+    rise = sorted(((p.get("tcp_retransmits", 0) - p.get("tcp_retransmits_base", 0), p["pod"]) for p in pods
+                   if p.get("tcp_retransmits") is not None and p.get("tcp_retransmits_base") is not None), reverse=True)
+    # Only a node that hosts a degraded service is named: the control-plane node's retransmissions also rose in two
+    # cases where no service on it was affected (a CPU overload and a code defect).
+    degraded_on = {pod_nodes.get(r["pod"]) for r in rows if r.get("problems")} if pod_nodes else set()
+    if (rise and rise[0][0] >= 0.5 and rise[0][1] in degraded_on
+            and (len(rise) == 1 or rise[0][0] >= 5 * max(rise[1][0], 0.02))):
+        out["retransmit_leader"] = rise[0][1]
+        out["problems"].insert(0, f"{rise[0][1]}: TCP retransmissions rose by {rise[0][0]:.2f}/s, the next by at most "
+                                  f"{max(rise[1][0], 0) if len(rise) > 1 else 0:.2f}/s: packet loss on this node's network")
+    return out
 
 
 def error_summary(logs: Dict[str, str], service_of=None, per_service: int = 3) -> Dict[str, Any]:
@@ -229,7 +243,10 @@ def latency_origin(usage: Dict[str, Any], deps: Dict[str, List[str]], pod_nodes:
     wait for it are symptoms. When the degraded services share one node, or a node retransmits, that node is named."""
     flagged = {r["pod"]: r.get("problems", []) for r in usage.get("pods", []) if r.get("problems")}
     nodes_bad = [n for n, p in flagged.items() if any("retransmissions" in x for x in p)]
-    services = {s: p for s, p in flagged.items() if s not in nodes_bad}
+    if usage.get("retransmit_leader"):  # one node stands out: only it is named
+        nodes_bad = [usage["retransmit_leader"]]
+    retrans = {n for n, p in flagged.items() if any("retransmissions" in x for x in p)}
+    services = {s: p for s, p in flagged.items() if s not in retrans}
     origins, symptoms = [], []
     for s, problems in services.items():
         down = [d for d in deps.get(s, []) if d in services]

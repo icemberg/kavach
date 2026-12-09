@@ -4,10 +4,13 @@ Hubble sees connections; it cannot see a shell spawned inside a pod, a read of /
 miner. Tetragon reports those from the kernel. High-precision rules only (each one names the process and the pod):
 
   SensitiveFileRead   a process reads /etc/shadow, /etc/sudoers, SSH keys, or the service-account token while it is
-                      not the workload's own program
+                      not the workload's own program (not in the container's init tree, or a shell tool such as cat):
+                      from a file-read event that names the pod, or from the path in a started process's arguments
   EscapeAttempt       nsenter, unshare, chroot, mount, insmod/modprobe, or arguments with /proc/1/root or
                       /var/run/docker.sock: the classic ways out of a container
-  ReverseShell        nc/ncat/socat/telnet, or "/dev/tcp/" and "-i" shells in the arguments: a shell sent outward
+  ReverseShell        nc/ncat/socat with a program to run (-e, -c, --exec, exec:), "/dev/tcp/" or an interactive
+                      shell ("sh -i") in the arguments: a shell sent outward. A plain port check ("nc -z") is not one
+                      (found live, 2026-12-09: the shop's health check ran "nc -z" 109 times in 10 minutes)
   AttackTool          nmap, masscan, hydra, sqlmap and similar inside a workload
   CryptoMiner         xmrig, minerd, or "stratum+tcp" in the arguments
 
@@ -25,7 +28,13 @@ from typing import Any, Dict, List, Optional, Sequence
 from kavach.detectors.base import Detector
 from kavach.domain.models import Domain, Signal, Subject, SubjectKind
 
-SENSITIVE = ("/etc/shadow", "/etc/sudoers", "/root/.ssh/", "/.ssh/id_", "/var/run/secrets/kubernetes.io/serviceaccount/token")
+# The token is a symlink (..data/token), and the kernel may report the kubelet's host path
+# (/var/lib/kubelet/pods/<uid>/volumes/kubernetes.io~projected/kube-api-access-x/..2026_12_09.../token): both forms match.
+SENSITIVE = re.compile(r"/etc/shadow\b|/etc/sudoers\b|/root/\.ssh/|/\.ssh/id_|/secrets/kubernetes\.io/serviceaccount/"
+                       r"(\.\.[^/]+/)?token\b|kube-api-access-[^/]+/(\.\.[^/]+/)?token\b")
+SHELL_TOOLS = {"cat", "head", "tail", "less", "more", "base64", "xxd", "od", "cp", "dd", "sh", "bash", "ash", "dash", "zsh",
+               "curl", "wget", "strings", "grep", "awk", "sed", "tar", "python", "python3", "perl"}
+SHELL_EXEC = re.compile(r"(^|\s)-(e|c)\s|--(sh-)?exec\b|\bexec:|\bsystem:")
 ESCAPE_BIN = {"nsenter", "unshare", "chroot", "mount", "insmod", "modprobe", "setcap", "capsh"}
 ESCAPE_ARGS = ("/proc/1/root", "/var/run/docker.sock", "/run/containerd/containerd.sock", "release_agent")
 SHELL_OUT_BIN = {"nc", "ncat", "netcat", "socat", "telnet"}
@@ -44,6 +53,7 @@ class RuntimeEvent:
     parent: str = ""
     path: str = ""       # file events
     workload_binary: str = ""  # the container's first program, when known
+    in_init_tree: bool = False  # Tetragon: part of the container's own process tree (not started by `kubectl exec`)
 
 
 @dataclass(frozen=True)
@@ -73,9 +83,11 @@ def parse(line: str) -> Optional[RuntimeEvent]:
                 break
         if not path:
             return None
+    init = bool(proc.get("in_init_tree")) or "inInitTree" in str(proc.get("flags", ""))
     return RuntimeEvent("file" if path else "exec", pod.get("namespace", ""), pod["name"],
                         (pod.get("container") or {}).get("name", ""), proc.get("binary", ""),
-                        str(proc.get("arguments", ""))[:300], (body.get("parent") or {}).get("binary", ""), path)
+                        str(proc.get("arguments", ""))[:300], (body.get("parent") or {}).get("binary", ""), path,
+                        in_init_tree=init)
 
 
 class TetragonSource:
@@ -91,21 +103,29 @@ class TetragonSource:
         return [ev for ev in (parse(line) for line in out.stdout.splitlines()) if ev is not None]
 
 
+def _foreign(ev: RuntimeEvent, name: str) -> bool:
+    """Not the workload's own program: started from outside the container's init tree (kubectl exec, an injected
+    process), or a shell tool. The app's own client library reads its token all the time; that is not an alarm."""
+    own = ev.workload_binary.rsplit("/", 1)[-1] if ev.workload_binary else ""
+    return (not ev.in_init_tree or name in SHELL_TOOLS) and name != own
+
+
 def classify(ev: RuntimeEvent) -> Optional[str]:
     name = ev.binary.rsplit("/", 1)[-1]
     args = ev.arguments
     if ev.kind == "file":
-        if any(ev.path.startswith(s) or s in ev.path for s in SENSITIVE) and name != ev.workload_binary.rsplit("/", 1)[-1]:
-            return "SensitiveFileRead"
-        return None
+        return "SensitiveFileRead" if SENSITIVE.search(ev.path) and _foreign(ev, name) else None
     if name in MINER_BIN or "stratum+tcp" in args:
         return "CryptoMiner"
     if name in ESCAPE_BIN or any(a in args for a in ESCAPE_ARGS):
         return "EscapeAttempt"
-    if name in SHELL_OUT_BIN or "/dev/tcp/" in args or re.search(r"\b(sh|bash)\s+-i\b", args):
+    if ((name in SHELL_OUT_BIN and SHELL_EXEC.search(args)) or "/dev/tcp/" in args
+            or re.search(r"\b(sh|bash)\s+-i\b", args)):
         return "ReverseShell"
     if name in ATTACK_BIN:
         return "AttackTool"
+    if SENSITIVE.search(args) and _foreign(ev, name):
+        return "SensitiveFileRead"
     return None
 
 

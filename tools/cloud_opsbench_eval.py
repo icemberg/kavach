@@ -292,7 +292,10 @@ def _wide_views(f: dict, case_dir: Path, ns: str, s: dict, logs: dict) -> None:
                "ready": str(r.get("READY", "")).split("/")[0] == str(r.get("READY", "")).split("/")[-1]}
               for r in _table(s.get("kubectl get pods -n kube-system", ""))]
     f["node_health"] = {"": dg.node_health(_nodes(s), system, node_services)}
-    usage = dg.resource_usage(_metrics_rows(case_dir))
+    nodes = {}
+    for p in _pods(s, ns):
+        nodes.setdefault((p["labels"] or {}).get("app") or p["name"], p.get("node", ""))
+    usage = dg.resource_usage(_metrics_rows(case_dir), pod_nodes=nodes)
     f["resource_usage"] = {ns: usage}
     text_logs = {svc: "\n".join(map(str, v)) if isinstance(v, list) else str(v) for svc, v in logs.items()}
     errors = dg.error_summary(text_logs, service_of=lambda x: x)
@@ -309,9 +312,6 @@ def _wide_views(f: dict, case_dir: Path, ns: str, s: dict, logs: dict) -> None:
             down = re.search(r"\[Downstream \(Calls\)\]:\s*\n(.*?)(?:\n\[|\Z)", str(v), re.S)
             deps[svc] = [x.strip(" -*") for x in (down.group(1) if down else "").splitlines()
                          if x.strip() and not x.strip().startswith("(None")]
-    nodes = {}
-    for p in _pods(s, ns):
-        nodes.setdefault((p["labels"] or {}).get("app") or p["name"], p.get("node", ""))
     view = dg.latency_origin(usage, deps, nodes)
     view["calls"] = deps
     f["service_dependencies"] = {ns: view}

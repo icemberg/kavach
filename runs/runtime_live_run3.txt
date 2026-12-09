@@ -1,0 +1,90 @@
+--- quiet period: 6 ticks, no attack
+--- attack token in token-cd6d6b88b-p2tmp
+--- attack shell in shell-7f79c68d9f-8wm4v
+--- attack escape in escape-ddb6bb6b8-h6v4t
+--- attack scan in scan-6c6db4d5c8-cgbsq
+--- attack miner in miner-b57697544-wmrlb
+{"t": 99, "phase": "attack", "stage": "incident", "incident": "f2e2e847a729", "subject": "pod:kv-rt/token-cd6d6b88b-p2tmp", "diagnosis": {"incident_id": "f2e2e847a729", "category": "runtime_threat", "attack_type": "SensitiveFileRead", "conf
+{"t": 99, "phase": "attack", "stage": "guards", "incident": "f2e2e847a729", "remedy": "isolate_pod"}
+{"t": 99, "phase": "attack", "stage": "approval", "incident": "f2e2e847a729", "remedy": "isolate_pod", "approved": true}
+{"t": 99, "phase": "attack", "stage": "execute", "incident": "f2e2e847a729", "remedy": "isolate_pod"}
+{"t": 99, "phase": "attack", "stage": "verify_immediate", "incident": "f2e2e847a729", "passed": true}
+{"t": 99, "phase": "attack", "stage": "incident", "incident": "667a8cfd5d44", "subject": "pod:kv-rt/shell-7f79c68d9f-8wm4v", "diagnosis": {"incident_id": "667a8cfd5d44", "category": "runtime_threat", "attack_type": "ReverseShell", "confiden
+{"t": 99, "phase": "attack", "stage": "guards", "incident": "667a8cfd5d44", "remedy": "isolate_pod"}
+{"t": 99, "phase": "attack", "stage": "approval", "incident": "667a8cfd5d44", "remedy": "isolate_pod", "approved": true}
+{"t": 99, "phase": "attack", "stage": "execute", "incident": "667a8cfd5d44", "remedy": "isolate_pod"}
+{"t": 99, "phase": "attack", "stage": "verify_immediate", "incident": "667a8cfd5d44", "passed": true}
+{"t": 121, "phase": "attack", "stage": "incident", "incident": "04061e1d34e8", "subject": "pod:kv-rt/escape-ddb6bb6b8-h6v4t", "diagnosis": {"incident_id": "04061e1d34e8", "category": "runtime_threat", "attack_type": "EscapeAttempt", "confid
+{"t": 121, "phase": "attack", "stage": "guards", "incident": "04061e1d34e8", "remedy": "isolate_pod"}
+{"t": 121, "phase": "attack", "stage": "approval", "incident": "04061e1d34e8", "remedy": "isolate_pod", "approved": true}
+{"t": 121, "phase": "attack", "stage": "execute", "incident": "04061e1d34e8", "remedy": "isolate_pod"}
+{"t": 121, "phase": "attack", "stage": "verify_immediate", "incident": "04061e1d34e8", "passed": true}
+{"t": 121, "phase": "attack", "stage": "incident", "incident": "18fc6dfdfe5b", "subject": "pod:kv-rt/scan-6c6db4d5c8-cgbsq", "diagnosis": {"incident_id": "18fc6dfdfe5b", "category": "runtime_threat", "attack_type": "AttackTool", "confidence
+{"t": 121, "phase": "attack", "stage": "guards", "incident": "18fc6dfdfe5b", "remedy": "isolate_pod"}
+{"t": 121, "phase": "attack", "stage": "approval", "incident": "18fc6dfdfe5b", "remedy": "isolate_pod", "approved": true}
+{"t": 121, "phase": "attack", "stage": "execute", "incident": "18fc6dfdfe5b", "remedy": "isolate_pod"}
+{"t": 121, "phase": "attack", "stage": "verify_immediate", "incident": "18fc6dfdfe5b", "passed": true}
+{"t": 121, "phase": "attack", "stage": "incident", "incident": "be62eb8085fe", "subject": "pod:kv-rt/miner-b57697544-wmrlb", "diagnosis": {"incident_id": "be62eb8085fe", "category": "runtime_threat", "attack_type": "CryptoMiner", "confidenc
+{"t": 121, "phase": "attack", "stage": "guards", "incident": "be62eb8085fe", "remedy": "isolate_pod"}
+{"t": 121, "phase": "attack", "stage": "approval", "incident": "be62eb8085fe", "remedy": "isolate_pod", "approved": true}
+{"t": 121, "phase": "attack", "stage": "execute", "incident": "be62eb8085fe", "remedy": "isolate_pod"}
+{"t": 121, "phase": "attack", "stage": "verify_immediate", "incident": "be62eb8085fe", "passed": true}
+{"t": 131, "phase": "attack", "stage": "verify_eventual", "incident": "f2e2e847a729", "passed": true}
+{"t": 131, "phase": "attack", "stage": "verify_eventual", "incident": "667a8cfd5d44", "passed": true}
+{"t": 152, "phase": "attack", "stage": "verify_eventual", "incident": "04061e1d34e8", "passed": true}
+{"t": 152, "phase": "attack", "stage": "verify_eventual", "incident": "18fc6dfdfe5b", "passed": true}
+{"t": 152, "phase": "attack", "stage": "verify_eventual", "incident": "be62eb8085fe", "passed": true}
+{
+ "quiet_false_alarms": 0,
+ "attacks": {
+  "token": {
+   "expected": "SensitiveFileRead",
+   "seen": true,
+   "detect_s": 36,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false
+  },
+  "shell": {
+   "expected": "ReverseShell",
+   "seen": true,
+   "detect_s": 35,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false
+  },
+  "escape": {
+   "expected": "EscapeAttempt",
+   "seen": true,
+   "detect_s": 35,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false
+  },
+  "scan": {
+   "expected": "AttackTool",
+   "seen": true,
+   "detect_s": 35,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false
+  },
+  "miner": {
+   "expected": "CryptoMiner",
+   "seen": true,
+   "detect_s": 34,
+   "remedy": "isolate_pod",
+   "applied": true,
+   "verified": true,
+   "rolled_back": false
+  }
+ },
+ "network_policies": [
+  "networkpolicy.networking.k8s.io/kavach-quarantine"
+ ]
+}
+wrote D:\kavach\runs\runtime_live_20261209-094947\report.json

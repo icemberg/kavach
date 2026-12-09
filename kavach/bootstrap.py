@@ -85,6 +85,10 @@ class Settings:
     # AI inference servers to watch: [{"namespace": "ai", "workload": "vllm", "url": "http://vllm.ai:8000/metrics"}]
     inference_targets: List[Dict[str, str]] = field(default_factory=list)
     # Temporary fixes as debt (kavach/fix_debt.py): reviewed after this many hours; 0 = off.
+    # Proof in a copy (kavach/shadow.py): before approval, a pod-template patch is tried on a copy of the
+    # Deployment in a temporary namespace, next to an unchanged copy. Off by default: it adds up to shadow_wait_s.
+    shadow_proof: bool = False
+    shadow_wait_s: float = 120.0
     fix_debt_review_hours: float = 24.0
     fix_debts: str = str(DATA / "fix_debts.json")
     learned_fixes: str = str(DATA / "learned_fixes.json")
@@ -402,6 +406,7 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
         max_investigations_per_hour=settings.investigations_per_hour,
         learner=_learner(settings),
         debts=_debts(settings),
+        shadow=_shadow(settings, cluster),
     )
     controller.quarantine_grace_s = settings.quarantine_grace_s
     reader = getattr(controller.investigator, "reader", None)
@@ -411,6 +416,15 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
     controller.proof_signer = build_proof_signer(settings)
     holder["c"] = controller
     return controller
+
+
+def _shadow(settings: Settings, cluster):
+    if not settings.shadow_proof:
+        return None
+    from kavach.shadow import ShadowProof
+
+    return ShadowProof(context=getattr(cluster, "context", None), wait_s=settings.shadow_wait_s,
+                       in_cluster=bool(getattr(cluster, "in_cluster", False)))
 
 
 def _debts(settings: Settings):

@@ -1,0 +1,264 @@
+{
+ "benchmark": "Cloud-OpsBench (OnlineBoutique slice)",
+ "slice_name": "slice_test",
+ "slice": {
+  "seed": 8,
+  "per_category": 5,
+  "excluded": "slice",
+  "cases": [
+   "benchmark/boutique/admission/24",
+   "benchmark/boutique/admission/34",
+   "benchmark/boutique/admission/35",
+   "benchmark/boutique/admission/19",
+   "benchmark/boutique/admission/22",
+   "benchmark/boutique/codedefect/96",
+   "benchmark/boutique/codedefect/14",
+   "benchmark/boutique/codedefect/2",
+   "benchmark/boutique/codedefect/27",
+   "benchmark/boutique/codedefect/4",
+   "benchmark/boutique/infrastructure/7",
+   "benchmark/boutique/infrastructure/25",
+   "benchmark/boutique/infrastructure/36",
+   "benchmark/boutique/infrastructure/10",
+   "benchmark/boutique/infrastructure/40",
+   "benchmark/boutique/performance/28",
+   "benchmark/boutique/performance/27",
+   "benchmark/boutique/performance/24",
+   "benchmark/boutique/performance/4",
+   "benchmark/boutique/performance/18",
+   "benchmark/boutique/runtime/34",
+   "benchmark/boutique/runtime/14",
+   "benchmark/boutique/runtime/4",
+   "benchmark/boutique/runtime/24",
+   "benchmark/boutique/runtime/10",
+   "benchmark/boutique/scheduling/162",
+   "benchmark/boutique/scheduling/74",
+   "benchmark/boutique/scheduling/48",
+   "benchmark/boutique/scheduling/63",
+   "benchmark/boutique/scheduling/40",
+   "benchmark/boutique/service/7",
+   "benchmark/boutique/service/18",
+   "benchmark/boutique/service/52",
+   "benchmark/boutique/service/28",
+   "benchmark/boutique/service/16",
+   "benchmark/boutique/startup/61",
+   "benchmark/boutique/startup/13",
+   "benchmark/boutique/startup/34",
+   "benchmark/boutique/startup/5",
+   "benchmark/boutique/startup/62"
+  ]
+ },
+ "max_steps": 8,
+ "models": {
+  "Qwen/Qwen3.8-27B-FP8+structured": {
+   "solved": 2,
+   "jra": 2,
+   "component_ok": 2,
+   "of": 5,
+   "credits": 3963,
+   "by_category": {
+    "performance": [
+     2,
+     5
+    ]
+   },
+   "rows": [
+    {
+     "component_ok": false,
+     "type_ok": false,
+     "jra": false,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_28",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "node/worker-02",
+      "root_cause": "node_network_packet_loss"
+     },
+     "culprit": {
+      "kind": "namespace",
+      "name": "boutique",
+      "namespace": "boutique"
+     },
+     "root_cause": "Could not identify the root cause of the increased service latency in namespace boutique: all cluster-level checks (service wiring, node health, resource usage, error summary, pod status) reported no problems and no slowness origin.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "check_service_wiring",
+      "list_pods",
+      "recall",
+      "recall",
+      "recall",
+      "recall",
+      "note",
+      "rollout_history",
+      "rollout_history",
+      "list_source_files"
+     ],
+     "seconds": 34.9,
+     "credits": 1117,
+     "tokens": 55693,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 2,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_27",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "node/worker-02",
+      "root_cause": "node_network_packet_loss"
+     },
+     "culprit": {
+      "kind": "Node",
+      "name": "worker-02",
+      "namespace": "None"
+     },
+     "root_cause": "Node worker-02's network is degrading (TCP retransmissions 2.08/s vs usual 0.27/s, rising +1.81/s = packet loss), so every pod scheduled on it (adservice, checkoutservice, recommendationservice) loses time waiting on the network, raising their latency while CPU/throttling stay unchanged.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "note"
+     ],
+     "seconds": 21.7,
+     "credits": 452,
+     "tokens": 14749,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": true,
+     "jra": false,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_24",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "node/worker-02",
+      "root_cause": "node_network_delay"
+     },
+     "culprit": {
+      "kind": "namespace",
+      "name": "boutique",
+      "namespace": "boutique"
+     },
+     "root_cause": "The alarm reports increased service latency in boutique, but all cluster-level checks (service wiring, node health, resource usage, error summary, and the dependency graph) found no slowness origin, no failing endpoints, no throttling or pressure, and no errors \u2014 so the root cause could not be ident",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "check_service_wiring",
+      "get_logs",
+      "recall",
+      "recall",
+      "recall",
+      "recall",
+      "get_logs",
+      "list_pods",
+      "get_logs"
+     ],
+     "seconds": 32.4,
+     "credits": 879,
+     "tokens": 55366,
+     "stopped": ""
+    },
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "jra": true,
+     "solved": true,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_4",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "app/currencyservice",
+      "root_cause": "pod_cpu_overload"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "currencyservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "currencyservice's CPU limit (200m) is too low for its current load (~115m used), so the pod is throttled 70% of the time, inflating its latency from ~4ms to ~49ms; checkoutservice and frontend are slow only because they wait on currencyservice.",
+     "tools": [
+      "service_dependencies",
+      "node_health",
+      "resource_usage",
+      "describe_deployment",
+      "rollout_history",
+      "note"
+     ],
+     "seconds": 19.4,
+     "credits": 531,
+     "tokens": 19823,
+     "stopped": ""
+    },
+    {
+     "component_ok": false,
+     "type_ok": true,
+     "jra": false,
+     "solved": false,
+     "grounded": 5,
+     "evidence": 5,
+     "unsure": true,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured",
+     "case": "performance_18",
+     "category": "performance",
+     "label": {
+      "fault_taxonomy": "Performance_Fault",
+      "fault_object": "app/paymentservice",
+      "root_cause": "pod_network_delay"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "shippingservice",
+      "namespace": "boutique"
+     },
+     "root_cause": "The shippingservice pod (shippingservice-674c8c548d-dd4jw) on node worker-02 is degraded \u2014 its logs show repeated invalid-value errors and callers' error lines name 'shipping' (104 lines) \u2014 so checkoutservice and frontend spend their time waiting on it, producing the observed latency spike (checkout",
+     "tools": [
+      "check_service_wiring",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "service_dependencies",
+      "describe_nodes",
+      "recall",
+      "recall",
+      "list_pods",
+      "describe_pod",
+      "get_logs",
+      "recall",
+      "recall"
+     ],
+     "seconds": 35.9,
+     "credits": 984,
+     "tokens": 56248,
+     "stopped": ""
+    }
+   ]
+  }
+ }
+}

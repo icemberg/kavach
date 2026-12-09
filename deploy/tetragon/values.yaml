@@ -1,0 +1,20 @@
+# Helm values for Tetragon with Kavach (tested with chart cilium/tetragon 1.8.0 on Kubernetes 1.30, 2026-12-09).
+#   kubectl -n kube-system create configmap kavach-tetragon-policy --from-file=kavach-sensitive-files.yaml
+#   helm install tetragon cilium/tetragon -n kube-system -f values.yaml
+# On Kubernetes 1.30 the operator cannot register the 1.8.0 TracingPolicy CRD (its validation rules need a newer API
+# server), so the operator is off and the policy is loaded from the agent's policy directory instead.
+# The file is mounted with subPath: a whole ConfigMap volume also holds a "..data" folder with a second copy, and the
+# agent then loads the policy twice and stops ("a sensor collection with the key already exists", seen 2026-12-09).
+# With a newer API server: keep the operator on and `kubectl apply -f kavach-sensitive-files.yaml`.
+tetragonOperator:
+  enabled: false
+extraVolumes:
+- name: kavach-policy
+  configMap:
+    name: kavach-tetragon-policy
+tetragon:
+  extraVolumeMounts:
+  - name: kavach-policy
+    mountPath: /etc/tetragon/tetragon.tp.d/kavach-sensitive-files.yaml
+    subPath: kavach-sensitive-files.yaml
+    readOnly: true
