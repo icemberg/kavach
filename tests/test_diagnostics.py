@@ -166,3 +166,11 @@ def test_one_node_whose_retransmissions_stand_out_is_named_alone():
                            {"pod": "svc", "latency_ms": 90, "latency_base_ms": 10}], pod_nodes={"svc": "a"})
     assert "retransmit_leader" not in even                     # two nodes alike: no single node is named
 
+
+
+def test_a_cordoned_node_is_a_note_not_a_problem():
+    from kavach.diagnostics import node_health
+
+    out = node_health([{"name": "master", "ready": "True", "unschedulable": True},
+                       {"name": "w1", "ready": "True"}], [])
+    assert out["problems"] == ["no node problem found"] and out["notes"] == ["node master: cordoned (unschedulable): no new pods are placed here"]

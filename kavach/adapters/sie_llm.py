@@ -7,6 +7,7 @@ OpenAI-style tool calls (a first test asked for `kubectl_describe` on the right 
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -50,12 +51,21 @@ class SieChat:
                                     "temperature": self.temperature}
             if tools:
                 body["tools"], body["tool_choice"] = list(tools), "auto"
-            self.usage.requests += 1
-            try:
-                res = self.transport("/v1/chat/completions", body, self.wait_budget_s)
-            except Exception as e:  # noqa: BLE001 - try the next model; the caller decides if none answers
-                self.usage.errors.append(f"{model}: {str(e)[:160]}")
-                last = e
+            res = None
+            for attempt in range(3):
+                self.usage.requests += 1
+                try:
+                    res = self.transport("/v1/chat/completions", body, self.wait_budget_s)
+                    break
+                except Exception as e:  # noqa: BLE001 - try the next model; the caller decides if none answers
+                    self.usage.errors.append(f"{model}: {str(e)[:160]}")
+                    last = e
+                    # a dropped connection is retried on the same model (found on the benchmark, 2026-12-09:
+                    # "connection forcibly closed by the remote host" ended one investigation); a refusal is not
+                    if not _transient(e) or attempt == 2:
+                        break
+                    time.sleep(1.5 * (attempt + 1))
+            if res is None:
                 continue
             if model != self.model:  # stay on the model that answers for the rest of the investigation
                 self.model = model
@@ -67,3 +77,12 @@ class SieChat:
         self.usage.completion_tokens += int(u.get("completion_tokens", 0))
         self.usage.credits += float(u.get("credits_charged_decimal", u.get("credits_charged", 0)) or 0)
         return (res.get("choices") or [{}])[0].get("message") or {}
+
+
+def _transient(e: Exception) -> bool:
+    """A network fault or a busy server, worth one more try; a 4xx answer (bad request, context too long) is not."""
+    t = f"{type(e).__name__} {e}".lower()
+    if "context_length" in t or " 400" in t or " 401" in t or " 403" in t or " 404" in t:
+        return False
+    return any(w in t for w in ("urlerror", "connection", "timed out", "timeout", "reset", "10054", "502", "503", "504",
+                                "429", "temporarily", "remote end closed"))

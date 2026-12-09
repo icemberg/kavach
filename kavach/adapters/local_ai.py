@@ -240,6 +240,13 @@ class RulePlanner(PlannerPort):
             return [_p("set_resource_limits", inc, {**base, "deployment": workload, "namespace": subj.namespace,
                                                     "resource": "ephemeral-storage", "factor": 1.5}, d)]
         needs_human = set(inc.anomalous_labels) & NEEDS_HUMAN
+        # A container that cannot start right after a NEW revision: going back is the safe first step (most incidents
+        # follow a change). Found live (2026-12-09): a bad image tag went to a person although the previous revision
+        # ran fine. Only when the new revision is recent and an earlier one exists; a person still approves.
+        if d.category == "pod_failure" and needs_human & START_FAILS and workload \
+                and previous_template(self.cluster, workload, subj.namespace) is not None \
+                and _rolled_out_within(self.cluster, workload, subj.namespace, ROLLBACK_WINDOW_S):
+            return [_p("rollout_undo", inc, {**base, "deployment": workload, "namespace": subj.namespace}, d)]
         if d.category == "pod_failure" and needs_human:
             self.last_reason = (f"{sorted(needs_human)[0]}: the pod never starts, so a restart cannot help; "
                                 "a person must fix the image/config or add capacity")
@@ -361,6 +368,31 @@ def _has_storage_limit(pod: Dict[str, Any]) -> bool:
 
 
 NEEDS_HUMAN = {"ImagePullBackOff", "ErrImagePull", "InvalidImageName", "CreateContainerConfigError", "Unschedulable"}
+START_FAILS = {"ImagePullBackOff", "ErrImagePull", "InvalidImageName", "CreateContainerConfigError"}
+ROLLBACK_WINDOW_S = 3600
+
+
+def _rolled_out_within(cluster, deployment: str, namespace: str, window_s: float) -> bool:
+    """True when the Deployment's newest ReplicaSet (its current revision) was created within `window_s`."""
+    from datetime import datetime, timezone
+
+    sets = cluster.replica_sets(deployment, namespace) or []
+    if not sets:
+        return False
+    def rev(r):
+        try:
+            return int(((r.get("metadata") or {}).get("annotations") or {}).get("deployment.kubernetes.io/revision", 0))
+        except (TypeError, ValueError):
+            return 0
+    newest = max(sets, key=rev)
+    ts = (newest.get("metadata") or {}).get("creationTimestamp")
+    if not ts:
+        return False
+    if isinstance(ts, str):
+        ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - ts).total_seconds() <= window_s
 
 
 def _p(remedy: str, inc: Incident, params: Dict[str, Any], d: Diagnosis) -> RemedyPlan:

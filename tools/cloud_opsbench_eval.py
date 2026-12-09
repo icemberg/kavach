@@ -272,10 +272,61 @@ def _metrics_rows(case_dir: Path):
     return out
 
 
+def _names_table(text: str) -> set:
+    return {r.get("NAME") for r in _table(str(text or "")) if r.get("NAME")}
+
+
+def _spec_view(case_dir: Path, ns: str, s: dict) -> dict:
+    """check_workload_specs (kavach/spec_check.py) from the benchmark's own recordings: the workloads' manifests
+    (GetAppYAML), the nodes (GetClusterConfiguration), and the NAMES of ServiceAccounts, ConfigMaps, claims and Secrets.
+    Live Kavach reads the same objects from the Kubernetes API."""
+    import yaml
+
+    from kavach.spec_check import check_specs
+
+    tc_path = case_dir / "tool_cache.json"
+    if not tc_path.exists():
+        return {"problems": ["no manifests recorded"]}
+    tc = json.loads(tc_path.read_text(encoding="utf-8"))
+    workloads, services = [], []
+    for k, v in tc.items():
+        if not k.startswith("GetAppYAML:"):
+            continue
+        try:
+            docs = [d for d in yaml.safe_load_all(str(v)) if isinstance(d, dict)]
+        except yaml.YAMLError:
+            continue
+        workloads += [d for d in docs if d.get("kind") in ("Deployment", "StatefulSet", "DaemonSet")]
+        services += [d for d in docs if d.get("kind") == "Service"]
+    nodes = []
+    for n in (tc.get("GetClusterConfiguration:{}") or {}).get("nodes", []) if isinstance(tc.get("GetClusterConfiguration:{}"), dict) else []:
+        taints = list(n.get("taints") or [])
+        nodes.append({"name": n.get("name"), "labels": n.get("labels") or {}, "taints": taints,
+                      "ready": n.get("status") == "Ready",
+                      "unschedulable": any(t.startswith("node.kubernetes.io/unschedulable") for t in taints),
+                      "allocatable": n.get("allocatable_resources") or {}})
+    names = {}
+    for kind in ("serviceaccounts", "configmaps", "persistentvolumeclaims", "secrets"):
+        key = f'GetResources:{{"resource_type":"{kind}","name":"","namespace":"{ns}"}}'
+        if key in tc:
+            names[kind] = _names_table(tc[key])
+    quotas = []
+    qkey = f'GetResources:{{"resource_type":"resourcequota","name":"","namespace":"{ns}"}}'
+    for r in _table(str(tc.get(qkey, "") or "")):
+        used, hard = {}, {}
+        for part in re.findall(r"([\w./-]+):\s*([\w.]+)/([\w.]+)", " ".join(str(x) for x in r.values())):
+            used[part[0]], hard[part[0]] = part[1], part[2]
+        if hard:
+            quotas.append({"name": r.get("NAME"), "used": used, "hard": hard})
+    pods = [{"name": p["name"], "labels": p.get("labels") or {}, "node": p.get("node", "")} for p in _pods(s, ns)]
+    return check_specs(workloads, nodes, services, pods, names, quotas)
+
+
 def _wide_views(f: dict, case_dir: Path, ns: str, s: dict, logs: dict) -> None:
     from kavach import diagnostics as dg
 
     f["check_service_wiring"] = {ns: dg.service_wiring(_services(s, ns), _pods(s, ns))}
+    f["check_workload_specs"] = {ns: _spec_view(case_dir, ns, s)}
     tc_path = case_dir / "tool_cache.json"
     node_services = []
     if tc_path.exists():
@@ -384,13 +435,27 @@ def score(rep, label) -> dict:
         comp = kind == "node" and name == name_target
     text = (rep.root_cause or "").lower()
     groups = TYPE_WORDS.get(label["root_cause"], [[label["root_cause"].replace("_", " ")]])
-    type_ok = all(any(w in text for w in g) for g in groups)
-    return {"component_ok": comp, "type_ok": type_ok, "jra": comp and type_ok,
+    type_words = all(any(w in text for w in g) for g in groups)
+    exact = getattr(rep, "fault_type", "") == label["root_cause"]
+    # With the taxonomy (the paper's protocol) the fault type must match EXACTLY; the keyword rules are kept as a
+    # second, looser number for the runs before the taxonomy existed.
+    type_ok = exact if getattr(rep, "fault_type", "") or TAXONOMY_ON[0] else type_words
+    return {"component_ok": comp, "type_ok": type_ok, "type_exact": exact, "type_words": type_words,
+            "fault_type": getattr(rep, "fault_type", ""), "jra": comp and type_ok,
             "solved": comp and type_ok and rep.grounded >= 1 and not rep.unsure,
             "grounded": rep.grounded, "evidence": len(rep.evidence), "unsure": rep.unsure}
 
 
-def run(models, only, max_steps, resume, structured=False, changes=False) -> int:
+TAXONOMY_ON = [False]
+
+
+def taxonomy() -> list:
+    """The benchmark's 57 fault types (all systems), as its own agents get them: names only, from the index."""
+    rows = [json.loads(line) for line in (DATA / "index.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    return sorted({r["root_cause"] for r in rows})
+
+
+def run(models, only, max_steps, resume, structured=False, changes=False, use_taxonomy=True) -> int:
     from kavach.adapters.sie_llm import SieChat
     from kavach.investigator import FixtureReader, Investigator
     from kavach.remedies.catalog import RemedyCatalog
@@ -409,7 +474,10 @@ def run(models, only, max_steps, resume, structured=False, changes=False) -> int
                "slice": json.loads((DATA / f"{SLICE}.json").read_text()),
                "max_steps": max_steps, "models": {}}
     for model in models:
-        label = model + ("+structured" if structured else "") + ("+changes" if changes else "")
+        label = model + ("+structured" if structured else "") + ("+changes" if changes else "") + (
+            "+taxonomy" if use_taxonomy else "")
+        TAXONOMY_ON[0] = use_taxonomy
+        types = taxonomy() if use_taxonomy else None
         rows = []
         for c in todo:
             if (label, c["case"]) in done:
@@ -418,7 +486,7 @@ def run(models, only, max_steps, resume, structured=False, changes=False) -> int
             llm = SieChat.from_env(model, max_tokens=1200)
             t0 = time.time()
             rep = Investigator(llm, FixtureReader(c["fixture"], source=source_for(Path(c["dir"]), changes)), screen=screen, max_steps=max_steps,
-                               structured=structured).investigate(c["alarm"], catalogue)
+                               structured=structured, fault_types=types).investigate(c["alarm"], catalogue)
             s = score(rep, c["label"])
             s.update({"model": label, "case": c["case"], "category": c["category"], "label": c["label"],
                       "culprit": rep.culprit, "root_cause": rep.root_cause[:300], "tools": [t.tool for t in rep.steps],
@@ -430,7 +498,7 @@ def run(models, only, max_steps, resume, structured=False, changes=False) -> int
             print(f"{c['case']:22} {'SOLVED' if s['solved'] else 'no':6} comp={s['component_ok']!s:5} type={s['type_ok']!s:5} "
                   f"grounded={s['grounded']}/{s['evidence']} {s['seconds']:>5}s {s['credits']:>5}cr | "
                   f"{c['label']['fault_object']} {c['label']['root_cause']} <- {rep.culprit.get('kind', '?')}/"
-                  f"{rep.culprit.get('name', '?')}", flush=True)
+                  f"{rep.culprit.get('name', '?')} [{s['fault_type']}]", flush=True)
         by_cat = {}
         for r in rows:
             b = by_cat.setdefault(r["category"], [0, 0])
@@ -483,7 +551,8 @@ def main() -> int:
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--slice", default="slice", help="slice (development set) or slice_test (test set, run once)")
     ap.add_argument("--structured", action="store_true", help="untrusted text reaches the model only as typed fields")
-    ap.add_argument("--changes", action="store_true", help="offer source_changes (diff against the previous release)")
+    ap.add_argument("--no-changes", action="store_true", help="no source_changes tool (runs before 2026-12-09 evening)")
+    ap.add_argument("--no-taxonomy", action="store_true", help="free-text fault type, scored by keyword rules (old runs)")
     a = ap.parse_args()
     if a.cmd == "rescore":
         return rescore(a.file)
@@ -496,7 +565,7 @@ def main() -> int:
             for tool, table in c["fixture"].items():
                 print(f"  {tool:22} {len(table)} keys, {sum(len(str(v)) for v in table.values()):>7} chars")
         return 0
-    return run(a.models.split(","), only, a.max_steps, a.resume, a.structured, a.changes)
+    return run(a.models.split(","), only, a.max_steps, a.resume, a.structured, not a.no_changes, not a.no_taxonomy)
 
 
 if __name__ == "__main__":

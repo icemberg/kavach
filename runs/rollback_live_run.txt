@@ -1,0 +1,66 @@
+[
+ "Deployment/web changed 0.4 min ago (new revision): web.image: nginx:1.27-alpine -> nginx:1.27-alpine-kavach-no-such-tag"
+]
+{"t": 28, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 28, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 38, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 38, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ErrImagePull: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 48, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 48, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 58, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 58, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 68, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 68, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ErrImagePull: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 78, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 78, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 89, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 89, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 99, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 99, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 109, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 109, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 119, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 119, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ErrImagePull: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 129, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 129, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 139, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 139, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 149, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 149, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 159, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 159, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 169, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 169, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 179, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 179, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 190, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 190, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 200, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 200, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 210, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 210, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ErrImagePull: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 220, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 220, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ErrImagePull: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 230, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 230, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 240, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 240, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 250, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 250, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{"t": 260, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j"}
+{"t": 260, "stage": "escalate", "subject": "pod:kv-rollback/web-8498f864fc-nhn2j", "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"}
+{
+ "image_at_end": "nginx:1.27-alpine-kavach-no-such-tag",
+ "first_change": {
+  "object": "Deployment/web",
+  "by": "kubectl-set",
+  "operation": "Update",
+  "fields": [
+   "template"
+  ],
+  "minutes_ago": 0.4
+ },
+ "proofs": [],
+ "verified": []
+}
+wrote D:\kavach\runs\rollback_live_20261209-184246\report.json

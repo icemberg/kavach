@@ -303,6 +303,68 @@ class LiveReader:
                                         for c in p.spec.containers]})
         return rows
 
+    def recent_changes(self, namespace: str, minutes: int = 60) -> Dict[str, Any]:
+        """Changes in time order (kavach/changes.py): field managers of the namespace's objects and the pod-template
+        diff of each new Deployment revision. Secrets are not read."""
+        from kavach.changes import recent_changes
+
+        ser = self.apps.api_client.sanitize_for_serialization
+        objs = []
+        for kind, fn in (("Deployment", self.apps.list_namespaced_deployment), ("Service", self.core.list_namespaced_service),
+                         ("ConfigMap", self.core.list_namespaced_config_map),
+                         ("NetworkPolicy", self.net.list_namespaced_network_policy),
+                         ("ResourceQuota", self.core.list_namespaced_resource_quota)):
+            try:
+                for o in fn(namespace).items:
+                    d = ser(o)
+                    d["kind"] = kind
+                    d.pop("data", None)
+                    objs.append(d)
+            except Exception:  # noqa: BLE001 - no right to list this kind
+                continue
+        rsets = [ser(r) for r in self.apps.list_namespaced_replica_set(namespace).items]
+        return recent_changes(objs, rsets, window_s=max(1, int(minutes or 60)) * 60)
+
+    def check_workload_specs(self, namespace: str) -> Dict[str, Any]:
+        """Each workload's spec against the live cluster (kavach/spec_check.py). Secrets are not listed: Kavach
+        does not read them, so a missing Secret is found from the events instead."""
+        from kavach.spec_check import check_specs
+
+        ser = self.apps.api_client.sanitize_for_serialization
+        workloads = []
+        for kind, fn in (("Deployment", self.apps.list_namespaced_deployment),
+                         ("StatefulSet", self.apps.list_namespaced_stateful_set),
+                         ("DaemonSet", self.apps.list_namespaced_daemon_set)):
+            for o in fn(namespace).items:
+                d = ser(o)
+                d["kind"] = kind
+                workloads.append(d)
+        nodes = []
+        for n in self.core.list_node().items:
+            conds = {c.type: c.status for c in n.status.conditions or []}
+            nodes.append({"name": n.metadata.name, "labels": dict(n.metadata.labels or {}),
+                          "taints": [f"{t.key}{'=' + t.value if t.value else ''}:{t.effect}" for t in n.spec.taints or []],
+                          "ready": conds.get("Ready") == "True", "unschedulable": bool(n.spec.unschedulable),
+                          "allocatable": dict(n.status.allocatable or {})})
+        services = [ser(s) for s in self.core.list_namespaced_service(namespace).items]
+        pods = [{"name": p.metadata.name, "labels": dict(p.metadata.labels or {}), "node": p.spec.node_name or ""}
+                for p in self.core.list_namespaced_pod(namespace).items]
+        names = {}
+        for kind, fn in (("serviceaccounts", self.core.list_namespaced_service_account),
+                         ("configmaps", self.core.list_namespaced_config_map),
+                         ("persistentvolumeclaims", self.core.list_namespaced_persistent_volume_claim)):
+            try:
+                names[kind] = {o.metadata.name for o in fn(namespace).items}
+            except Exception:  # noqa: BLE001 - no right to list this kind: it is simply not checked
+                continue
+        quotas = []
+        try:
+            for q in self.core.list_namespaced_resource_quota(namespace).items:
+                quotas.append({"name": q.metadata.name, "hard": dict((q.status.hard or {})), "used": dict(q.status.used or {})})
+        except Exception:  # noqa: BLE001
+            pass
+        return check_specs(workloads, nodes, services, pods, names, quotas)
+
     def check_service_wiring(self, namespace: str) -> Dict[str, Any]:
         from kavach.diagnostics import service_wiring
 

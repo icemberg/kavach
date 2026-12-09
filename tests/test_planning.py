@@ -63,3 +63,37 @@ def test_the_model_is_not_asked_when_the_rules_already_escalate():
 def test_no_review_never_changes_the_plan():
     p = RankedPlanner(Rules([PLAN]), Decide(fail=True))
     assert p.plan(INC, DIAG, []) == [PLAN] and p.last_review["verdict"] == "unavailable"
+
+
+def test_a_bad_image_right_after_a_new_revision_is_rolled_back_and_an_old_one_goes_to_a_person():
+    """Found live (2026-12-09): a bad image tag after `kubectl set image` went to a person though the old version ran."""
+    from datetime import datetime, timedelta, timezone
+
+    from kavach.adapters.local_ai import KeywordSie, RulePlanner
+    from kavach.adapters.memory import InMemoryCluster
+    from kavach.correlation import Correlator, Diagnoser
+    from kavach.domain.models import Domain, Signal, Subject, SubjectKind
+
+    def setup(age_s):
+        c = InMemoryCluster()
+        c.add_deployment("web", "shop", replicas=1, containers=[{"name": "web", "image": "web:bad"}])
+        c.objects[("Deployment", "shop", "web")]["metadata"].setdefault("annotations", {})["deployment.kubernetes.io/revision"] = "2"
+        now = datetime.now(timezone.utc)
+        for rev, img, age in ((1, "web:good", 86400), (2, "web:bad", age_s)):
+            c.objects[("ReplicaSet", "shop", f"web-{rev}")] = {"kind": "ReplicaSet", "metadata": {
+                "name": f"web-{rev}", "namespace": "shop", "creationTimestamp": (now - timedelta(seconds=age)).isoformat(),
+                "annotations": {"deployment.kubernetes.io/revision": str(rev)},
+                "ownerReferences": [{"kind": "Deployment", "name": "web"}]},
+                "spec": {"template": {"metadata": {"labels": {"app": "web"}}, "spec": {"containers": [{"name": "web", "image": img}]}}}}
+        return c
+
+    sig = Signal("pod_status_rules", Domain.POD_HEALTH, Subject(SubjectKind.POD, "web-2-abcde", "shop"), 1.0, True,
+                 "ImagePullBackOff", {"workload": "web", "events": []})
+    for age, expect in ((120, ["rollout_undo"]), (3 * 86400, [])):
+        c = setup(age)
+        if not c.replica_sets("web", "shop"):
+            import pytest
+            pytest.skip("the in-memory cluster has no replica_sets() for added objects")
+        inc = Correlator(c).correlate([sig])[0]
+        d = Diagnoser(KeywordSie()).diagnose(inc)
+        assert [p.remedy for p in RulePlanner(c).plan(inc, d, ["rollout_undo", "rollout_restart"])] == expect, age

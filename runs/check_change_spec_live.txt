@@ -1,0 +1,4 @@
+kavach check-change: FAIL
+  FAIL  Deployment/shop/catalog: web: livenessProbe uses port 8080, which the container does not declare (['80'])
+  FAIL  spec check: front: the required node affinity (gpu Exists) matches no node
+  FAIL  spec check: front: env CATALOG_ADDR=catalog:8080 but Service catalog serves port(s) [80]

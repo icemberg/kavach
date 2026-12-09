@@ -94,7 +94,7 @@ def service_wiring(services: List[Dict[str, Any]], pods: List[Dict[str, Any]]) -
 
 def node_health(nodes: List[Dict[str, Any]], system_pods: List[Dict[str, Any]],
                 node_services: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
-    problems, rows = [], []
+    problems, rows, notes = [], [], []
     by_node = defaultdict(list)
     for p in system_pods:
         by_node[p.get("node", "")].append(p)
@@ -108,7 +108,10 @@ def node_health(nodes: List[Dict[str, Any]], system_pods: List[Dict[str, Any]],
             if c != "Ready" and str(v) == "True":
                 row["problems"].append(f"{c}=True")
         if n.get("unschedulable"):
-            row["problems"].append("cordoned (unschedulable): no new pods are placed here")
+            # A cordon is an operator's decision, not a fault (found on the public benchmark, 2026-12-09: the always-
+            # cordoned master led the investigator to blame it twice). It is a note; when a pod can ONLY go to a
+            # cordoned node, check_workload_specs reports that as a problem.
+            row["notes"] = ["cordoned (unschedulable): no new pods are placed here"]
         if n.get("heartbeat_age_s") is not None and n["heartbeat_age_s"] > 60:
             row["problems"].append(f"kubelet heartbeat {n['heartbeat_age_s']} s old")
         for p in by_node.get(name, []):
@@ -125,6 +128,7 @@ def node_health(nodes: List[Dict[str, Any]], system_pods: List[Dict[str, Any]],
                 if not active.startswith("active (running)"):
                     row["problems"].append(f"{s['service']} on this node: {active or 'unknown'}")
         problems += [f"node {name}: {p}" for p in row["problems"]]
+        notes += [f"node {name}: {x}" for x in row.get("notes", [])]
         rows.append(row)
     cp = {}
     for comp in CONTROL_PLANE:
@@ -138,7 +142,10 @@ def node_health(nodes: List[Dict[str, Any]], system_pods: List[Dict[str, Any]],
             cp[comp] = [f"{s['node']}: {s.get('active')}" for s in svc]
             if not any(str(s.get("active", "")).startswith("active (running)") for s in svc):
                 problems.append(f"control plane: {comp} is not running ({svc[0].get('active')})")
-    return {"problems": problems or ["no node problem found"], "control_plane": cp, "nodes": rows}
+    out = {"problems": problems or ["no node problem found"], "control_plane": cp, "nodes": rows}
+    if notes:
+        out["notes"] = notes
+    return out
 
 
 def resource_usage(pods: List[Dict[str, Any]], near: float = 0.9,

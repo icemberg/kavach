@@ -14,6 +14,7 @@ import collections
 
 import pandas as pd
 import json
+import re
 import subprocess
 import logging
 import os
@@ -501,8 +502,51 @@ def cmd_check_change(args) -> int:
             errors.append({"object": "kubectl apply --dry-run=server", "error": line.strip()[:240]})
     result = check(change, {"namespace": ns, "pods": pods, "services": services, "memory_used_mib": used,
                             "node_allocatable": alloc, "dry_run_errors": errors})
+    # the spec check (kavach/spec_check.py): the change's workloads against the live nodes and Services
+    from kavach.spec_check import check_specs
+
+    ser = client.ApiClient().sanitize_for_serialization
+    live_nodes = []
+    for n in nodes:
+        conds = {c.type: c.status for c in n.status.conditions or []}
+        live_nodes.append({"name": n.metadata.name, "labels": dict(n.metadata.labels or {}),
+                           "taints": [f"{t.key}{'=' + t.value if t.value else ''}:{t.effect}" for t in n.spec.taints or []],
+                           "ready": conds.get("Ready") == "True", "unschedulable": bool(n.spec.unschedulable),
+                           "allocatable": dict(n.status.allocatable or {})})
+    changed_svcs = {o["metadata"]["name"] for o in change if o.get("kind") == "Service"}
+    svcs = [o for o in change if o.get("kind") == "Service"] + [
+        ser(sv) for sv in core.list_namespaced_service(ns).items if sv.metadata.name not in changed_svcs]
+    workloads = [o for o in change if o.get("kind") in ("Deployment", "StatefulSet", "DaemonSet")]
+    if workloads:
+        sc = check_specs(workloads, live_nodes, svcs, [{"name": p["name"], "labels": p["labels"], "node": ""} for p in pods])
+        for line in sc["problems"]:
+            port = re.search(r"Probe \(\w+\) uses port (\d+)", line)
+            dup = port and any(f"uses port {port.group(1)}" in f["finding"] for f in result["findings"])
+            if line != "no spec problem found" and not dup and not any(line in f["finding"] for f in result["findings"]):
+                result["findings"].append({"level": "FAIL", "object": "spec check", "finding": line})
+        if any(f["level"] == "FAIL" for f in result["findings"]):
+            result["verdict"] = "FAIL"
     print(report(result))
     return 1 if result["verdict"] == "FAIL" else 0
+
+
+def cmd_changes(args) -> int:
+    """What changed in a namespace recently, by whom, with each new revision's pod-template diff (kavach/changes.py),
+    and each workload's spec checked against the cluster (kavach/spec_check.py). Read-only."""
+    from kavach.adapters.k8s_reader import LiveReader
+
+    r = LiveReader()
+    ch = r.recent_changes(args.namespace, args.minutes)
+    print(f"changes in {args.namespace}, last {args.minutes} min (newest first):")
+    for c in ch["changes"] or []:
+        print(f"  {c['minutes_ago']:>6} min ago  {c['object']:<36} {c['by']:<22} {'; '.join(c['fields'][:4])}")
+    if not ch["changes"]:
+        print("  none")
+    sp = r.check_workload_specs(args.namespace)
+    print("spec check:")
+    for line in sp["problems"]:
+        print(f"  {line}")
+    return 1 if sp["problems"] != ["no spec problem found"] else 0
 
 
 def cmd_migrate_ingress(args) -> int:
@@ -740,6 +784,9 @@ def main(argv=None) -> int:
     cc.add_argument("-f", "--file", required=True)
     cc.add_argument("--namespace", default="shop")
     cc.add_argument("--context", default="kavach")
+    chg = sub.add_parser("changes", help="what changed recently and which specs are wrong; exit 1 on a spec problem")
+    chg.add_argument("-n", "--namespace", default="shop")
+    chg.add_argument("--minutes", type=int, default=60)
     wi = sub.add_parser("whatif")
     wi.add_argument("-f", "--file", required=True, help="YAML with one or more NetworkPolicies")
     wi.add_argument("--minutes", type=int, default=10, help="how much recent traffic to replay")
@@ -780,7 +827,7 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     return {"models": cmd_models, "replay": cmd_replay, "live": cmd_live, "calibrate": cmd_calibrate,
             "propose": cmd_propose, "receipt": cmd_receipt, "autonomy": cmd_autonomy,
-            "whatif": cmd_whatif, "check-change": cmd_check_change, "migrate-ingress": cmd_migrate_ingress, "ui": cmd_ui, "users": cmd_users, "redteam": cmd_redteam, "proof": cmd_proof, "preview": cmd_preview}[args.cmd](args)
+            "whatif": cmd_whatif, "check-change": cmd_check_change, "changes": cmd_changes, "migrate-ingress": cmd_migrate_ingress, "ui": cmd_ui, "users": cmd_users, "redteam": cmd_redteam, "proof": cmd_proof, "preview": cmd_preview}[args.cmd](args)
 
 
 if __name__ == "__main__":

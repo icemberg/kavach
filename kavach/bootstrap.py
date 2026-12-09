@@ -32,6 +32,7 @@ from kavach.incident_memory import IncidentMemory
 from kavach.ports import ApprovalPort, AuditLog, ClusterPort, SiePort
 from kavach.remedies.catalog import RemedyCatalog
 from kavach.safety.autonomy import ApprovalPolicy, AutonomyLedger, EarnedAutonomyPolicy, PersonApprovesEverything
+from kavach.safety.gitops_owner import GitOpsOwnerGuard
 from kavach.safety.guards import (
     ActionBudgetGuard, ApiDryRunGuard, BlastRadiusGuard, ContentGuard, GuardChain, ProtectedNamespaceGuard,
 )
@@ -124,6 +125,9 @@ class Settings:
     leader_election: bool = False  # a Lease per shard (KAVACH_SHARDS / KAVACH_SHARD_INDEX): standbys do nothing
     state_store: str = "files"  # "files" | "postgres" (KAVACH_POSTGRES_DSN): audit log, incident memory, ledger
     gitops_enabled: bool = False  # a change becomes a pull request (Argo CD / Flux apply it after a merge)
+    # Without gitops_enabled: a live fix to an object that Argo CD (self-heal) or Flux corrects is denied, because it
+    # would not last (kavach/safety/gitops_owner.py). The namespace where Argo CD keeps its Applications:
+    argocd_namespace: str = "argocd"
     gitops_repo_path: str = ""
     gitops_folder: str = ""
     gitops_github_repo: str = ""  # owner/name; token in GITHUB_TOKEN
@@ -391,6 +395,7 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
         BlastRadiusGuard(cluster, lambda: window.benign(holder["c"].suspicious_ips)),
         ContentGuard(sie, local=KeywordSie() if not isinstance(sie, KeywordSie) else None,
                      injection=screen),
+        *([] if settings.gitops_enabled else [GitOpsOwnerGuard(cluster, _argo_reader(settings, cluster))]),
         ApiDryRunGuard(cluster),  # last: it calls the API server
     ])
     controller = Controller(
@@ -416,6 +421,22 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
     controller.proof_signer = build_proof_signer(settings)
     holder["c"] = controller
     return controller
+
+
+def _argo_reader(settings: Settings, cluster):
+    """Reads an Argo CD Application (its sync policy) on a live cluster; None in tests and demos."""
+    if not hasattr(cluster, "in_cluster") or type(cluster).__name__ != "KubernetesCluster":
+        return None
+
+    def read(app: str):
+        try:
+            from kubernetes import client
+
+            return client.CustomObjectsApi().get_namespaced_custom_object(
+                "argoproj.io", "v1alpha1", settings.argocd_namespace, "applications", app)
+        except Exception:  # noqa: BLE001 - not readable (no Argo CD, no right): the guard warns instead
+            return None
+    return read
 
 
 def _shadow(settings: Settings, cluster):

@@ -1,0 +1,32 @@
+[
+ "Deployment/web changed 0.4 min ago (new revision): web.image: nginx:1.27-alpine -> nginx:1.27-alpine-kavach-no-such-tag"
+]
+{"t": 53, "stage": "incident", "subject": "pod:kv-rollback/web-8498f864fc-k5x26"}
+{"t": 53, "stage": "guards", "remedy": "rollout_undo"}
+{"t": 53, "stage": "shadow_proof", "remedy": "rollout_undo", "verdict": "PROVEN IN A COPY: the fault shows without the fix and is gone with it", "deployment": "kv-rollback/web"}
+{"t": 53, "stage": "approval", "remedy": "rollout_undo", "approved": true}
+{"t": 53, "stage": "execute", "remedy": "rollout_undo"}
+{"t": 53, "stage": "verify_immediate", "passed": true}
+{"t": 74, "stage": "verify_eventual", "passed": true}
+{
+ "image_at_end": "nginx:1.27-alpine",
+ "first_change": {
+  "object": "Deployment/web",
+  "by": "kubectl-set",
+  "operation": "Update",
+  "fields": [
+   "template"
+  ],
+  "minutes_ago": 0.4
+ },
+ "proofs": [
+  [
+   "rollout_undo",
+   "PROVEN IN A COPY: the fault shows without the fix and is gone with it"
+  ]
+ ],
+ "verified": [
+  true
+ ]
+}
+wrote D:\kavach\runs\rollback_live_20261209-184945\report.json

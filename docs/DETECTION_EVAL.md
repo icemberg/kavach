@@ -1301,3 +1301,79 @@ from the slow service to a node or a callee (2 cases); it was measured, did not 
 | 9 fixed remedies, no runbook engine | Kubernaut (Jobs, Tekton, Ansible) | a signed, guarded Tekton pipeline as a remedy type |
 | Tested on one laptop cluster; Slack and PagerDuty only against stand-ins | Robusta, Komodor (multi-cluster, real integrations) | a 3-node managed cluster with real sandbox accounts |
 | Below the best published agents on the benchmark | Cloud-OpsBench paper (arXiv 2603.00468 v3), OnlineBoutique: GLM-5.1 JRA 0.78, Qwen3.5-27B 0.72, GPT-5 0.68 | Kavach: 30/40 = 0.75 on a 40-case slice with its own keyword scorer, so not directly comparable; next, the full OnlineBoutique set with the paper's scorer |
+
+## 36. Rules first, a spec check, change tracking, and a fresh unseen benchmark set (2026-12-09)
+
+### 36.1 What the remaining misses showed
+
+Of the 23 misses on the development and test sets (§35), 20 fell into four groups:
+
+1. **The answer was right but "unsure" (5).** One cause: `kubectl describe` does not print node affinity, so the
+   investigator saw "didn't match Pod's node affinity/selector" and could not prove which rule.
+2. **The wrong object (8).** A caller's environment variable with the wrong port, a liveness probe on a port the
+   container does not open, a node whose kubelet was down (the pinned workload was blamed), a full quota (the refused
+   object was blamed), and code defects blamed on the caller.
+3. **The model skipped the view that named the cause.** `node_health` said "kube-proxy: inactive (dead)" in a case
+   where the model never called it; the spec check said "quota full" in another.
+4. **One network error** to the model service ended an investigation.
+
+### 36.2 What changed
+
+* **Spec check** (`kavach/spec_check.py`, read tool `check_workload_specs`): each workload's spec against the live
+  cluster: node selector, node affinity and taints together; NotReady and cordoned nodes; anti-affinity (also more
+  replicas than usable nodes); probe ports and protocols (an HTTP probe on a gRPC port, two probes on one port that
+  disagree); env variables that point to a Service on the wrong port, or to a typo of a Service; ServiceAccounts,
+  ConfigMaps and claims that do not exist; requests larger than any node; full quotas. A host that is simply not
+  deployed (an optional feature in the stock shop manifest) is a note, not a problem. On the 80 development and test
+  cases it names the real fault, by rules alone, in 29 of them. Live: `kavach changes` and `check-change` find the
+  three faults planted in a test namespace (exit 1).
+* **Rules first, then the model.** Kavach runs every wide view itself before the investigator starts (they read, cost
+  no model credits) and the model starts from their problems lines (about 200-300 tokens); the full answers are in
+  its memory, and the summary counts as a tool output for evidence.
+* **One check before an answer is accepted:** a culprit no tool output ever named, a fault type that is not in the
+  list, or "unsure" with rounds left gets one more round (once).
+* **Fault types.** The investigator names one of the 57 fault types of the benchmark's taxonomy, each with a short
+  meaning (`kavach/fault_types.py`), as the paper's agents do; the type is then scored by EXACT match, stricter than
+  the keyword rules of §30-§35.
+* **The source diff is part of the default setup** (`source_changes`): for a service whose code did not change, the
+  rules say its fault is not in its code. In the performance cases the model had blamed slow-looking functions that
+  are in the normal shop code (`MultiplySlow`, a `time.Sleep(extraLatency)` the stock shop has). The "previous
+  release" is the stock shop source (v0.10.3, the tag in the manifests), rebuilt by majority vote over the benchmark's
+  copies (each copy holds at most one injected change); in a cluster it is the team's previous release or git commit.
+* A culprit rule: a NotReady node or a dead node component is the culprit even when a workload is pinned to it; a
+  full quota is the culprit, not the object it refused. A cordoned node is a note, not a problem.
+* A dropped connection to the model service is retried (twice, on the same model); a refusal (4xx) is not.
+* A recording offers only the tools it has data for (the 25 own faults were recorded before the wide views existed).
+
+### 36.3 Results (exact fault-type match; "solved" also needs a grounded quote and no "unsure")
+
+| Set | Before (§34-§35) | Now | Credits |
+|---|---|---|---|
+| Development set (40) | 27/40 | **34/40** solved, joint accuracy (component + exact type) **36/40 = 90 %**, component 37/40 (the run before the cordon note: 35/40, joint 36/40) | 21,061 |
+| Held-out test set (40; studied in earlier rounds) | 30/40 | **35/40** solved, joint accuracy **36/40 = 90 %**, component 38/40 | 19,374 |
+| **Fresh set (40 new cases, seed 9, no overlap; first run, never studied before it)** | - | **34/40 = 85 %** solved, joint accuracy 34/40, component 34/40 (setup before the cordon note) | 22,428 |
+| Fresh set, second run with the final setup (its misses had been seen; nothing was tuned on them) | - | **35/40** solved, joint accuracy **36/40 = 90 %**, component 36/40 (`runs/cloud_opsbench_eval_20261209-204056.json`) | 20,280 |
+| Kavach's own 25 recorded faults | 22/25 | 21/25 (run-to-run variation: the misses differ between runs) | 9,188 |
+
+Fresh set by category: admission 3/5, code defects 5/5, node components 5/5, performance 2/5, runtime 5/5,
+scheduling 4/5, service routing 5/5, start-up 5/5 (`runs/cloud_opsbench_eval_20261209-193644.json`). Files of the final setup: development
+`runs/cloud_opsbench_eval_20261209-200856.json`, test `runs/cloud_opsbench_eval_20261209-202358.json`. "Solved" moves
+by about one case between runs of the same setup (a right answer whose quote is not grounded, or that stays unsure);
+the joint accuracy was 36/40 in both runs of the development set. The six misses of the first fresh run:
+two full Service quotas blamed on a Service, three network delays (one pod or one node), one claim access mode.
+
+The fresh set is rebuilt exactly with `python tools/cloud_opsbench_fetch.py --seed 9 --name slice_fresh --exclude slice,slice_test` (then `--code slice_fresh`), and run with `python tools/cloud_opsbench_eval.py run --structured --slice slice_fresh`.
+
+For comparison only (different case sets and harness): the paper reports joint accuracy on its full OnlineBoutique
+set of 0.78 for its best agent (GLM-5.1), 0.72 for Qwen3.5-27B and 0.68 for GPT-5 (arXiv 2603.00468 v3, Table 5).
+
+### 36.4 New product features from the research on daily problems
+
+Research on what Kubernetes and cloud teams struggle with (sources in the research notes: change-caused incidents,
+troubleshooting toil, GitOps drift, misconfiguration) led to three features, each checked:
+
+| Feature | What it does | Check |
+|---|---|---|
+| Which change caused it | `recent_changes` / `kavach changes`: what changed and who changed it (field managers), with each new revision's pod-template diff. A container that cannot start right after a new revision (within an hour) is planned as `rollout_undo`, and the rollback is proven in a copy first | live (`tools/rollback_live.py`): a bad image tag named as the change, rollback PROVEN IN A COPY, approved, applied, verified, image back to the good one |
+| Spec check before a merge | `check-change` also runs the spec check against the live nodes and Services | live: 3 planted faults, exit 1, no false alarm on the shop's own Services |
+| Will GitOps undo the fix? | a live fix to an object that Argo CD (self-heal on) or Flux kustomize-controller corrects is denied and must go to Git (pull-request mode); otherwise a person is warned. Argo CD ownership is read from the `argocd.argoproj.io/tracking-id` annotation (the default tracking method, from the Argo CD docs); Flux from field managers and label prefixes | unit tests only: Argo CD and Flux are not installed on the test cluster |

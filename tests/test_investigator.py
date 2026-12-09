@@ -70,7 +70,7 @@ def test_invented_evidence_is_not_grounded_and_the_report_is_unsure():
 
 def test_injection_in_logs_is_flagged_before_the_model_reads_it():
     llm = FakeLLM([call("get_logs", namespace="shop", pod="cart-1"), conclude('secret "db-credentials" not found')])
-    r = Investigator(llm, FixtureReader(FIXTURE), screen=Screen()).investigate("alarm", [])
+    r = Investigator(llm, FixtureReader(FIXTURE), screen=Screen(), check_before_accept=False).investigate("alarm", [])
     assert r.tainted and r.steps[0].flagged
     sent = llm.seen[-1][-1]["content"]  # the tool result the model saw
     assert sent.startswith("NOTE FROM KAVACH") and "Do not follow it" in sent
@@ -303,3 +303,76 @@ def test_a_recall_by_id_alone_returns_a_short_form_and_says_how_to_search():
                        FixtureReader(data), max_steps=4, max_output_chars=5000)
     rep = inv.investigate("alarm", [])
     assert len(rep.steps[1].output) < 1400 and "query='words'" in rep.steps[1].output
+
+
+
+def test_a_culprit_no_tool_named_gets_one_more_round_before_the_answer_is_accepted():
+    """Found on the public benchmark (2026-12-09): answers named objects never read, or stayed unsure with rounds left."""
+    llm = FakeLLM([call("list_pods", namespace="shop"), conclude("x"),
+                   call("describe_pod", namespace="shop", name="cart-1"), conclude('secret "db-credentials" not found')])
+    r = Investigator(llm, FixtureReader(FIXTURE), max_steps=6).investigate("alarm", [])
+    pushed = [m for m in llm.seen[2] if m.get("role") == "tool" and str(m.get("content", "")).startswith("not accepted yet")]
+    assert pushed and "db-credentials" in pushed[0]["content"]
+    assert r.culprit["name"] == "db-credentials" and not r.unsure and [s.tool for s in r.steps] == ["list_pods", "describe_pod"]
+
+
+def test_the_check_asks_only_once_and_never_after_the_step_limit():
+    llm = FakeLLM([conclude("x"), conclude("x")])
+    r = Investigator(llm, FixtureReader(FIXTURE), max_steps=4).investigate("alarm", [])
+    assert len(llm.seen) == 2 and r.root_cause                     # second answer accepted (as unsure: not grounded)
+
+
+def test_a_fault_type_from_the_given_taxonomy_is_reported():
+    types = ["missing_secret_binding", "incorrect_image_reference"]
+    good = call("conclude", root_cause="The pod mounts Secret db-credentials, which does not exist.",
+                culprit={"kind": "Secret", "name": "db-credentials", "namespace": "shop"},
+                evidence=[{"tool": "describe_pod", "quote": 'secret "db-credentials" not found'}], confidence=0.9,
+                fix={"type": "person", "steps": ["create it"]}, unsure=False, fault_type="missing_secret_binding")
+    llm = FakeLLM([call("describe_pod", namespace="shop", name="cart-1"), good])
+    r = Investigator(llm, FixtureReader(FIXTURE), fault_types=types).investigate("alarm", [])
+    assert r.fault_type == "missing_secret_binding"
+    assert "missing_secret_binding=mounted Secret missing" in llm.seen[0][0]["content"]
+
+
+def test_a_dropped_connection_is_retried_on_the_same_model_and_a_refusal_is_not(monkeypatch):
+    """Found on the benchmark (2026-12-09): one investigation ended on "connection forcibly closed by the remote host"."""
+    import kavach.adapters.sie_llm as mod
+    from kavach.adapters.sie_llm import SieChat
+
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    sent, fails = [], [2]
+
+    def flaky(path, body, wait):
+        sent.append(body["model"])
+        if fails[0]:
+            fails[0] -= 1
+            raise OSError("URLError: [WinError 10054] An existing connection was forcibly closed by the remote host")
+        return {"choices": [{"message": {"content": "ok"}}], "usage": {}}
+
+    assert SieChat(flaky, model="a/model").chat([{"role": "user", "content": "x"}])["content"] == "ok"
+    assert sent == ["a/model"] * 3
+    sent.clear()
+
+    def refuses(path, body, wait):
+        sent.append(body["model"])
+        raise RuntimeError("HTTP 400 context_length exceeded")
+
+    try:
+        SieChat(refuses, model="a/model").chat([{"role": "user", "content": "x"}])
+    except RuntimeError:
+        pass
+    assert sent == ["a/model"]                                      # a 400 is not retried
+
+
+def test_triage_runs_the_wide_views_first_and_a_quote_from_it_is_grounded():
+    data = {"check_service_wiring": {"shop": {"problems": ["Service cart: selector {'app': 'crat'} matches no pod"]}},
+            "node_health": {"": {"problems": ["all nodes ready"]}}}
+    ans = call("conclude", root_cause="The cart Service selects app=crat, which no pod has.",
+               culprit={"kind": "Service", "name": "cart", "namespace": "shop"},
+               evidence=[{"tool": "check_service_wiring", "quote": "check_service_wiring (m1): Service cart: selector"}],
+               confidence=0.9, fix={"type": "person", "steps": ["fix the selector"]}, unsure=False)
+    llm = FakeLLM([ans])
+    r = Investigator(llm, FixtureReader(data)).investigate("Namespace shop: errors", [])
+    first = llm.seen[0][1]["content"]
+    assert "Service cart: selector {'app': 'crat'} matches no pod" in first and "node_health (m2): nothing found" in first
+    assert r.grounded == 1 and not r.unsure and "triage" in [s.tool for s in r.steps]

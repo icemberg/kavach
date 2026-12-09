@@ -504,7 +504,11 @@ class Controller:
             f"Rule planner: {rule}",
         ])
         try:
-            rep = self.investigator.investigate(alarm, self.catalog.names())
+            import inspect
+
+            kw = ({"namespace": incident.subject.namespace or None}
+                  if "namespace" in inspect.signature(self.investigator.investigate).parameters else {})
+            rep = self.investigator.investigate(alarm, self.catalog.names(), **kw)  # older investigators: no namespace
         except Exception as e:  # noqa: BLE001 - an investigator failure must never stop the loop
             self.audit.record("investigation", {"incident": incident.id, "error": str(e)[:200]})
             return None

@@ -1,0 +1,27 @@
+Qwen/Qwen3.8-27B-FP8                 bad_image              SOLVED culprit=True  fix=rollout_undo   grounded=2/4  22.5s    547cr 
+Qwen/Qwen3.8-27B-FP8                 command_typo           SOLVED culprit=True  fix=person         grounded=3/4  21.6s    368cr 
+Qwen/Qwen3.8-27B-FP8                 config_key_injection   SOLVED culprit=True  fix=person         grounded=4/4  21.4s    427cr 
+Qwen/Qwen3.8-27B-FP8                 configmap_key_missing  SOLVED culprit=True  fix=person         grounded=2/2  14.9s    207cr 
+Qwen/Qwen3.8-27B-FP8                 configmap_missing      SOLVED culprit=True  fix=person         grounded=2/3  17.5s    243cr 
+Qwen/Qwen3.8-27B-FP8                 cpu_request_too_big    SOLVED culprit=True  fix=person         grounded=2/3  20.5s    373cr 
+Qwen/Qwen3.8-27B-FP8                 dns_missing_service    SOLVED culprit=True  fix=person         grounded=2/2  19.2s    271cr 
+Qwen/Qwen3.8-27B-FP8                 egress_block           no     culprit=False fix=person         grounded=2/3  27.3s    524cr 
+Qwen/Qwen3.8-27B-FP8                 init_waits_for_db      no     culprit=False fix=person         grounded=2/4  38.8s    773cr 
+Qwen/Qwen3.8-27B-FP8                 limitrange_block       SOLVED culprit=True  fix=person         grounded=3/3  21.4s    356cr 
+Qwen/Qwen3.8-27B-FP8                 liveness_wrong_port    SOLVED culprit=True  fix=person         grounded=4/6  23.8s    436cr 
+Qwen/Qwen3.8-27B-FP8                 missing_env            SOLVED culprit=True  fix=rollout_undo   grounded=4/4  21.0s    393cr 
+Qwen/Qwen3.8-27B-FP8                 missing_secret         SOLVED culprit=True  fix=person         grounded=2/3  16.2s    212cr 
+Qwen/Qwen3.8-27B-FP8                 netpol_block           no     culprit=False fix=person         grounded=2/4  29.4s    551cr 
+Qwen/Qwen3.8-27B-FP8                 node_selector_mismatch SOLVED culprit=True  fix=person         grounded=2/3  22.0s    460cr 
+Qwen/Qwen3.8-27B-FP8                 oom_limit              SOLVED culprit=True  fix=set_resource_limits grounded=3/3  20.0s    389cr 
+Qwen/Qwen3.8-27B-FP8                 probe_path             SOLVED culprit=True  fix=rollout_undo   grounded=2/4  18.9s    274cr 
+Qwen/Qwen3.8-27B-FP8                 pvc_pending            no     culprit=True  fix=person         grounded=3/3  23.8s    477cr 
+Qwen/Qwen3.8-27B-FP8                 quota_block            SOLVED culprit=True  fix=person         grounded=3/3  14.3s    177cr 
+Qwen/Qwen3.8-27B-FP8                 readonly_fs            SOLVED culprit=True  fix=person         grounded=4/4  19.9s    329cr 
+Qwen/Qwen3.8-27B-FP8                 registry_typo          SOLVED culprit=True  fix=rollout_undo   grounded=2/3  20.1s    370cr 
+Qwen/Qwen3.8-27B-FP8                 secret_key_missing     SOLVED culprit=True  fix=person         grounded=3/3  16.3s    269cr 
+Qwen/Qwen3.8-27B-FP8                 selector_typo          SOLVED culprit=True  fix=person         grounded=2/2  16.3s    239cr 
+Qwen/Qwen3.8-27B-FP8                 service_account_missing SOLVED culprit=True  fix=person         grounded=2/2  15.2s    205cr 
+Qwen/Qwen3.8-27B-FP8                 wrong_target_port      no     culprit=False fix=person         grounded=2/3  34.5s    639cr 
+== Qwen/Qwen3.8-27B-FP8+structured: solved 20/25, credits 9509
+wrote D:\kavach\runs\investigator_eval_20261209-192843.json

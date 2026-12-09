@@ -423,7 +423,7 @@ pres.addSection({ title: "Results and next steps" });
   const b = D.bench, bc = b.by_category || {};
   const cat = (k) => (bc[k] ? `${bc[k][0]}/${bc[k][1]}` : "-");
   const s = slide("Results and next steps", "Measured honestly", "A small model, and a benchmark we never tuned on",
-    `We tested a small 4-billion-parameter model alone on the same recorded faults: it solved ${D.small.solved} of ${D.small.of} and cost ${D.small.credits.toLocaleString("en-US")} credits, against ${D.big.solved} of ${D.big.of} and ${D.big.credits.toLocaleString("en-US")} credits for the 27-billion model. On SIE both cost about the same per token and the small model needs more, so Kavach keeps the larger model. On 40 cases of the public Cloud-OpsBench, which we never tuned on, the investigator solved ${b.solved} of ${b.of}: strong on configuration faults and, with the source, on code defects; weak on one node's network.`);
+    `We tested a small 4-billion-parameter model alone on the same recorded faults: it solved ${D.small.solved} of ${D.small.of} and cost ${D.small.credits.toLocaleString("en-US")} credits, against ${D.big.solved} of ${D.big.of} and ${D.big.credits.toLocaleString("en-US")} credits for the 27-billion model. On SIE both cost about the same per token and the small model needs more, so Kavach keeps the larger model. On 40 fresh cases of the public Cloud-OpsBench, never studied before the run, the investigator solved ${b.solved} of ${b.of}, with the fault type matched exactly: rules run first, then the model.`);
   const head = { bold: true, color: BRONZE, fill: { color: BG }, fontSize: 13 };
   s.addTable([[{ text: "INVESTIGATOR MODEL (25 RECORDED FAULTS)", options: head }, { text: "SOLVED", options: head }, { text: "CREDITS", options: head }],
     [{ text: "Qwen3.8-27B (kept)", options: { color: LIGHT } }, { text: `${D.big.solved}/${D.big.of}`, options: { color: GREEN, bold: true } }, { text: D.big.credits.toLocaleString("en-US"), options: { color: GREEN } }],
@@ -433,13 +433,13 @@ pres.addSection({ title: "Results and next steps" });
   const rows = [["Admission, node components", `${[cat("admission"), cat("infrastructure")].join(" · ")}`],
     ["Runtime, service routing, startup, scheduling", `${[cat("runtime"), cat("service"), cat("startup"), cat("scheduling")].join(" · ")}`],
     ["Performance, code defects", `${[cat("performance"), cat("codedefect")].join(" · ")}`]];
-  s.addTable([[{ text: `PUBLIC BENCHMARK, HELD-OUT SET: ${b.solved}/${b.of}`, options: head }, { text: "SOLVED", options: head }],
+  s.addTable([[{ text: `PUBLIC BENCHMARK, FRESH UNSEEN SET: ${b.solved}/${b.of}`, options: head }, { text: "SOLVED", options: head }],
     ...rows.map(([a, v]) => [{ text: a, options: { color: LIGHT } }, { text: v, options: { color: BRONZE, bold: true } }])],
   { x: 6.8, y: 1.9, w: 5.9, colW: [3.8, 2.1], fontSize: 14, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
     rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
-  txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. On 40 public cases it was never tuned on, the investigator solves ${b.solved} (24 before agentic memory and the source tools); it finds code defects in the source, with the function and the line.`,
+  txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. Fresh unseen set: ${b.solved}/40. Development and test sets: 90 % component and exact fault type (36/40 each), from 18/40 at the start. Performance faults on one node's network are the weak spot.`,
     0.6, 4.6, 12.1, 0.8, { size: 16, color: MUTED });
-  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33-§35", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
+  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33-§36", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
 }
 {
   const s = slide("Results and next steps", "Next steps", "What we build next",

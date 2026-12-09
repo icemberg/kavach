@@ -48,7 +48,7 @@ def claims(dep: Dict[str, Any]) -> List[str]:
 def applicable(plan_remedy: str, changes) -> bool:
     """A proof in a copy fits a patch of ONE Deployment's pod template (a limit, a probe, a port, an image, a
     variable). A restart or an undo has nothing to compare: the control would be the same fresh start."""
-    if plan_remedy in ("rollout_restart", "rollout_undo", "scale_deployment") or len(changes) != 1:
+    if plan_remedy in ("rollout_restart", "scale_deployment") or len(changes) != 1:
         return False
     c = changes[0]
     return c.kind == "Deployment" and c.action == "patch" and "template" in (c.spec.get("spec") or {})
