@@ -1,0 +1,27 @@
+slide 00_proof.png ok
+slide 01_problem.png ok
+slide 02_why.png ok
+slide 03_how.png ok
+slide 04_attack.png ok
+slide 05_investigator.png ok
+slide 06_predict.png ok
+slide 07_safety.png ok
+slide 07b_production.png ok
+slide 08_results.png ok
+panel 04_attack 01_console.png ok
+panel 04_attack 02_receipt.png ok
+panel 05_investigator 01_investigation.png ok
+panel 06_predict 01_live.png ok
+panel 07_safety 01_guard.png ok
+panel 07_safety 02_redteam.png ok
+  voice 00_proof: -14.6 LUFS
+  voice 01_problem: -14.3 LUFS
+  voice 02_why: -14.5 LUFS
+  voice 03_how: -14.1 LUFS
+  voice 04_attack: -14.4 LUFS
+  voice 05_investigator: -14.1 LUFS
+  voice 06_predict: -14.2 LUFS
+  voice 07_safety: -14.1 LUFS
+  voice 07b_production: -14.6 LUFS
+  voice 08_results: -14.2 LUFS
+video D:\kavach\docs\video\kavach-demo.mp4 (173 s, voice -14.3 LUFS), preview D:\kavach\docs\assets\kavach-demo.gif; scenes without the narrator's voice yet: none

@@ -78,3 +78,16 @@ def test_requests_larger_than_any_node_quota_full_and_missing_service_account():
 
 def test_a_healthy_workload_has_no_problem():
     assert problems(dep("ok", {"containers": C})) == ["no spec problem found"]
+
+
+def test_any_host_port_value_is_checked_whatever_the_variable_is_called():
+    env = [{"name": "server", "env": [{"name": "UPSTREAM", "value": "http://cart:9090/api"},
+                                      {"name": "DB", "value": "postgres.shop.svc.cluster.local:5433"},
+                                      {"name": "CACHE", "value": "redsi:6379"}]}]
+    svcs = [{"metadata": {"name": n}, "spec": {"selector": {"app": n}, "ports": [{"port": p}]}}
+            for n, p in (("cart", 8080), ("postgres", 5432), ("redis", 6379))]
+    pods = [{"name": f"{n}-1", "labels": {"app": n}, "node": "w"} for n in ("cart", "postgres", "redis")]
+    out = check_specs([dep("api", {"containers": env})], NODES, svcs, pods)["problems"]
+    assert "api: env UPSTREAM=http://cart:9090/api but Service cart serves port(s) [8080]" in out
+    assert "api: env DB=postgres.shop.svc.cluster.local:5433 but Service postgres serves port(s) [5432]" in out
+    assert any("CACHE=redsi:6379 points to redsi, not a Service here (did you mean redis?)" in x for x in out)

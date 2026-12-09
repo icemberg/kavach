@@ -1,0 +1,3 @@
+slides: 29 in D:\kavach\docs\video\product\slides
+slides: 29 in D:\kavach\docs\video\product\slides
+video D:\kavach\docs\video\kavach-product.mp4 (279 s, voice -14.7 LUFS)

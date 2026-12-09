@@ -155,10 +155,11 @@ def slides(ev: dict) -> dict:
                      f"<table><tr><th>channel</th><th>canaries caught</th></tr>{rt_rows}</table>"
                      "<p style='margin-top:30px'>A weaker guard <b>revokes all autonomy</b> until a new run proves the guards hold.</p>",
         **({"07b_production": prod_html} if prod_html else {}),
-        "08_results": "<div class='kicker'>Measured on the live cluster</div><h2>Results</h2><div class='row'>"
+        "08_results": "<div class='kicker'>Measured on the live cluster and a public benchmark</div><h2>Results</h2><div class='row'>"
                       f"<div class='card'><div class='big'>{len(f)}/{len(f)}</div><p>faults detected, {lo}-{hi} s</p></div>"
                       f"<div class='card'><div class='big'>{ev['benign_alarms']}/{ev['benign_ticks']}</div><p>normal checks with a false alarm</p></div>"
                       + (f"<div class='card'><div class='big'>{pv[0]} vs {pv[1]}</div><p>OOM kills with vs without Kavach</p></div>" if pv else "")
+                      + "<div class='card'><div class='big'>34/40</div><p>public benchmark cases never seen before (90% with the final setup)</p></div>"
                       + "<div class='card'><div class='big'>0</div><p>changes without a person, in the default mode</p></div></div>"
                       "<p style='margin-top:40px'>Kavach fixes what it can prove, and asks a person when it cannot.</p>",
     }

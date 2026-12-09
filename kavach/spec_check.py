@@ -24,7 +24,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
-ADDR = re.compile(r"^([a-z0-9][a-z0-9-]*)(\.[a-z0-9.-]+)?:(\d{2,5})$")
+# host:port, also with a scheme ("http://cart:8080") or a cluster DNS name ("cart.shop.svc.cluster.local:8080")
+ADDR = re.compile(r"^(?:[a-z][a-z0-9+.-]*://)?([a-z0-9][a-z0-9-]*)(\.[a-z0-9.-]+)?:(\d{2,5})(?:/\S*)?$")
 
 
 def _q(v: Any, memory: bool) -> float:
@@ -240,7 +241,7 @@ def check_specs(workloads: Iterable[Dict[str, Any]], nodes: Optional[List[Dict[s
                     if svc_ports[host] and port not in svc_ports[host]:
                         found.append(f"{name}: env {e.get('name')}={e['value']} but Service {host} serves port(s) "
                                      f"{sorted(svc_ports[host])}")
-                elif svc_ports and (host.endswith("service") or e.get("name", "").endswith("_ADDR")):
+                elif svc_ports:  # any host:port value, whatever the variable is called
                     near = [s for s in svc_ports if _close(host, s)]
                     if near:  # a typo of a real Service is a fault
                         found.append(f"{name}: env {e.get('name')}={e['value']} points to {host}, not a Service here "
@@ -299,8 +300,8 @@ def check_specs(workloads: Iterable[Dict[str, Any]], nodes: Optional[List[Dict[s
 
 
 def _close(a: str, b: str) -> bool:
-    """Edit distance at most 2 (a typo), or one name inside the other."""
-    if a in b or b in a:
+    """Edit distance at most 2 (a typo), or one name inside the other (both at least 4 characters)."""
+    if min(len(a), len(b)) >= 4 and (a in b or b in a):
         return True
     if abs(len(a) - len(b)) > 2:
         return False

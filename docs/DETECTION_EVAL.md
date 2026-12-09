@@ -1377,3 +1377,22 @@ troubleshooting toil, GitOps drift, misconfiguration) led to three features, eac
 | Which change caused it | `recent_changes` / `kavach changes`: what changed and who changed it (field managers), with each new revision's pod-template diff. A container that cannot start right after a new revision (within an hour) is planned as `rollout_undo`, and the rollback is proven in a copy first | live (`tools/rollback_live.py`): a bad image tag named as the change, rollback PROVEN IN A COPY, approved, applied, verified, image back to the good one |
 | Spec check before a merge | `check-change` also runs the spec check against the live nodes and Services | live: 3 planted faults, exit 1, no false alarm on the shop's own Services |
 | Will GitOps undo the fix? | a live fix to an object that Argo CD (self-heal on) or Flux kustomize-controller corrects is denied and must go to Git (pull-request mode); otherwise a person is warned. Argo CD ownership is read from the `argocd.argoproj.io/tracking-id` annotation (the default tracking method, from the Argo CD docs); Flux from field managers and label prefixes | unit tests only: Argo CD and Flux are not installed on the test cluster |
+
+### 36.5 What is shaped by the benchmark (flagged openly)
+
+No benchmark case, answer or label is in the product code. But some parts were found or tuned on the public
+benchmark, and a reader should know which:
+
+| Part | How the benchmark shaped it | In the product |
+|---|---|---|
+| The 57 fault-type names (`kavach/fault_types.py`) | they ARE the benchmark's taxonomy (with Kavach's own short meanings) | used only when a fault list is passed (the benchmark harness does); live Kavach does not name a fault type by default |
+| The "previous release" for `source_changes` | in the benchmark it is rebuilt by majority vote over the benchmark's own code copies | in a cluster it is the team's previous release folder or the git commit before HEAD |
+| Error-summary filter for settings lines | its patterns (`bf-error-rate`, `query timeout (ms)`) came from Redis start-up lines in the benchmark | general idea (a settings line is not an error); other software may print other settings lines |
+| Probe-protocol check | uses port names ("grpc", "http") from the container or the Service, a common convention | a port with no name, or an unusual name, is not checked for protocol |
+| Env-address check | first written for the shop's `*_ADDR` variables; made generic on 2026-12-09: any `host:port` value (also with a scheme or a cluster DNS name) | as described; a host that is not a Service and not a typo of one is only a note |
+| Method rules in the investigator's prompt | each one was added after a benchmark miss (dead node is the culprit; full quota is the culprit; unchanged code is not the cause) | general Kubernetes reasoning, but tested mainly on one application (OnlineBoutique) |
+| Scores | the development and test sets were studied many times; only the first run of the fresh set was on cases never seen | a different application, cluster or fault mix will score differently |
+
+Network delays on one pod or one node (performance 2/5) are NOT solved. Two of the benchmark's network cases have no
+metrics at all, and the others would need per-node network-path data (latency between node pairs) that the benchmark
+does not record; live Kavach has Hubble handshake times per server, which is a start but was not measured for this.
