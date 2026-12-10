@@ -164,7 +164,7 @@
     },
     {
      "id": "g4",
-     "text": "On a public benchmark, Kavach solved thirty-four of forty fault cases it had never seen. With the final setup, it named the right cause and fault type in nine cases out of ten. Its rules check every workload first, and the AI starts from what they found. And when a bad update breaks a pod, Kavach names the change, proves the rollback on a copy, and only then asks a person."
+     "text": "On a public benchmark, Kavach solved thirty-four of forty fault cases it had never seen. With the final setup it solves thirty-five or thirty-six of forty on every set, and network delays went from six of fifteen to ten. Its rules check every workload first, and the AI starts from what they found. And when a bad update breaks a pod, Kavach names the change, proves the rollback on a copy, and only then asks a person."
     }
    ]
   },

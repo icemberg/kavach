@@ -277,10 +277,10 @@ def slides_html() -> dict:
               + (f"<div class='num'><div class='big'>{e2e[0]}/{e2e[1]}</div><p>end-to-end checks in the real console</p></div>" if e2e[1] else "")
               + "</div>",
         **({"g3": prevention_html} if prevention_html else {}),
-        "g4": "<div class='kicker'>Measured on a public benchmark (Cloud-OpsBench)</div><h2>Rules first, then the AI</h2>"
+        "g4": "<div class='kicker'>Measured on a public benchmark (Cloud-OpsBench), fault type matched exactly</div><h2>Rules first, then the AI</h2>"
               "<div class='row'><div class='card'><div class='big'>34/40</div><p>fresh cases, never seen before the run</p></div>"
-              "<div class='card'><div class='big'>90%</div><p>right cause and exact fault type, final setup</p></div>"
-              "<div class='card'><div class='big'>18 &rarr; 36</div><p>of 40, from the first run to now</p></div></div>"
+              "<div class='card'><div class='big'>35&ndash;36/40</div><p>on every set with the final setup</p></div>"
+              "<div class='card'><div class='big'>6 &rarr; 10</div><p>of 15 network-delay faults solved</p></div></div>"
               "<p style='margin-top:34px'>A bad update: it names the change, proves the rollback on a copy, then asks a person.</p>",
         "h1": "<div class='kicker'>Open source · Apache-2.0</div><h2>Try it in two minutes</h2><div class='term' style='font-size:34px'>"
               "docker run --rm -p 127.0.0.1:8766:8766 \\<br>&nbsp;&nbsp;ghcr.io/icemberg/kavach:0.8.1 preview --host 0.0.0.0</div>"
