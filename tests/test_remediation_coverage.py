@@ -231,3 +231,30 @@ def test_rising_failures_go_to_a_person_with_the_next_check(shop):
     r = run(shop, "tcp_handshake", Domain.CONNECTIVITY, Subject(IP, REDIS), "FailuresRising",
             {**CONN, "refused": 8, "accepted": 12, "failed_share": 0.4, "meaning": "a growing share fails", "predicted": True})
     assert remedies(r) == [] and "growing share of connections fails" in r["escalate"][0]
+
+
+def test_rollout_undo_refuses_when_the_failing_version_is_no_longer_running(shop):
+    """Found on the production-app test (2026-12-11): the image was fixed by someone else after the plan was made,
+    and `undo` went back to the bad image. The plan names the failing version; when it is gone, nothing changes."""
+    from kavach.domain.models import RemedyPlan
+    from kavach.remedies.base import RemedyError
+    from kavach.remedies.catalog import RemedyCatalog
+
+    shop.add_rollout_history("cart", "shop", [{"image": "cart:1.0"}, {"image": "cart:bad"}])  # h2 = the failing one
+    undo = RemedyCatalog.default().get("rollout_undo")
+    plan = RemedyPlan("rollout_undo", Subject(WL, "cart", "shop"),
+                      {"deployment": "cart", "namespace": "shop", "failing_hash": "h2"}, "test")
+    assert undo.changes(shop, plan)  # still the failing version: going back is right
+    shop.add_rollout_history("cart", "shop", [{"image": "cart:1.0"}, {"image": "cart:bad"}, {"image": "cart:1.0-fixed"}])
+    before = shop.get("Deployment", "cart", "shop")
+    with pytest.raises(RemedyError, match="changed since the plan"):
+        undo.changes(shop, plan)  # someone fixed it (h3 runs now): undo would bring the bad image back
+    assert shop.get("Deployment", "cart", "shop") == before
+
+
+def test_a_service_whose_selector_matches_no_pod_is_not_restarted(shop):
+    """Found on the production-app test (2026-12-11): a selector typo (app=currencysvc) got a rollout_restart."""
+    shop.add_service("redis", "shop", {"app": "redsi"})  # the typo: no pod has app=redsi
+    r = run(shop, "service_endpoints", Domain.SERVICE, Subject(WL, "redis", "shop"), "NoReadyEndpoints",
+            {"service": "redis", "meaning": "no ready pod", "ready": 0, "not_ready": 0})
+    assert remedies(r) == [] and "matches no pod" in r["escalate"][0] and "app=redis" in r["escalate"][0]

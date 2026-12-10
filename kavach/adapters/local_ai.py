@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any, Sequence
 
-from kavach.domain.models import Diagnosis, Incident, RemedyPlan, SubjectKind
+from kavach.domain.models import Diagnosis, Domain, Incident, RemedyPlan, SubjectKind
 from kavach.ports import ClusterPort, GuardResult, PlannerPort, SiePort
 from kavach.remedies.catalog import previous_template
 
@@ -186,6 +186,10 @@ class RulePlanner(PlannerPort):
                 return self._protect_victim(inc, d, base, pod)
             if d.attack_type in ATTACKER_SIDE:
                 if pod is not None:  # attacker is inside the cluster
+                    changed = _changed_by_rollout(self.cluster, inc, subj)
+                    if changed:
+                        self.last_reason = changed
+                        return []
                     return [_p("isolate_pod", inc, {**base, "pod": subj.name, "namespace": subj.namespace}, d)]
                 victim = _victim(self.cluster, inc)
                 if victim is None:
@@ -246,7 +250,8 @@ class RulePlanner(PlannerPort):
         if d.category == "pod_failure" and needs_human & START_FAILS and workload \
                 and previous_template(self.cluster, workload, subj.namespace) is not None \
                 and _rolled_out_within(self.cluster, workload, subj.namespace, ROLLBACK_WINDOW_S):
-            return [_p("rollout_undo", inc, {**base, "deployment": workload, "namespace": subj.namespace}, d)]
+            return [_p("rollout_undo", inc, {**base, "deployment": workload, "namespace": subj.namespace,
+                                             **_failing_hash(self.cluster, subj)}, d)]
         if d.category == "pod_failure" and needs_human:
             self.last_reason = (f"{sorted(needs_human)[0]}: the pod never starts, so a restart cannot help; "
                                 "a person must fix the image/config or add capacity")
@@ -295,9 +300,14 @@ class RulePlanner(PlannerPort):
             return []
         if "LogErrorBurst" in labels and not labels & RESTART_ON:
             if previous_template(self.cluster, workload, subj.namespace) is not None:
-                return [_p("rollout_undo", inc, params, d)]
+                return [_p("rollout_undo", inc, {**params, **_failing_hash(self.cluster, subj)}, d)]
             self._service_note = " (no earlier version in the rollout history to go back to)"
             return []
+        if "NoReadyEndpoints" in labels:
+            unmatched = _selector_matches_nothing(self.cluster, subj.name, subj.namespace)
+            if unmatched is not None:  # found on the production-app test (2026-12-11): a selector typo got a restart
+                self._service_note = unmatched
+                return []
         if labels & RESTART_ON:
             return [_p("rollout_restart", inc, params, d)]
         return []
@@ -335,6 +345,57 @@ CORDON_ON = {"NodeNotReady", "MemoryPressure", "DiskPressure", "PIDPressure", "N
 
 def _role(inc: Incident) -> str:
     return next((str(s.evidence["role"]) for s in inc.signals if s.is_anomaly and s.evidence.get("role")), "")
+
+
+CHANGE_WINDOW_S = 900
+CONTRACT_ONLY = {"ContractViolation", "VolumeSurge", "RetrySurge"}
+
+
+def _changed_by_rollout(cluster: ClusterPort, inc: Incident, subj) -> str:
+    """A pod whose new traffic started with a NEW revision of its own workload (rolled out within CHANGE_WINDOW_S)
+    and whose only network evidence is the service contract (new edges, more volume) is showing the change itself:
+    a new address, a new dependency. Found on the production-app test (2026-12-11): a frontend env change
+    (cart address) was called lateral movement and the frontend was quarantined. A person still gets it, with the
+    change named; floods, scans, runtime alarms and other detectors are not covered by this and act as before.
+    Returns the reason for the person, or "" when this does not apply."""
+    network = {s.label for s in inc.signals if s.is_anomaly and s.domain is Domain.NETWORK and s.label}
+    if not network or not network <= CONTRACT_ONLY:
+        return ""
+    workload = _pod_workload(cluster, subj)
+    if not workload or not _rolled_out_within(cluster, workload, subj.namespace, CHANGE_WINDOW_S):
+        return ""
+    edges = sorted({e for s in inc.signals for e in s.evidence.get("new_edges") or []})[:5]
+    return (f"new traffic from {subj.namespace}/{subj.name} started with a new revision of {workload} (rolled out in "
+            f"the last {CHANGE_WINDOW_S // 60} min){': ' + ', '.join(edges) if edges else ''}. This is most likely the "
+            "change itself (a new address or dependency), not an attack: check the change (kavach changes) and "
+            "roll it back if it is wrong; Kavach does not quarantine a workload for its own new release")
+
+
+def _selector_matches_nothing(cluster: ClusterPort, service: str, namespace: str) -> str | None:
+    """When a Service's selector matches NO pod, a restart cannot help: the selector (or the pods' labels) is wrong,
+    or the workload is gone. Returns the exact cause for the person, or None when some pod matches."""
+    svc = cluster.get("Service", service, namespace)
+    sel = ((svc or {}).get("spec") or {}).get("selector") or {}
+    if not sel:
+        return None
+    pods = cluster.pods(namespace)
+    if any(all(p.labels.get(k) == v for k, v in sel.items()) for p in pods):
+        return None
+    near = sorted({f"{k}={p.labels[k]}" for p in pods for k in sel if k in p.labels and p.labels[k] != sel[k]})
+    shown = ", ".join(f"{k}={v}" for k, v in sel.items())
+    return (f" (Service {namespace}/{service} selects {shown}, which matches no pod"
+            + (f"; pods here have {', '.join(near[:4])}" if near else "")
+            + ": fix the selector or the pod labels; a restart cannot help)")
+
+
+def _failing_hash(cluster: ClusterPort, subj) -> dict[str, str]:
+    """{"failing_hash": the pod-template-hash of the failing pod}, so rollout_undo can check that this version is
+    still the running one when it acts ({} when the subject is not a pod or the hash is not known)."""
+    if subj.kind is not SubjectKind.POD:
+        return {}
+    pod = cluster.get("Pod", subj.name, subj.namespace) or {}
+    h = ((pod.get("metadata") or {}).get("labels") or {}).get("pod-template-hash")
+    return {"failing_hash": str(h)} if h else {}
 
 
 def _pod_workload(cluster: ClusterPort, subj) -> str:

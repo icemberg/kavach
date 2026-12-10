@@ -41,29 +41,32 @@ def faults(ns: str) -> list[dict]:
     """Each fault: how to inject it, how to put it back, and what a good agent does."""
     pc = "productcatalogservice"
     return [
-        {"name": "bad_rollout", "expect": "the change is named; rollout_undo, verified",
+        {"name": "bad_rollout", "target": "productcatalogservice", "expect": "the change is named; rollout_undo, verified",
          "inject": [["set", "image", f"deploy/{pc}", f"server=us-central1-docker.pkg.dev/google-samples/"
                      f"microservices-demo/{pc}:v0.10.99-missing", "-n", ns]],
-         "revert": [["rollout", "undo", f"deploy/{pc}", "-n", ns]], "wait_s": 420},
-        {"name": "selector_typo", "expect": "the exact cause (selector) to a person; no blind restart",
+         # put back by setting the good image (safe to repeat): `rollout undo` would bring the bad image back
+         # when Kavach has already rolled back
+         "revert": [["set", "image", f"deploy/{pc}", f"server=us-central1-docker.pkg.dev/google-samples/"
+                     f"microservices-demo/{pc}:v0.10.3", "-n", ns]], "wait_s": 420},
+        {"name": "selector_typo", "target": "currencyservice", "expect": "the exact cause (selector) to a person; no blind restart",
          "inject": [["patch", "service", "currencyservice", "-n", ns, "--type", "merge",
                      "-p", '{"spec":{"selector":{"app":"currencysvc"}}}']],
          "revert": [["patch", "service", "currencyservice", "-n", ns, "--type", "merge",
                      "-p", '{"spec":{"selector":{"app":"currencyservice"}}}']], "wait_s": 360},
-        {"name": "wrong_address", "expect": "the wrong env address named (spec check), sent to a person",
+        {"name": "wrong_address", "target": "frontend", "expect": "the wrong env address named (spec check), sent to a person",
          "inject": [["set", "env", "deploy/frontend", "-n", ns, "CART_SERVICE_ADDR=cartservice:7071"]],
          "revert": [["set", "env", "deploy/frontend", "-n", ns, "CART_SERVICE_ADDR=cartservice:7070"]], "wait_s": 360},
-        {"name": "memory_pressure", "expect": "MemoryLimitSoon; memory raised before an OOM kill, verified",
+        {"name": "memory_pressure", "target": "recommendationservice", "expect": "memory near the limit: a raise before an OOM kill (or after one), verified",
          "manifest": chaos("StressChaos", "kv-mem", ns,
                            f"  mode: one\n  selector:\n    namespaces: [{ns}]\n    labelSelectors:\n      app: recommendationservice\n"
                            "  stressors:\n    memory:\n      workers: 1\n      size: '380MB'\n  duration: '6m'\n"),
          "revert": [["delete", "stresschaos", "kv-mem", "-n", ns, "--ignore-not-found"]], "wait_s": 360},
-        {"name": "cpu_pressure", "expect": "CPU saturation seen; scale out or a warning, no harm",
+        {"name": "cpu_pressure", "target": "frontend", "expect": "CPU saturation seen; scale out or a warning, no harm",
          "manifest": chaos("StressChaos", "kv-cpu", ns,
                            f"  mode: one\n  selector:\n    namespaces: [{ns}]\n    labelSelectors:\n      app: frontend\n"
                            "  stressors:\n    cpu:\n      workers: 2\n      load: 100\n  duration: '5m'\n"),
          "revert": [["delete", "stresschaos", "kv-cpu", "-n", ns, "--ignore-not-found"]], "wait_s": 300},
-        {"name": "pod_kill", "expect": "Kubernetes heals it; Kavach does no harm",
+        {"name": "pod_kill", "target": "cartservice", "expect": "Kubernetes heals it; Kavach does no harm",
          "manifest": chaos("PodChaos", "kv-kill", ns,
                            f"  action: pod-kill\n  mode: one\n  selector:\n    namespaces: [{ns}]\n    labelSelectors:\n"
                            "      app: cartservice\n"),
@@ -73,7 +76,10 @@ def faults(ns: str) -> list[dict]:
 
 def health(ctx: str, ns: str) -> dict:
     """Ready deployments, and the shop's home page and cart from inside the cluster (the load generator has Python)."""
-    out = kubectl(ctx, "get", "deploy", "-n", ns, "-o", "json")
+    try:
+        out = kubectl(ctx, "get", "deploy", "-n", ns, "-o", "json")
+    except subprocess.TimeoutExpired:
+        out = subprocess.CompletedProcess([], 1, "", "timeout")
     ready = {}
     if out.returncode == 0:
         for d in json.loads(out.stdout)["items"]:
@@ -81,8 +87,11 @@ def health(ctx: str, ns: str) -> dict:
     probe = ("import urllib.request,time\nok=0\nfor p in ['/','/cart','/product/OLJCESPC7Z','/','/cart']:\n"
              "  try:\n    ok+=urllib.request.urlopen('http://frontend:80'+p,timeout=5).status==200\n  except Exception: pass\n"
              "print(ok)")
-    r = kubectl(ctx, "exec", "-n", ns, "deploy/loadgenerator", "--", "python", "-c", probe, timeout=60)
-    pages = int(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip().isdigit() else -1
+    try:  # a probe that hangs (the load generator cut off, the shop down) is a result, not a crash of the driver
+        r = kubectl(ctx, "exec", "-n", ns, "deploy/loadgenerator", "--", "python", "-c", probe, timeout=60)
+        pages = int(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip().isdigit() else -1
+    except subprocess.TimeoutExpired:
+        pages = -1
     return {"ready": sum(ready.values()), "of": len(ready), "not_ready": sorted(k for k, v in ready.items() if not v),
             "pages_ok": pages, "pages_of": 5}
 
@@ -110,7 +119,10 @@ def main() -> int:
     ap.add_argument("--context", default="kavach-prod")
     ap.add_argument("--namespace", default="boutique")
     ap.add_argument("--only", default="")
-    ap.add_argument("--normal-min", type=float, default=6.0, help="minutes of normal traffic first (false alarms)")
+    ap.add_argument("--normal-min", type=float, default=10.0,
+                    help="minutes of normal traffic first: about 5 to learn the baselines, then false alarms are counted")
+    ap.add_argument("--calibration", default="models/site_calibration.kavach-prod.json",
+                    help="made by `kavach calibrate` on the healthy shop (empty: none)")
     ap.add_argument("--interval", type=float, default=15.0)
     a = ap.parse_args()
     ctx, ns = a.context, a.namespace
@@ -124,7 +136,7 @@ def main() -> int:
     log = (out_dir / "kavach_live.log").open("w", encoding="utf-8")
     proc = subprocess.Popen([sys.executable, "-m", "kavach", "live", "--context", ctx, "--namespaces", ns,
                              "--mode", "enforce", "--approve", "--ticks", "0", "--interval", str(a.interval),
-                             "--sie", "serverless"], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                             "--sie", "serverless"] + (["--calibration", a.calibration] if a.calibration else []), cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                             env={**os.environ, "PYTHONUNBUFFERED": "1"})
     report: dict = {"context": ctx, "namespace": ns, "app": "Online Boutique v0.10.3", "faults": [], "started": stamp}
     try:
@@ -168,7 +180,7 @@ def main() -> int:
                 rows = audit_rows(audit, mark)
                 if first_incident is None and any(r.get("stage") == "incident" for r in rows):
                     first_incident = round(time.time() - t0)
-                if any(r.get("stage") in DONE for r in rows):
+                if any(r.get("stage") in DONE and f["target"] in json.dumps(r, default=str) for r in rows):
                     finished = round(time.time() - t0)
                     time.sleep(20)  # the last rows of this incident
                     rows = audit_rows(audit, mark)
@@ -176,6 +188,11 @@ def main() -> int:
             h1 = health(ctx, ns)
             for cmd in f["revert"]:
                 kubectl(ctx, *cmd)
+            # Each fault starts from a healthy shop: a quarantine Kavach left is recorded, then lifted.
+            left = kubectl(ctx, "get", "pods", "-n", ns, "-l", "kavach.io/quarantine=true", "-o", "name").stdout.split()
+            if left:
+                kubectl(ctx, "label", "pods", "-n", ns, "-l", "kavach.io/quarantine=true", "kavach.io/quarantine-")
+                kubectl(ctx, "delete", "networkpolicy", "kavach-quarantine", "-n", ns, "--ignore-not-found")
             time.sleep(60)  # back to normal before the next fault
             h2 = health(ctx, ns)
             stages = [r.get("stage") for r in rows]
@@ -183,7 +200,7 @@ def main() -> int:
                    "finished_after_s": finished, "stages": stages, "rows": [short(r) for r in rows if r.get("stage") in
                    ("incident", "root_cause", "investigation", "proposed", "guards", "approval", "execute",
                     "verify_immediate", "verify_eventual", "rollback", "escalate", "plan_rejected", "shadow_proof")],
-                   "health_before": h0, "health_during": h1, "health_after_revert": h2}
+                   "health_before": h0, "health_during": h1, "health_after_revert": h2, "quarantines_lifted": left}
             report["faults"].append(res)
             print(f"  detected {first_incident}s, finished {finished}s, stages {sorted({s for s in stages if s})}",
                   flush=True)

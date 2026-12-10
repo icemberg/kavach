@@ -272,8 +272,8 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
             # The connectivity baseline must not learn an attacker's scan as "working" traffic.
             attackers = {s.subject.name for s in flow_signals if s.is_anomaly and s.subject.kind is SubjectKind.IP}
             own = getattr(self.sources.flows, "last_own_drops", set()) or set()
-            dropped = self._not_quarantined({k: n for k, n in (getattr(self.sources.flows, "last_dropped", {}) or {}).items()
-                                             if k not in own})
+            dropped = self._to_live_destinations(self._not_quarantined(
+                {k: n for k, n in (getattr(self.sources.flows, "last_dropped", {}) or {}).items() if k not in own}))
             signals += self.registry.run(ConnectivityBatch([f for f in flows if f.src_ip not in attackers], dropped))
         if self.sources.nodes:
             signals += self.registry.run(NodeBatch(self._poll("nodes", self.sources.nodes)))

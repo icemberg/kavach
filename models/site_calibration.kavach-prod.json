@@ -1,0 +1,30 @@
+{
+  "pod_failure_lstm": {
+    "threshold": 0.05,
+    "baseline_max": 0.0,
+    "samples": 240,
+    "saturated": false,
+    "max_subject": "pod:boutique/adservice-5f766f85d7-pktmt"
+  },
+  "resource_anomaly:cpu": {
+    "threshold": 0.1508,
+    "baseline_max": 0.1008,
+    "samples": 212,
+    "saturated": false,
+    "max_subject": "pod:boutique/adservice-5f766f85d7-pktmt"
+  },
+  "resource_anomaly:memory": {
+    "threshold": 0.2926,
+    "baseline_max": 0.2426,
+    "samples": 212,
+    "saturated": false,
+    "max_subject": "pod:boutique/adservice-5f766f85d7-pktmt"
+  },
+  "exhaustion_forecast": {
+    "threshold": 0.4176,
+    "baseline_max": 0.3676,
+    "samples": 4,
+    "saturated": false,
+    "max_subject": "pod:boutique/cartservice-7474c6f7f8-5nz96"
+  }
+}

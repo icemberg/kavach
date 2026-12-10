@@ -97,3 +97,53 @@ def test_a_bad_image_right_after_a_new_revision_is_rolled_back_and_an_old_one_go
         inc = Correlator(c).correlate([sig])[0]
         d = Diagnoser(KeywordSie()).diagnose(inc)
         assert [p.remedy for p in RulePlanner(c).plan(inc, d, ["rollout_undo", "rollout_restart"])] == expect, age
+
+
+def test_a_planned_rollback_names_the_failing_version():
+    """rollout_undo carries the failing pod's pod-template-hash, so it can refuse when someone fixed it first."""
+    from kavach.adapters.local_ai import _failing_hash
+    from kavach.adapters.memory import InMemoryCluster
+
+    c = InMemoryCluster()
+    c.add_pod("web-2-abcde", "shop", "10.0.0.9", {"app": "web", "pod-template-hash": "5d4f8"}, workload="web")
+    assert _failing_hash(c, Subject(SubjectKind.POD, "web-2-abcde", "shop")) == {"failing_hash": "5d4f8"}
+    assert _failing_hash(c, Subject(SubjectKind.WORKLOAD, "web", "shop")) == {}
+
+
+def _rolled_out(c, name, ns, age_s):
+    """A Deployment whose current revision (2) was created `age_s` seconds ago."""
+    from datetime import datetime, timedelta, timezone
+
+    c.add_deployment(name, ns, replicas=1, containers=[{"name": name, "image": f"{name}:2"}])
+    c.objects[("Deployment", ns, name)]["metadata"].setdefault("annotations", {})["deployment.kubernetes.io/revision"] = "2"
+    now = datetime.now(timezone.utc)
+    for rev, age in ((1, 86400), (2, age_s)):
+        c.objects[("ReplicaSet", ns, f"{name}-{rev}")] = {"kind": "ReplicaSet", "metadata": {
+            "name": f"{name}-{rev}", "namespace": ns, "creationTimestamp": (now - timedelta(seconds=age)).isoformat(),
+            "annotations": {"deployment.kubernetes.io/revision": str(rev)},
+            "ownerReferences": [{"kind": "Deployment", "name": name}]},
+            "spec": {"template": {"metadata": {"labels": {"app": name}}, "spec": {"containers": [{"name": name}]}}}}
+
+
+def test_new_edges_right_after_a_rollout_are_the_change_not_lateral_movement():
+    """Found on the production-app test (2026-12-11): a frontend env change (new cart address) was called lateral
+    movement and the frontend was quarantined. A recent rollout + contract-only evidence -> a person, not isolate."""
+    from kavach.adapters.local_ai import RulePlanner
+    from kavach.adapters.memory import InMemoryCluster
+    from kavach.domain.models import Diagnosis, Domain, Incident, Signal
+
+    def plan(age_s, label):
+        c = InMemoryCluster()
+        _rolled_out(c, "frontend", "shop", age_s)
+        c.add_pod("frontend-2-x", "shop", "10.0.0.10", {"app": "frontend"}, workload="frontend")
+        sig = Signal("service_contract", Domain.NETWORK, Subject(SubjectKind.POD, "frontend-2-x", "shop"), 1.0, True,
+                     label, {"new_edges": ["shop/cartservice:7071"], "new_edge_count": 1})
+        inc = Incident(Subject(SubjectKind.POD, "frontend-2-x", "shop"), [sig])
+        d = Diagnosis(inc.id, "network_attack", "LateralMovement", 0.9, "rule detector matched LateralMovement")
+        planner = RulePlanner(c)
+        return [p.remedy for p in planner.plan(inc, d, ["isolate_pod"])], planner.last_reason
+
+    remedies, why = plan(120, "ContractViolation")
+    assert remedies == [] and "new revision of frontend" in why and "cartservice:7071" in why
+    assert plan(3 * 3600, "ContractViolation")[0] == ["isolate_pod"]  # no recent rollout: an attack, as before
+    assert plan(120, "PortScan")[0] == ["isolate_pod"]  # a scan is not a contract-only change: acts as before

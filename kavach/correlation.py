@@ -10,6 +10,7 @@ it fired; otherwise SIE classifies a text description of the evidence.
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import replace
 from typing import Sequence
 
 from kavach.domain.models import Diagnosis, Domain, Incident, Signal, Subject, SubjectKind
@@ -122,8 +123,36 @@ class Correlator:
             by_subject[Subject(SubjectKind.CLUSTER, "traffic")] = list(cluster_wide)
         return dict(by_subject)
 
+    # A server that stops answering makes its clients retry: their flow volume jumps. Found on the production-app
+    # test (Online Boutique, 2026-12-11): the frontend stalled for a moment, the load generator's retries looked like
+    # a "volume surge" to the service contract, and the load generator was planned for quarantine as lateral movement.
+    UNANSWERED = ("ConnectionTimeout", "ConnectionRefused", "FailuresRising")
+
+    def _retry_symptoms(self, signals: Sequence[Signal]) -> list[Signal]:
+        """A client of a server that does not answer (same tick), whose ONLY contract anomaly is more traffic (no new
+        edge, port or host), is retrying: a symptom of the server, not an attack. Its VolumeSurge is kept as
+        evidence (label RetrySurge) but does not vote. Every other detector on that client still votes, so a flood,
+        a scan or a new edge still opens an incident."""
+        stalled: dict[str, str] = {}
+        for s in signals:
+            if s.is_anomaly and s.detector == "tcp_handshake" and s.label in self.UNANSWERED:
+                for client in s.evidence.get("clients") or []:
+                    stalled[str(client)] = s.subject.name
+            if s.is_anomaly and s.label == "ConnectivityLoss" and s.subject.kind is SubjectKind.IP:
+                stalled.setdefault(s.subject.name, ",".join(s.evidence.get("dst_ips") or []) or "its server")
+        if not stalled:
+            return list(signals)
+        out = []
+        for s in signals:
+            if (s.is_anomaly and s.label == "VolumeSurge" and s.subject.kind is SubjectKind.IP
+                    and s.subject.name in stalled and not s.evidence.get("new_edge_count")):
+                s = replace(s, is_anomaly=False, label="RetrySurge",
+                            evidence={**s.evidence, "symptom_of": stalled[s.subject.name]})
+            out.append(s)
+        return out
+
     def correlate(self, signals: Sequence[Signal]) -> list[Incident]:
-        grouped = self.group(signals)
+        grouped = self.group(self._retry_symptoms(signals))
         cluster_key = Subject(SubjectKind.CLUSTER, "traffic")
         incidents = [Incident(s, sigs) for s, sigs in grouped.items() if s != cluster_key and self._actionable(sigs)]
         cluster_sigs = grouped.get(cluster_key, [])

@@ -189,6 +189,23 @@ def previous_template(cluster: ClusterPort, deployment: str, namespace: str):
     return _revision(rs), {**tmpl, "metadata": {**(tmpl.get("metadata") or {}), "labels": labels}}
 
 
+HASH = "pod-template-hash"
+
+
+def current_template_hash(cluster: ClusterPort, deployment: str, namespace: str) -> str:
+    """The pod-template-hash of the Deployment's running revision ("" when not known)."""
+    dep = cluster.get("Deployment", deployment, namespace)
+    if dep is None:
+        return ""
+    rev = _revision(dep)
+    for rs in cluster.replica_sets(deployment, namespace):
+        if rev and _revision(rs) == rev:  # the hash is on the ReplicaSet and on its pod template
+            own = ((rs.get("metadata") or {}).get("labels") or {}).get(HASH)
+            tmpl = ((((rs.get("spec") or {}).get("template") or {}).get("metadata") or {}).get("labels") or {}).get(HASH)
+            return str(own or tmpl or "")
+    return ""
+
+
 def merge_patch_to(current: dict, target: dict) -> dict:
     """RFC 7386 patch that turns `current` into `target` (keys only in `current` become null)."""
     patch: dict = {}
@@ -219,6 +236,14 @@ class RolloutUndo(Remedy):
         dep = cluster.get("Deployment", p["deployment"], p["namespace"])
         if dep is None:
             raise RemedyError(f"deployment {p['namespace']}/{p['deployment']} not found")
+        # Undo only while the failing version is still the running one. Found on the production-app test
+        # (2026-12-11): the image was fixed by someone else after the plan, and "undo" went back to the bad image.
+        failing = str(p.get("failing_hash") or "")
+        now = current_template_hash(cluster, p["deployment"], p["namespace"]) if failing else ""
+        if failing and now and now != failing:
+            raise RemedyError(f"deployment {p['namespace']}/{p['deployment']} changed since the plan: the failing "
+                              f"version ({failing}) is no longer the running one ({now}), so going back would undo "
+                              "someone else's fix")
         prev = previous_template(cluster, p["deployment"], p["namespace"])
         if prev is None:
             raise RemedyError(f"deployment {p['namespace']}/{p['deployment']} has no earlier version to go back to")

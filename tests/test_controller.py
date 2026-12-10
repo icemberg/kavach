@@ -536,3 +536,22 @@ def test_a_rejected_fix_is_not_asked_again_every_tick(cluster):
         c.tick()
     assert len(approval.asked) == 1, approval.asked
     assert cluster.get("NetworkPolicy", "kavach-quarantine", "shop") is None
+
+
+def test_drops_to_a_pod_that_is_gone_are_stale_connections_not_a_loss():
+    """Found on the production-app test (2026-12-11): a rollout replaced the frontend pod, its client's open
+    connections to the old IP were dropped, and that looked like a lost connection (then an attack)."""
+    from kavach.adapters.memory import InMemoryCluster
+    from kavach.loop.containment import ContainmentMixin
+
+    class Probe(ContainmentMixin):
+        def __init__(self, cluster):
+            self.cluster = cluster
+
+    c = InMemoryCluster()
+    c.add_pod("frontend-new", "shop", "10.0.0.11", {"app": "frontend"})
+    dropped = {("10.0.0.77", 40000, "10.0.0.10", 8080, "TCP"): 9,   # the old frontend pod: gone
+               ("10.0.0.77", 40001, "10.0.0.11", 8080, "TCP"): 5,   # the new frontend pod: a real drop
+               ("10.0.0.77", 40002, "203.0.113.7", 443, "TCP"): 4}  # outside the cluster: kept
+    kept = Probe(c)._to_live_destinations(dropped)
+    assert {k[2] for k in kept} == {"10.0.0.11", "203.0.113.7"}

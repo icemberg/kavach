@@ -1,6 +1,7 @@
 """Is a pod or a change already contained: quarantine checks, and whether an earlier Kavach change is still on the cluster."""
 from __future__ import annotations
 
+import ipaddress
 import logging
 import time
 from typing import Any
@@ -10,6 +11,21 @@ from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa:
 from kavach.remedies.catalog import QUARANTINE_LABEL, QUARANTINE_POLICY
 
 log = logging.getLogger("kavach.controller")
+
+
+_CLUSTER_RANGES = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                                                          "100.64.0.0/10", "fd00::/8"))
+
+
+def _looks_in_cluster(ip: str) -> bool:
+    """An address from the ranges clusters use for pods and Services (RFC 1918, CGNAT, IPv6 ULA): a vanished one was
+    a pod. Any other address is outside the cluster, and a drop toward it is kept. (`is_private` is not used: it
+    also counts documentation and other reserved ranges.)"""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(addr.version == n.version and addr in n for n in _CLUSTER_RANGES)
 
 
 class ContainmentMixin:
@@ -59,6 +75,27 @@ class ContainmentMixin:
                                             "reason": "the pod is under Kavach's quarantine: further alarms are the "
                                                       "contained problem, not a new one (a person lifts the quarantine)"})
         return True
+
+    def _to_live_destinations(self, dropped):
+        """Drops toward an IP that is no longer a pod or a Service are old connections to a pod that is gone (a
+        rollout or a restart replaced it), not a loss of connectivity. Found on the production-app test
+        (2026-12-11): a frontend rollout made its client look as if it had lost the frontend, and the client was
+        then planned for quarantine. Unknown addresses outside the cluster are kept."""
+        out, known = {}, {}
+        for k, n in dropped.items():
+            dst = k[2]
+            if dst not in known:
+                try:
+                    pod = self.cluster.resolve_ip(dst)
+                    svc = None if pod is not None else self.cluster.resolve_service_ip(dst)
+                    in_cluster = _looks_in_cluster(dst)
+                    known[dst] = pod is not None or svc is not None or not in_cluster
+                except Exception:
+                    log.debug("ignored a failed best-effort step", exc_info=True)
+                    known[dst] = True  # cannot tell: keep it
+            if known[dst]:
+                out[k] = n
+        return out
 
     def _not_quarantined(self, dropped, now: float | None = None):
         """Traffic Kavach itself cut (quarantined pods) is a fix working, not an outage.
