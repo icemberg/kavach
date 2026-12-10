@@ -10,8 +10,8 @@
 
 <p align="center">
   <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="tests" src="https://img.shields.io/badge/tests-658%20passing-2ea44f">
-  <a href="#-benchmark"><img alt="Cloud-OpsBench joint accuracy 0.89" src="https://img.shields.io/badge/Cloud--OpsBench-0.89%20joint%20accuracy-3fb68b"></a>
+  <img alt="tests" src="https://img.shields.io/badge/tests-661%20passing-2ea44f">
+  <a href="#-benchmark"><img alt="Cloud-OpsBench joint accuracy 0.90 on unseen cases" src="https://img.shields.io/badge/Cloud--OpsBench-0.90%20on%20unseen%20cases-3fb68b"></a>
   <a href="https://github.com/icemberg/kavach/pkgs/container/kavach"><img alt="image" src="https://img.shields.io/badge/ghcr.io-kavach%3A0.8.1-2496ed?logo=docker&logoColor=white"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
   <img alt="Kubernetes" src="https://img.shields.io/badge/Kubernetes-Cilium%20%2B%20Hubble-326ce5?logo=kubernetes&logoColor=white">
@@ -38,7 +38,7 @@ that can be undone, **proves the fix first**, asks a person, applies it, checks 
 it does not hold. Then it writes a plain-English receipt: what broke, why, what changed, and how to undo it.
 
 **Why it is different.** Other AI tools for Kubernetes explain a problem, or they act and hope. Kavach proves its fix
-before and after, and you can check the proof yourself. Its accuracy is measured on a public benchmark: **0.89**, against
+before and after, and you can check the proof yourself. Its accuracy is measured on a public benchmark: **0.90** on cases it had never seen, against
 **0.78** for the best agent in the benchmark's paper.
 
 **What you get.** The same memory fault caused **0 OOM kills with Kavach and 4 without**. Kavach found **17/17** live
@@ -57,8 +57,8 @@ of them.
 - 🔏 **Proof before the fix, and a proof you can check yourself.** The fix runs first in a copy of the workload, on the
   recorded attack traffic, or through the API server's dry run. Every network fix ships a proof bundle that any Python
   checks offline, with no Kavach and no cluster. Change one byte and the check fails.
-- 📊 **Accuracy measured on a public benchmark, not only in a demo.** Right component and exact fault type in 0.89 of
-  120 cases, and 0.85 of 40 cases it had never seen ([Benchmark](#-benchmark)).
+- 📊 **Accuracy measured on a public benchmark, not only in a demo.** Right component and exact fault type in 0.90 of
+  40 cases it had never seen (first and only run), and 0.93 of 120 cases ([Benchmark](#-benchmark)).
 - 🧱 **An attacker's text cannot steer its AI.** Logs and events reach the model only as typed fields: attack texts that
   reached the model went from 227/240 to **0/240**.
 - 🎯 **It attacks its own guards every 6 hours.** If a guard got weaker, Kavach takes away its own autonomy until the
@@ -71,13 +71,13 @@ of them.
 ## 📊 Benchmark
 
 <p align="center">
-  <img src="docs/assets/benchmark.svg" alt="Joint accuracy on Cloud-OpsBench: Kavach 0.89 on all 120 cases and 0.85 on 40 unseen cases; GLM-5.1 0.78, DeepSeek-V4-Flash 0.73, Qwen3.5-27B 0.72, GPT-5 0.68, Gemini-2.5-Pro 0.67, Claude-Sonnet-4 0.66" width="88%">
+  <img src="docs/assets/benchmark.svg" alt="Joint accuracy on Cloud-OpsBench: Kavach 0.93 on 120 cases and 0.90 on 40 unseen cases; GLM-5.1 0.78, DeepSeek-V4-Flash 0.73, Qwen3.5-27B 0.72, GPT-5 0.68, Gemini-2.5-Pro 0.67, Claude-Sonnet-4 0.66" width="88%">
 </p>
 
 [Cloud-OpsBench](https://arxiv.org/abs/2603.00468) gives an agent a broken microservice application and asks for the
 faulty component and the exact fault type, from a list of 57. Kavach used one open model (Qwen3.8-27B on Superlinked
-SIE) and about 20 s per case. Read it fairly: Kavach ran three 40-case sets, the paper ran its full set; some rules of
-Kavach were added after benchmark misses; the cleanest number is the first run on the unseen set, **0.85**.
+SIE) and about 18 s per case. Read it fairly: Kavach ran 40-case sets, the paper ran its full set; some rules of
+Kavach were added after benchmark misses; the cleanest number is the first and only run on a new unseen set, **0.90**.
 Details: [results and comparison](docs/RESULTS.md#how-it-compares).
 
 ## 👩‍💻 Why it matters to you
@@ -221,7 +221,7 @@ Kavach adds to CI/CD; it does not build or scan images, and Git stays the source
 | A proof of the fix that anyone can check offline | ✅ | not found |
 | No channel for an attacker's text to the model that plans | ✅ 0/240 attacks reached it | not found (screens only) |
 | Attacks its own guards on a schedule, and loses autonomy if one is weaker | ✅ | not found |
-| Score on a public root-cause benchmark | ✅ 0.89 | none published |
+| Score on a public root-cause benchmark | ✅ 0.90 on unseen cases | none published |
 | Metric history, traces, many data sources | partly (Prometheus history, no traces) | ✅ HolmesGPT leads |
 | Many clusters, cost | — | ✅ Komodor and Robusta lead |
 
@@ -231,7 +231,7 @@ They also lead in years of use by real teams. Kavach leads where a fix must be s
 
 | | |
 |---|---|
-| [**Demo video**](docs/video/kavach-demo.mp4) (3 min 58 s) | what makes Kavach different, what it means for the developer on call, the live console (a port scan isolated and proved, a selector typo found, a memory leak fixed before the crash), safety, the benchmark and the results |
+| [**Demo video**](docs/video/kavach-demo.mp4) (4 min) | what makes Kavach different, what it means for the developer on call, the live console (a port scan isolated and proved, a selector typo found, a memory leak fixed before the crash), safety, the benchmark and the results |
 | [**Product video**](docs/video/kavach-product.mp4) (4 min 41 s) | Kavach in plain words, for people who do not run Kubernetes every day |
 | [**End-to-end console run**](docs/video/kavach-console-e2e.mp4) (3 min 54 s) | ten live scenes on the real cluster: 20/20 checks, 5 fixes verified, 3 problems sent to a person |
 | [**Deck**](docs/deck/kavach-deck.pptx) (PowerPoint, with speaker notes) | the problem, how it works, what is new, safety, results, the benchmark, next steps |

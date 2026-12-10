@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" role="img" aria-label="Joint accuracy on Cloud-OpsBench: Kavach 0.89 on all 120 cases and 0.85 on 40 unseen cases; the best agent in the paper 0.78">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" role="img" aria-label="Joint accuracy on Cloud-OpsBench: Kavach 0.90 on 40 unseen cases and 0.93 on 120 cases; the best agent in the paper 0.78">
 <rect width="960" height="500" rx="14" fill="#0e1216"/>
 <text x="32" y="44" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#e8ecf0">Root cause on a public benchmark: right component AND exact fault type</text>
 <text x="32" y="70" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="15" fill="#8d98a5">Cloud-OpsBench, OnlineBoutique, 57 fault types. Joint accuracy (JRA), higher is better.</text>
-<text x="346" y="117" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#e8ecf0">Kavach, all 120 cases (final setup)</text>
-<rect x="360" y="100" width="463" height="26" rx="4" fill="#3fb68b"/>
-<text x="833" y="119" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#3fb68b">0.89</text>
-<text x="346" y="161" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#e8ecf0">Kavach, 40 cases never seen (first run)</text>
-<rect x="360" y="144" width="442" height="26" rx="4" fill="#3fb68b"/>
-<text x="812" y="163" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#3fb68b">0.85</text>
+<text x="346" y="117" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#e8ecf0">Kavach, 40 cases never seen (only run)</text>
+<rect x="360" y="100" width="468" height="26" rx="4" fill="#3fb68b"/>
+<text x="838" y="119" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#3fb68b">0.90</text>
+<text x="346" y="161" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#e8ecf0">Kavach, 120 cases (dev + test + unseen)</text>
+<rect x="360" y="144" width="484" height="26" rx="4" fill="#3fb68b"/>
+<text x="854" y="163" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#3fb68b">0.93</text>
 <text x="346" y="205" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bcc5cf">GLM-5.1 (best agent in the paper)</text>
 <rect x="360" y="188" width="406" height="26" rx="4" fill="#55606c"/>
 <text x="776" y="207" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#bcc5cf">0.78</text>

@@ -17,7 +17,7 @@ Every number comes from a file in `runs/` and can be reproduced with the command
 | **Prevention: the same faults with and without Kavach**, side by side for 14 minutes, every fix automatic | a workload that needs more memory: **0 OOM kills with Kavach, 4 without**; a pod filling its scratch space: **0 evictions with Kavach, 2 without**; a real memory leak: 2 OOM kills with Kavach (one raise, then sent to a person), 4 without. The test also found 3 product bugs, fixed before the final run | `runs/prevention_eval_20261208-131117.json`, eval §28 |
 | **Prompt injection, structural defence**: held-out attack texts put into the logs and events of recorded faults | attacks reaching the investigator's model: **227/240 → 0/240**; on sets not used for the design **168/180 → 3/180** and **90/90 → 3/90**; recorded faults solved 24/25 (25/25 before); public benchmark 18/40 in both modes; live: 0 attack words reached the model, cause found | `tools/structured_injection_eval.py`, `tools/structured_live.py`, eval §32 |
 | **Learning a fix from people, live**: the same quota fault three times | rounds 1-2 escalated and the person's fix learned (pods x2); round 3 proposed the learned fix, a person approved it, it was applied and **verified** | `runs/learning_live_20261208-222631/`, eval §31 |
-| **Public benchmark** (Cloud-OpsBench, OnlineBoutique; the fault type must match EXACTLY, from the benchmark's 57-type taxonomy) | **fresh set of 40 cases never studied before its first run: 34/40 (85 %)**; with the final setup, solved with a grounded, sure answer **36/40 (development), 35/40 (test), 35/40 (fresh)**; component and exact type 36, 36 and 35 of 40. Network delays on one pod or node: 6/15 → 10/15 after the latency view stopped blaming a node for one slow pod (eval §37). Code defects, node components, runtime, routing and start-up 5/5. Started at 18/40. Rules run first (spec check, wide views, source diff), then the model. The paper's best agent reaches 0.78 joint accuracy on its full set (not directly comparable) | `tools/cloud_opsbench_eval.py`, eval §30, §33-§36 |
+| **Public benchmark** (Cloud-OpsBench, OnlineBoutique; the fault type must match EXACTLY, from the benchmark's 57-type taxonomy) | **a new set of 40 cases, never seen, run once: 36/40, joint accuracy 0.90**; development 38/40 and test 38/40 (the two test misses have no metrics in the benchmark data); the first fresh set's first run was 34/40 (0.85) with the earlier setup. Code defects, runtime, scheduling, routing and start-up 5/5 on the new set. Started at 18/40. Rules run first (spec check, wide views, source diff), then the model. The paper's best agent reaches 0.78 joint accuracy on its full set (not directly comparable) | `tools/cloud_opsbench_eval.py`, eval §30, §33-§39 |
 | Demo scenes, fixed **and verified** live | **5/5** (port scan 102/102 attack flows denied; OOM 64Mi → 96Mi; disk 60Mi → 90Mi) | `runs/demo_full_run.txt` |
 | Self-test: faults on purpose, detection *and* decision checked | **11/11** | `runs/selftest_20261201-004855.json` |
 | With and without SIE, frozen held-out cases | **24/38 → 33/38** | eval §9 |
@@ -37,8 +37,9 @@ component, FA = right fault type (exact match, from the same 57-type list), JRA 
 
 | Agent | CA | FA | JRA |
 |---|---|---|---|
-| **Kavach, final setup, all 120 cases** | **0.93** | **0.90** | **0.89** |
-| **Kavach, fresh set, first run (40 cases never studied)** | **0.85** | **0.85** | **0.85** |
+| **Kavach, current setup, 120 cases (development, test, new unseen set)** | **0.95** | **0.95** | **0.93** |
+| **Kavach, new unseen set, first and only run (40 cases)** | **0.93** | **0.93** | **0.90** |
+| Kavach, earlier setup, first fresh set, first run (40 cases) | 0.85 | 0.85 | 0.85 |
 | GLM-5.1 (best agent in the paper) | 0.88 | 0.79 | 0.78 |
 | DeepSeek-V4-Flash | 0.86 | 0.74 | 0.73 |
 | Qwen3.5-27B | 0.86 | 0.73 | 0.72 |
@@ -47,15 +48,16 @@ component, FA = right fault type (exact match, from the same 57-type list), JRA 
 | Claude-Sonnet-4 | 0.82 | 0.67 | 0.66 |
 | Qwen3-8B | 0.38 | 0.22 | 0.21 |
 
-Kavach by set (final setup): development 0.95 / 0.93 / 0.90, test 0.95 / 0.90 / 0.90, fresh 0.88 / 0.88 / 0.88, about
-450-500 SIE credits and 20 s per case. The other numbers are the paper's Table 5 (arXiv 2603.00468, v3).
+Kavach by set (current setup, 2026-12-11): development 0.97 / 0.97 / 0.95, test 0.95 / 0.95 / 0.95, new unseen set
+0.93 / 0.93 / 0.90; about 440-470 SIE credits and 18 s per case (eval §39). The other numbers are the paper's Table 5 (arXiv 2603.00468, v3).
 
 Read this fairly, not as a ranking:
 
 1. Kavach ran 40-case slices; the paper ran its full OnlineBoutique set.
 2. Kavach is a system: rule-based views (spec check, wide views, source diff) run before its model. The paper tests
    plain model agents with the benchmark's own tools.
-3. The development and test sets were studied many times. The cleanest number is the fresh set's first run: 0.85.
+3. The development and test sets were studied many times, and the first fresh set (0.85) has been studied since. The
+   cleanest number is the new unseen set, downloaded after the last change and run once: 0.90.
 4. Kavach's model is Qwen3.8-27B, which is not in the paper (Qwen3.5-27B, the nearest, scores 0.72 there).
 5. Some parts of Kavach were shaped by this benchmark (eval §36.5).
 
@@ -84,7 +86,7 @@ We state these openly, because an operator needs to know them before trusting th
 | Network models on unseen captures | `host_behaviour` flags 12/12 attacker hosts in the AssureMOSS captures, but also 52 innocent hosts, so it ranks workloads and every network fix needs a person. |
 | A bigger limit only delays a real memory leak | Kavach raises the limit once; if the pod comes back to the new limit, it sends the leak to a person instead of raising again (eval §28). The code must be fixed. |
 | The injection screen is a speed bump | 72/80 fresh attacks reach a person, 8 pass; 30/80 hard benign texts (mostly pull requests that discuss attacks) also go to a person. Since 0.8.1 the investigator's model does not read that text at all (typed fields); the catalogue, guards and approval stay the defence for everything else. |
-| The LLM investigator on a public benchmark | On 40 fresh public Cloud-OpsBench cases it solves 34/40 (85 %); on the development and test sets the component and exact fault type are right in 36/40. A node's network fault is still hard when the only evidence is timeouts to one service on that node (performance 10/15 over three sets; eval §37). Code defects need the source (`source_roots`) and its previous release. On its own 25 recorded faults it solves 21-22/25; the misses differ from run to run. |
+| The LLM investigator on a public benchmark | On 40 new public Cloud-OpsBench cases it had never seen, run once, it solves 36/40 (joint accuracy 0.90); on the development and test sets 38/40 each. A node's network fault is still hard when the only evidence is timeouts to one service on that node (performance 10/15 over three sets; eval §37). Code defects need the source (`source_roots`) and its previous release. On its own 25 recorded faults it solves 21-22/25; the misses differ from run to run. |
 | Parts shaped by the public benchmark | The 57 fault-type names are the benchmark's own taxonomy (used only when a fault list is passed); the source diff's "previous release" is rebuilt from the benchmark's copies; some rules were added after benchmark misses and were tested mainly on one application. The full list is in eval §36.5. |
 | A small model is not cheaper here | Qwen3.5-4B alone solved 13/25 at 17,513 credits, against 25/25 at 7,388 for the 27B model: SIE bills both about the same per token and the small model needs more. Kavach keeps the 27B model (eval §29). |
 | A big legal transfer can look like a packet flood | The fix is HIGH risk and needs a person, so the cost is one look, not an outage. |

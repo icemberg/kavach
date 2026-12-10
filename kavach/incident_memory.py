@@ -18,6 +18,8 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+import numpy as np
+
 from kavach.domain.models import Diagnosis, Incident
 from kavach.ports import SiePort
 
@@ -103,8 +105,16 @@ class IncidentMemory:
         if not self.items:
             return []
         q = self.sie.encode(summary)
-        scored = [(sum(a * b for a, b in zip(q, m.vector)), m) for m in self.items if len(m.vector) == len(q)]
-        scored = [s for s in scored if s[0] >= self.min_similarity]
+        same = [m for m in self.items if len(m.vector) == len(q)]
+        if not same:
+            return []
+        # one matrix product instead of a Python loop per stored incident (measured 2026-12-11: 958 calls took 2.5 s
+        # in a 10-tick replay); the matrix is rebuilt only when the memory changed
+        key = (len(self.items), len(q), id(self.items[-1]))
+        if getattr(self, "_mat_key", None) != key:
+            self._mat, self._mat_items, self._mat_key = np.asarray([m.vector for m in same], dtype=float), same, key
+        sims = self._mat @ np.asarray(q, dtype=float)
+        scored = [(float(v), m) for v, m in zip(sims, self._mat_items) if v >= self.min_similarity]
         scored.sort(key=lambda s: -s[0])
         return [Match(m.incident, round(sim, 3), m.remedy, m.outcome, m.summary) for sim, m in scored[:k]]
 

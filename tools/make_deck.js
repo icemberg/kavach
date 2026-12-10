@@ -148,7 +148,7 @@ pres.addSection({ title: "The problem" });
   const s = slide("The problem", "What makes it different", "Proves a fix before it touches your cluster",
     "We compared sixteen tools before we claimed anything: k8sgpt, HolmesGPT, Robusta, Komodor, Kubernaut, Azure SRE Agent, AWS DevOps Agent, PagerDuty, Cleric and others. We did not find these four in any of them. First, every fix is proved before a person approves it, and anyone can check the proof offline. Second, accuracy is measured on a public benchmark. Third, an attacker's text in a log has no channel to the model that plans. Fourth, Kavach attacks its own guards every six hours and loses its autonomy if one got weaker.");
   const items = [["shield", "Proof first", "In a copy of the workload, on recorded attack traffic, or a server dry run. A proof bundle anyone can check offline."],
-    ["chart", "Measured in public", "Cloud-OpsBench: 0.89 joint accuracy over 120 cases, 0.85 on 40 never seen. The paper's best agent: 0.78."],
+    ["chart", "Measured in public", "Cloud-OpsBench: 0.90 joint accuracy on 40 cases never seen, 0.93 over 120. The paper's best agent: 0.78."],
     ["lock", "No injection channel", "Logs and events reach its AI only as typed fields. Attack texts that reached it: 227/240 → 0/240."],
     ["target", "Self red team", "Attacks its own guards every 6 hours. A weaker guard takes away all autonomy."]];
   items.forEach(([ic, h, p], i) => {
@@ -436,10 +436,10 @@ pres.addSection({ title: "Results and next steps" });
   txt(s, "Every number here is read from the run files in runs/, and the evaluation notes (docs/DETECTION_EVAL.md) say how each one was measured.", 1.55, 5.3, 11.1, 0.75, { size: 16, color: MUTED, valign: "middle" });
 }
 {
-  const s = slide("Results and next steps", "Public benchmark", "Right component and exact fault type: 0.89",
-    "Cloud-OpsBench gives an agent a broken microservice application and asks for the faulty component and the exact fault type, from a list of 57. Kavach scores 0.89 joint accuracy over 120 cases, and 0.85 on 40 cases it had never seen, on its first run. The best agent in the benchmark's paper scores 0.78. Read it fairly: Kavach ran three 40-case sets and the paper ran its full set; some rules were added after benchmark misses; Kavach is a system with rules before its model, the paper tests plain model agents.");
+  const s = slide("Results and next steps", "Public benchmark", "Right component and exact fault type: 0.90 on unseen cases",
+    "Cloud-OpsBench gives an agent a broken microservice application and asks for the faulty component and the exact fault type, from a list of 57. On 40 new cases it had never seen, run once, Kavach scores 0.90 joint accuracy; over 120 cases (development, test and the new set) 0.93. An earlier setup scored 0.85 on the first fresh set. The best agent in the benchmark's paper scores 0.78. Read it fairly: Kavach ran three 40-case sets and the paper ran its full set; some rules were added after benchmark misses; Kavach is a system with rules before its model, the paper tests plain model agents.");
   const labels = ["Kavach, 120 cases", "Kavach, 40 never seen", "GLM-5.1 (paper's best)", "DeepSeek-V4-Flash", "Qwen3.5-27B", "GPT-5", "Gemini-2.5-Pro", "Claude-Sonnet-4"];
-  const values = [0.89, 0.85, 0.78, 0.73, 0.72, 0.68, 0.67, 0.66];
+  const values = [0.93, 0.90, 0.78, 0.73, 0.72, 0.68, 0.67, 0.66];
   s.addChart(pres.charts.BAR, [{ name: "Joint accuracy", labels: labels.slice().reverse(), values: values.slice().reverse() }], {
     x: 0.6, y: 1.85, w: 8.2, h: 4.6, barDir: "bar", objectName: name("chart"),
     chartColors: ["8D98A5", "8D98A5", "8D98A5", "8D98A5", "8D98A5", "8D98A5", "52C48F", "52C48F"],
@@ -449,8 +449,8 @@ pres.addSection({ title: "Results and next steps" });
     showLegend: false, showTitle: false, barGapWidthPct: 45,
   });
   card(s, 9.1, 1.95, 3.6, 4.4);
-  txt(s, "0.85", 9.4, 2.15, 3.0, 0.9, { size: 48, bold: true, color: GREEN });
-  txt(s, "on 40 cases never studied before the run: the cleanest number", 9.4, 3.05, 3.0, 0.8, { size: 14, color: MUTED });
+  txt(s, "0.90", 9.4, 2.15, 3.0, 0.9, { size: 48, bold: true, color: GREEN });
+  txt(s, "on 40 new cases, never seen, run once: the cleanest number", 9.4, 3.05, 3.0, 0.8, { size: 14, color: MUTED });
   txt(s, "Read it fairly", 9.4, 3.95, 3.0, 0.4, { size: 16, bold: true });
   txt(s, "Kavach ran 40-case sets, the paper its full set. Rules run before the model. Some rules were added after benchmark misses.",
     9.4, 4.35, 3.0, 1.9, { size: 12.5, color: MUTED });
@@ -472,14 +472,14 @@ pres.addSection({ title: "Results and next steps" });
     txt(s, cmd, x + 0.4, 4.15, 3.1, 1.2, { size: 10, font: MONO, color: BRONZE, valign: "middle" });
   });
   txt(s, [{ text: "Videos in docs/video/: ", options: { bold: true, color: LIGHT } },
-    { text: "the product video (4 min 41 s) · the narrated demo (3 min 58 s) · the whole console run (3 min 54 s)", options: { color: MUTED } }],
+    { text: "the product video (4 min 41 s) · the narrated demo (4 min) · the whole console run (3 min 54 s)", options: { color: MUTED } }],
   0.6, 5.85, 12.1, 0.45, { size: 15 });
 }
 {
   const b = D.bench, bc = b.by_category || {};
   const cat = (k) => (bc[k] ? `${bc[k][0]}/${bc[k][1]}` : "-");
   const s = slide("Results and next steps", "Measured honestly", "A small model, and a benchmark we never tuned on",
-    `We tested a small 4-billion-parameter model alone on the same recorded faults: it solved ${D.small.solved} of ${D.small.of} and cost ${D.small.credits.toLocaleString("en-US")} credits, against ${D.big.solved} of ${D.big.of} and ${D.big.credits.toLocaleString("en-US")} credits for the 27-billion model. On SIE both cost about the same per token and the small model needs more, so Kavach keeps the larger model. On 40 fresh cases of the public Cloud-OpsBench, never studied before the run, the investigator solved ${b.solved} of ${b.of}, with the fault type matched exactly: rules run first, then the model.`);
+    `We tested a small 4-billion-parameter model alone on the same recorded faults: it solved ${D.small.solved} of ${D.small.of} and cost ${D.small.credits.toLocaleString("en-US")} credits, against ${D.big.solved} of ${D.big.of} and ${D.big.credits.toLocaleString("en-US")} credits for the 27-billion model. On SIE both cost about the same per token and the small model needs more, so Kavach keeps the larger model. On 40 new cases of the public Cloud-OpsBench, downloaded after the last change and run once, the investigator solved ${b.solved} of ${b.of}, with the fault type matched exactly: rules run first, then the model.`);
   const head = { bold: true, color: BRONZE, fill: { color: BG }, fontSize: 13 };
   s.addTable([[{ text: "INVESTIGATOR MODEL (25 RECORDED FAULTS)", options: head }, { text: "SOLVED", options: head }, { text: "CREDITS", options: head }],
     [{ text: "Qwen3.8-27B (kept)", options: { color: LIGHT } }, { text: `${D.big.solved}/${D.big.of}`, options: { color: GREEN, bold: true } }, { text: D.big.credits.toLocaleString("en-US"), options: { color: GREEN } }],
@@ -489,11 +489,11 @@ pres.addSection({ title: "Results and next steps" });
   const rows = [["Admission, node components", `${[cat("admission"), cat("infrastructure")].join(" · ")}`],
     ["Runtime, service routing, startup, scheduling", `${[cat("runtime"), cat("service"), cat("startup"), cat("scheduling")].join(" · ")}`],
     ["Performance, code defects", `${[cat("performance"), cat("codedefect")].join(" · ")}`]];
-  s.addTable([[{ text: `PUBLIC BENCHMARK, FRESH UNSEEN SET: ${b.solved}/${b.of}`, options: head }, { text: "SOLVED", options: head }],
+  s.addTable([[{ text: `PUBLIC BENCHMARK, NEW UNSEEN SET, ONE RUN: ${b.solved}/${b.of}`, options: head }, { text: "SOLVED", options: head }],
     ...rows.map(([a, v]) => [{ text: a, options: { color: LIGHT } }, { text: v, options: { color: BRONZE, bold: true } }])],
   { x: 6.8, y: 1.9, w: 5.9, colW: [3.8, 2.1], fontSize: 14, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
     rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
-  txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. Never-seen fresh set: ${b.solved}/40 on its first run. Final setup: 36/40 (development), 35/40 (test), 35/40 (fresh), from 18/40 at the start; network delays 6 of 15 → 10 of 15.`,
+  txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. New unseen set, run once: ${b.solved}/40 (joint accuracy 0.90). Development 38/40, test 38/40; started at 18/40.`,
     0.6, 4.6, 12.1, 0.8, { size: 16, color: MUTED });
   txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33-§37", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
 }

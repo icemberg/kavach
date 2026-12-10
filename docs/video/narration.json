@@ -53,7 +53,7 @@
   },
   {
    "id": "07c_benchmark",
-   "text": "How accurate is it? On the public Cloud Ops Bench benchmark, Kavach named the right component and the exact fault type in eighty-nine percent of one hundred and twenty cases, and in eighty-five percent of forty cases it had never seen. The best agent in the benchmark's paper scores seventy-eight percent."
+   "text": "How accurate is it? On the public Cloud Ops Bench benchmark, on forty cases it had never seen, Kavach named the right component and the exact fault type ninety percent of the time, in its first and only run. Over one hundred and twenty cases, ninety-three percent. The best agent in the benchmark's paper scores seventy-eight percent."
   },
   {
    "id": "08_results",

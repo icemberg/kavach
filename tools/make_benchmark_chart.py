@@ -10,8 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 
 ROWS = [  # (name, JRA, Kavach?)
-    ("Kavach, all 120 cases (final setup)", 0.89, True),
-    ("Kavach, 40 cases never seen (first run)", 0.85, True),
+    ("Kavach, 40 cases never seen (only run)", 0.90, True),
+    ("Kavach, 120 cases (dev + test + unseen)", 0.93, True),
     ("GLM-5.1 (best agent in the paper)", 0.78, False),
     ("DeepSeek-V4-Flash", 0.73, False),
     ("Qwen3.5-27B", 0.72, False),
@@ -25,7 +25,7 @@ def svg() -> str:
     w, top, row, left, bar_w = 960, 92, 44, 360, 520
     h = top + row * len(ROWS) + 56
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" '
-           f'aria-label="Joint accuracy on Cloud-OpsBench: Kavach 0.89 on all 120 cases and 0.85 on 40 unseen cases; '
+           f'aria-label="Joint accuracy on Cloud-OpsBench: Kavach 0.90 on 40 unseen cases and 0.93 on 120 cases; '
            f'the best agent in the paper 0.78">',
            f'<rect width="{w}" height="{h}" rx="14" fill="#0e1216"/>',
            '<text x="32" y="44" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" '

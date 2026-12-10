@@ -6,6 +6,7 @@ OpenAI-style tool calls (a first test asked for `kubectl_describe` on the right 
 """
 from __future__ import annotations
 
+import logging
 import os
 import time
 from dataclasses import dataclass, field
@@ -17,6 +18,8 @@ from kavach.adapters.sie import BASE_URL, api_key_from_env, http_transport
 # Qwen3.8-27B 8/8 at 1,979 credits, DeepSeek-V4.1-Flash 8/8 at 3,982 (faster), Qwen3.5-4B 6/8, Gemma-4-31B not
 # served for chat (HTTP 404). Rule fixed before the run: correct diagnoses first, then cost. The second model is
 # the fallback when the first does not answer (a model can disappear from a serving catalogue).
+log = logging.getLogger(__name__)
+
 DEFAULT_MODEL = "Qwen/Qwen3.8-27B-FP8,deepseek-ai/DeepSeek-V4.1-Flash-1017"
 
 
@@ -25,6 +28,7 @@ class ChatUsage:
     requests: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    cached_tokens: int = 0  # prompt tokens served from SIE's prefix cache (billed lower)
     credits: float = 0.0
     errors: list[str] = field(default_factory=list)
 
@@ -75,6 +79,10 @@ class SieChat:
         u = res.get("usage") or {}
         self.usage.prompt_tokens += int(u.get("prompt_tokens", 0))
         self.usage.completion_tokens += int(u.get("completion_tokens", 0))
+        cached = int((u.get("prompt_tokens_details") or {}).get("cached_tokens", 0) or 0)
+        self.usage.cached_tokens += cached
+        log.debug("SIE chat %s: prompt %s (cached %s), completion %s, credits %s", self.model, u.get("prompt_tokens"), cached,
+                  u.get("completion_tokens"), u.get("credits_charged_decimal"))
         self.usage.credits += float(u.get("credits_charged_decimal", u.get("credits_charged", 0)) or 0)
         return (res.get("choices") or [{}])[0].get("message") or {}
 

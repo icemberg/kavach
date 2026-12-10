@@ -83,12 +83,14 @@ CONCLUDE = {
         "root_cause": {"type": "string", "description": "One sentence: what is wrong and why."},
         "culprit": {"type": "object", "description": "The object at fault.",
                     "properties": {"kind": {"type": "string"}, "name": {"type": "string"}, "namespace": {"type": "string"}}},
-        "evidence": {"type": "array", "description": "Exact short quotes copied from tool outputs that prove the cause.",
+        "evidence": {"type": "array", "description": "2 to 4 exact quotes copied from tool outputs that prove the cause, each "
+                                                    "under 120 characters.",
                      "items": {"type": "object", "properties": {"tool": {"type": "string"}, "quote": {"type": "string"}}}},
         "confidence": {"type": "number", "description": "0 to 1."},
         "fix": {"type": "object", "description": "type 'catalogue' with remedy and params, or type 'person' with steps.",
                 "properties": {"type": {"type": "string", "enum": ["catalogue", "person"]}, "remedy": {"type": "string"},
-                               "params": {"type": "object"}, "steps": {"type": "array", "items": {"type": "string"}}}},
+                               "params": {"type": "object"}, "steps": {"type": "array", "items": {"type": "string"},
+                                                                       "description": "At most 3 short steps."}}},
         "unsure": {"type": "boolean", "description": "true if the evidence does not show the cause."}},
         # culprit was missing here in the first evaluation (2026-12-03): models then often left it out
         "required": ["root_cause", "culprit", "evidence", "confidence", "fix", "unsure"]}}
@@ -123,7 +125,8 @@ Rules:
 8. When a "problems" line of a tool shows the cause and you quote it as evidence, you are sure: set unsure=false.
 9. For slowness, ask service_dependencies where it STARTS: a service that is slow only because it waits for another is a symptom. A "single origin X" problems line names the culprit X itself (its Deployment), never its node: if X's CPU rose it is a CPU overload; if X's CPU did not rise and source_changes shows no change for X, the delay is on X's own pod network, and code that did not change (a sleep in an idle loop, a slow helper) is not the cause. Quote that line and set unsure=false. Name a NODE only when node_health or the latency view points at the node (its retransmissions, or several independent origins on it).
 10. When pods, wiring, nodes and resources are healthy but a service misbehaves, suspect its code: if source tools are offered, look first at source_changes (new code is the usual cause), then search and read the source of the services on the failing path, and name it as a code defect (the function, and what is wrong in it). Code that did NOT change is not the cause, even if it looks slow: when source_changes shows no change for a service, its fault is not in its code. Also when CPU, memory or errors jumped right after a new revision and the load did not grow: the new code is the likely cause, not the limit.
-11. Your memory: save each finding with note (one short line). Old answers are shortened in this window; recall(id, query) gives back the lines you need. Recall at most twice, with a query: your notes already hold your findings."""
+11. Your memory: save each finding with note (one short line). Old answers are shortened in this window; recall(id, query) gives back the lines you need. Recall at most twice, with a query: your notes already hold your findings.
+12. A FULL quota (check_workload_specs: "<resource> is full") explains any object of that kind that is missing, broken or never created (a missing Service, a pod that never appears): the quota refused it, so the quota is the cause, not DNS or the callers. An image pull refused with 401, 403, "unauthorized", "denied" or "authentication required" means missing or wrong registry credentials (imagePullSecrets), not a wrong image name; "not found" or "manifest unknown" means a wrong name or tag."""
 
 
 @dataclass
@@ -361,18 +364,25 @@ class Investigator:
             return ToolCall(name, args, f"noted as {n}")
         return ToolCall(name, args, clip(self.memory.recall(args.get("id"), args.get("query")), self.max_output_chars, name))
 
-    def _run_tool(self, name: str, args: dict[str, Any]) -> ToolCall:
-        if name in {t["name"] for t in MEMORY_TOOLS}:
-            return self._memory_tool(name, args)
+    def _read(self, name: str, args: dict[str, Any]) -> tuple[bool, Any]:
+        """Call one read tool of the reader: (True, answer) or (False, an error text for the model)."""
         fn: Callable | None = getattr(self.reader, name, None)
         if name not in {t["name"] for t in READ_TOOLS} or fn is None:
-            return ToolCall(name, args, f"error: unknown tool {name}")
+            return False, f"error: unknown tool {name}"
         try:
-            out = fn(**{k: v for k, v in args.items() if v not in (None, "")})
+            return True, fn(**{k: v for k, v in args.items() if v not in (None, "")})
         except TypeError as e:
-            return ToolCall(name, args, f"error: bad arguments ({e})")
+            return False, f"error: bad arguments ({e})"
         except Exception as e:
-            return ToolCall(name, args, f"error: {type(e).__name__}: {str(e)[:200]}")
+            return False, f"error: {type(e).__name__}: {str(e)[:200]}"
+
+    def _run_tool(self, name: str, args: dict[str, Any], read: tuple[bool, Any] | None = None) -> ToolCall:
+        """Run one tool and record it. `read`: the reader's answer, already fetched (the triage fetches in parallel)."""
+        if name in {t["name"] for t in MEMORY_TOOLS}:
+            return self._memory_tool(name, args)
+        ok, out = read if read is not None else self._read(name, args)
+        if not ok:
+            return ToolCall(name, args, out)
         raw = out
         if self.structured:
             from kavach.safety import provenance as pv
@@ -417,7 +427,7 @@ class Investigator:
         if self.fault_types:
             from kavach.fault_types import prompt as _types
 
-            rules += ("\n12. Name the fault type in conclude.fault_type: exactly one NAME from this list (name=meaning):\n"
+            rules += ("\n13. Name the fault type in conclude.fault_type: exactly one NAME from this list (name=meaning):\n"
                       + _types(self.fault_types))
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": rules},
@@ -529,6 +539,7 @@ class Investigator:
         return report
 
     # ---------------------------------------------------------------- working memory
+    FIT_TARGET = 0.75  # when the window is full, shorten down to this share of it (keeps the prompt cache warm)
     CHARS_PER_TOKEN = 3.0  # measured: 7,061 prompt tokens for about 21,000 characters of messages and tools
 
     def _fit(self, messages: list[dict[str, Any]], tools, squeeze: float = 1.0, keep_newest: int = 2) -> bool:
@@ -541,6 +552,10 @@ class Investigator:
         size = len(json.dumps(messages)) + len(json.dumps(tools))
         if size <= budget:
             return False
+        # Shorten to FIT_TARGET of the budget in one go, not just below it (measured 2026-12-11: shortening a little
+        # on every turn changed an old message each time, so SIE's prefix cache missed and about 10,600 prompt tokens
+        # per case were billed at the full rate). With room left, the next turns only append and stay cached.
+        budget = int(budget * self.FIT_TARGET)
         changed = False
         tool_msgs = [m for m in messages if m.get("role") == "tool"]
         for m in (tool_msgs[:-keep_newest] if keep_newest else tool_msgs) if len(tool_msgs) > keep_newest else []:
@@ -563,11 +578,16 @@ class Investigator:
         """Run every wide view this reader has; return their problems lines (full answers: in memory and steps)."""
         avail = self._available()
         lines = []
-        for name in self.TRIAGE:
-            if name not in avail:
-                continue
-            args = {} if name in ("node_health", "source_changes") else {"namespace": ns}
-            tc = self._run_tool(name, args)
+        views = [(name, {} if name in ("node_health", "source_changes") else {"namespace": ns})
+                 for name in self.TRIAGE if name in avail]
+        # The wide views only read, and each one waits on the API server: fetch them together (a live triage took
+        # several seconds one view after another), then record them in the fixed order, as before.
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=min(4, len(views) or 1), thread_name_prefix="triage") as pool:
+            reads = list(pool.map(lambda v: self._read(*v), views))
+        for (name, args), read in zip(views, reads):
+            tc = self._run_tool(name, args, read)
             report.steps.append(tc)
             report.tainted = report.tainted or bool(tc.flagged)
             mid = self.memory.last_id

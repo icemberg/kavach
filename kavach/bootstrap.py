@@ -345,24 +345,18 @@ def build_injection_screen(settings: Settings, sie: SiePort):
 
 def wire_registry(reg: DetectorRegistry, cluster: ClusterPort) -> DetectorRegistry:
     """Detectors that need the cluster: the service contract names workloads, not pod IPs."""
-    contract = reg.get("service_contract")
-    if contract is not None:
-        from kavach.rootcause import workload_of_ip
+    from kavach.rootcause import WorkloadIndex
 
-        def resolve(ip: str):
-            w = workload_of_ip(cluster, ip)
-            return f"{w[0]}/{w[1]}" if w else None
+    index = WorkloadIndex(cluster)  # one pod list per tick for both detectors, not one lookup per flow
 
-        contract.resolve = resolve
-    hb = reg.get("host_behaviour")
-    if hb is not None:
-        from kavach.rootcause import workload_of_ip
+    def resolve(ip: str):
+        w = index(ip)
+        return f"{w[0]}/{w[1]}" if w else None
 
-        def workload(ip: str):
-            w = workload_of_ip(cluster, ip)
-            return f"{w[0]}/{w[1]}" if w else None
-
-        hb.resolve = workload
+    for name in ("service_contract", "host_behaviour"):
+        det = reg.get(name)
+        if det is not None:
+            det.resolve = resolve
     return reg
 
 

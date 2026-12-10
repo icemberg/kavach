@@ -130,7 +130,7 @@ def slides(ev: dict) -> dict:
         "02_why": "<div class='kicker'>Kavach · what makes it different</div><h2>Proves a fix before it touches your cluster</h2>"
                   "<div class='row'>"
                   "<div class='card'><h3>Proof first</h3><p>in a copy, on recorded attack traffic, or a dry run; a proof bundle anyone can check offline</p></div>"
-                  "<div class='card'><h3>Measured</h3><p>public benchmark: <b class='ok'>0.89</b> joint accuracy; the paper's best agent <b>0.78</b></p></div>"
+                  "<div class='card'><h3>Measured</h3><p>public benchmark: <b class='ok'>0.90</b> on unseen cases; the paper's best agent <b>0.78</b></p></div>"
                   "<div class='card'><h3>No injection channel</h3><p>attack texts reaching its AI: 227/240 → <b class='ok'>0/240</b></p></div>"
                   "<div class='card'><h3>Self red team</h3><p>attacks its own guards every 6 h; a weaker guard removes autonomy</p></div>"
                   "</div><p style='margin-top:34px;font-size:32px'>Not found in any of the 16 tools we compared first.</p>",
@@ -165,8 +165,8 @@ def slides(ev: dict) -> dict:
         **({"07b_production": prod_html} if prod_html else {}),
         "07c_benchmark": "<div class='kicker'>Public benchmark · Cloud-OpsBench</div><h2>Right component and exact fault type</h2>"
                          "<table><tr><th>agent</th><th>joint accuracy</th></tr>"
-                         "<tr><td><b>Kavach, all 120 cases</b></td><td><b class='ok'>0.89</b></td></tr>"
-                         "<tr><td><b>Kavach, 40 cases never seen</b></td><td><b class='ok'>0.85</b></td></tr>"
+                         "<tr><td><b>Kavach, 40 cases never seen (only run)</b></td><td><b class='ok'>0.90</b></td></tr>"
+                         "<tr><td><b>Kavach, 120 cases</b></td><td><b class='ok'>0.93</b></td></tr>"
                          "<tr><td>GLM-5.1, best agent in the paper</td><td>0.78</td></tr>"
                          "<tr><td>GPT-5</td><td>0.68</td></tr><tr><td>Claude-Sonnet-4</td><td>0.66</td></tr></table>"
                          "<p style='margin-top:24px;font-size:26px'>57 fault types. Kavach ran 40-case sets; the paper ran its full set "
@@ -175,7 +175,7 @@ def slides(ev: dict) -> dict:
                       f"<div class='card'><div class='big'>{len(f)}/{len(f)}</div><p>faults detected, {lo}-{hi} s</p></div>"
                       f"<div class='card'><div class='big'>{ev['benign_alarms']}/{ev['benign_ticks']}</div><p>normal checks with a false alarm</p></div>"
                       + (f"<div class='card'><div class='big'>{pv[0]} vs {pv[1]}</div><p>OOM kills with vs without Kavach</p></div>" if pv else "")
-                      + "<div class='card'><div class='big'>0.89</div><p>public benchmark joint accuracy (0.85 never seen; paper's best 0.78)</p></div>"
+                      + "<div class='card'><div class='big'>0.90</div><p>public benchmark, cases never seen (0.93 over 120; paper's best 0.78)</p></div>"
                       + "<div class='card'><div class='big'>0</div><p>changes without a person, in the default mode</p></div></div>"
                       "<p style='margin-top:40px'>Kavach fixes what it can prove, and asks a person when it cannot.</p>",
     }

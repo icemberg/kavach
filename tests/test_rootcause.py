@@ -95,3 +95,33 @@ def test_other_dependencies_are_not_folded(cluster):
     other = lost("frontend-1", "frontend", CART_VIP, 8080)  # cannot reach cart, not redis
     handled, causes = loc.localize([other], now=1010.0)
     assert handled == [other] and causes == []
+
+
+def test_workload_index_lists_pods_once_per_ttl_and_remembers_other_ips():
+    from kavach.adapters.memory import InMemoryCluster
+    from kavach.rootcause import WorkloadIndex
+
+    class Counting(InMemoryCluster):
+        lists = 0
+
+        def pods(self, namespace=None):
+            Counting.lists += 1
+            return super().pods(namespace)
+
+    c = Counting()
+    c.add_pod("web-1", "shop", "10.0.0.5", {"app": "web"}, workload="web")
+    c.add_service("db", "shop", {"app": "db"}, cluster_ip="10.96.0.9")
+    c.add_pod("db-1", "shop", "10.0.0.6", {"app": "db"}, workload="db")
+    now = [0.0]
+    index = WorkloadIndex(c, ttl_s=10, clock=lambda: now[0])
+    assert index("10.0.0.5") == ("shop", "web")
+    assert index("10.96.0.9") == ("shop", "db")  # a Service IP: looked up once, then remembered
+    assert index("203.0.113.1") is None
+    for _ in range(100):
+        index("10.0.0.5"), index("10.96.0.9"), index("203.0.113.1")
+    first = Counting.lists
+    c.add_pod("api-1", "shop", "10.0.0.7", {"app": "api"}, workload="api")
+    assert index("10.0.0.7") is not None and Counting.lists == first + 1  # unknown IP: one fallback lookup
+    now[0] = 11.0
+    index("10.0.0.5")
+    assert Counting.lists == first + 2  # rebuilt after the TTL

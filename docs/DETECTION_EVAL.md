@@ -1471,3 +1471,66 @@ named these gaps. Each one is closed, with a test and, where the laptop allowed 
 Still open from the review: real Slack and PagerDuty accounts (tested only against stand-ins), traffic in the proof
 copy, a hosted demo (needs billing on Hugging Face), first users, and a second application on the public benchmark
 (its TrainTicket system).
+
+## 39. Code quality, security, speed, cost and accuracy (2026-12-11)
+
+**Code quality.** `ruff.toml` turns on pyflakes, bugbear, bandit (security), pyupgrade, import order and simpler-code
+rules; the whole repository passes (`python -m ruff check .`). What the rules found and what changed:
+
+| Finding | Fix |
+|---|---|
+| `DetectorRegistry.get` defined twice | one left |
+| type names used but never imported (`detectors/base.py`, `ports`) | imported |
+| 21 `except Exception: pass/continue` in the package: an RBAC "forbidden" on quotas, metrics or logs was invisible | each logs at debug level with the traceback |
+| URLs opened without a scheme check (urllib also opens `file:`); the SIE key could go over plain http to another host | `check_url()`: http(s) only; a key or token goes over plain http only to this machine |
+| an unused cluster object, an unused test variable, a missing `return` in the console | removed / fixed |
+| a mid-line `# noqa` (added during this work) swallowed the arguments of `json.dumps` in `PagerDutyApproval.dedup_key` | found by mypy before any commit, fixed |
+| the controller mixins used attributes they never declared | declared |
+
+mypy runs as a ratchet (`tools/type_check.py`): 211 errors at the start, 144 now; the limit can only go down. Modern
+annotations are kept Python 3.8 compatible (the model-equivalence CI job imports Kavach on 3.8); the two files copied
+into every proof bundle (`safety/netpol.py`, `proof_verifier.py`) are left byte for byte, so old bundles still match.
+
+**Security of the dependencies.** pip-audit found 46 known vulnerabilities in 7 pinned packages; after the upgrades:
+0 (PyJWT 2.9.0 → 2.15.1, cryptography 44.0.0 → 51.0.1, protobuf 4.25.6 → 5.29.6, OpenTelemetry 1.24.0 → 1.46.1,
+pg8000 1.31.2 → 1.31.8 with scramp 1.5.0, pytest 8.3.5 → 9.2.0). scikit-learn stays at 1.3.2 because the saved models
+are hash-checked with it; its advisory (TF-IDF keeps tokens in `stop_words_`) concerns only offline training tools on
+public text, and is ignored by name in CI with that reason. A new CI job runs ruff, the mypy ratchet and pip-audit.
+
+**Speed of the loop.** A profile of 10 replay ticks showed 15 of 27 s in one IP → workload lookup per flow (25,666
+calls); on a live cluster each lookup was one API request. `WorkloadIndex` lists the pods once per tick for the
+detectors that name every flow's workload (safety decisions keep the fresh lookup). The incident-memory search is one
+matrix product, and `resource_features` uses grouped operations (6-8x faster, equal to the old loop within 1e-9:
+`tests/test_features.py`). Result: the 10 ticks take about 1.5 s instead of 27 s, with **identical output tick by tick**.
+
+**Speed and cost of the investigator.** SIE already caches a repeated prompt prefix (measured: 1,728 of 1,776 prompt
+tokens cached). Fitted rates: about 0.023 credits per uncached prompt token, 0.004 per cached one, 0.2 per output
+token. Changes: the triage reads run in parallel (4 threads, recorded in the same order), the conclusion asks for 2-4
+short quotes and at most 3 steps, and a full context is shortened to 75 % in one step (so later turns only append).
+The cached share hardly moved (12,630 → 12,875 tokens per case): the likely cause is that SIE spreads calls over
+servers with separate caches, which Kavach cannot change.
+
+| Set | Before (§37) | Now | Credits per case | Seconds per case |
+|---|---|---|---|---|
+| development | 36/40 | **38/40** (component 39) | 450 → 442 | 19.3 → 17.8 |
+| test | 35/40 | **38/40** | 496 → 470 | 20.9 → 18.6 |
+
+**Accuracy.** Rule 12 of the investigator (general SRE knowledge, written from the development misses): a FULL quota
+explains a missing or never-created object of that kind; an image pull refused with 401/403/unauthorized means missing
+registry credentials, "not found" a wrong name. The code-defect meanings say what "missing parameter" (left out or set
+to ""), "argument order" and "wrong return" look like. The two remaining test misses (performance_24 and _28) have no
+metrics in the benchmark data, so no view can see them. Shaped by the benchmark, like the rules in §36.5.
+
+**A new unseen set, run once.** 40 more OnlineBoutique cases (seed 10, `slice_holdout`, no overlap with the other
+three sets), downloaded after these changes and run once, with nothing changed afterwards:
+**36/40 solved; CA 0.93, FA 0.93, JRA 0.90** (448 credits and 18.1 s per case;
+`runs/cloud_opsbench_eval_20261211-004741.json`). By category: code defects, runtime, scheduling, service and
+startup 5/5; admission and infrastructure 4/5; performance 3/5. Misses: a storage quota named as a PVC selector fault,
+a stopped kube-scheduler named as a cordon, and two slow pods blamed on the wrong service or node.
+
+| Agent | CA | FA | JRA |
+|---|---|---|---|
+| Kavach now: development + test + new unseen set (120 cases) | 0.95 | 0.95 | **0.93** |
+| Kavach now: the new unseen set, first and only run | 0.93 | 0.93 | **0.90** |
+| Kavach before (§37): the earlier fresh set, first run | 0.85 | 0.85 | 0.85 |
+| GLM-5.1, best agent in the paper (full set, Table 5) | 0.88 | 0.79 | 0.78 |

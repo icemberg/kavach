@@ -52,8 +52,9 @@ GROUPS: dict[str, dict[str, str]] = {
     "code (only if the source diff shows it)": {
         "code_artificial_delay": "new sleep", "code_busy_loop": "new busy loop", "code_excessive_file_reads": "new repeated file reads",
         "code_excessive_file_writes": "new repeated file writes", "code_memory_leak": "new memory leak",
-        "code_missing_parameter": "new code drops a parameter", "code_wrong_argument_order": "new swapped arguments",
-        "code_wrong_return": "new wrong return value",
+        "code_missing_parameter": "new code drops or blanks a needed parameter or field (left out, or set to \"\")",
+        "code_wrong_argument_order": "new code passes two arguments in swapped order",
+        "code_wrong_return": "new code returns a wrong value or a false error after the work",
     },
 }
 

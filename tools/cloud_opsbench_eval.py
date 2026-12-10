@@ -491,7 +491,9 @@ def run(models, only, max_steps, resume, structured=False, changes=False, use_ta
             s.update({"model": label, "case": c["case"], "category": c["category"], "label": c["label"],
                       "culprit": rep.culprit, "root_cause": rep.root_cause[:300], "tools": [t.tool for t in rep.steps],
                       "seconds": round(time.time() - t0, 1), "credits": round(llm.usage.credits),
-                      "tokens": llm.usage.prompt_tokens + llm.usage.completion_tokens, "stopped": rep.stopped})
+                      "tokens": llm.usage.prompt_tokens + llm.usage.completion_tokens, "prompt_tokens": llm.usage.prompt_tokens,
+                      "completion_tokens": llm.usage.completion_tokens, "cached_tokens": llm.usage.cached_tokens,
+                      "model_calls": llm.usage.requests, "stopped": rep.stopped})
             rows.append(s)
             with open(partial, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(s, default=str) + "\n")

@@ -46,6 +46,29 @@ def workload_of_ip(cluster: ClusterPort, ip: str) -> Workload | None:
     return None
 
 
+class WorkloadIndex:
+    """`index(ip)` -> (namespace, workload) or None, from ONE pod list per `ttl_s` seconds.
+
+    For the detectors that name the workload of every flow (service contract, host behaviour). Measured 2026-12-11:
+    a replay spent 15 of 27 s in one lookup per flow (25,666 calls), and on a live cluster each lookup was one API
+    request. Safety decisions (guards, containment) keep the fresh per-IP lookup: a stale entry can at most mislabel a
+    flow for one tick, never change what Kavach acts on."""
+
+    def __init__(self, cluster: ClusterPort, ttl_s: float = 10.0, clock=time.time):
+        self.cluster, self.ttl_s, self.clock = cluster, ttl_s, clock
+        self._map: dict[str, Workload | None] = {}
+        self._at = float("-inf")
+
+    def __call__(self, ip: str) -> Workload | None:
+        now = self.clock()
+        if now - self._at > self.ttl_s:
+            self._map = {p.ip: (p.namespace, p.workload or p.name) for p in self.cluster.pods() if p.ip}
+            self._at = now
+        if ip not in self._map:  # a Service IP or an outside address: look it up once, remember it until the rebuild
+            self._map[ip] = workload_of_ip(self.cluster, ip)
+        return self._map[ip]
+
+
 def workload_of_subject(cluster: ClusterPort, subject: Subject, signals: Sequence[Signal] = ()) -> Workload | None:
     for s in signals:
         if s.evidence.get("workload") and subject.namespace:
