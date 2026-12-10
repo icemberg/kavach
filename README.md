@@ -62,7 +62,7 @@ The image `ghcr.io/icemberg/kavach:0.8.1` (also `:latest`) is about 240 MB to do
 
 ## Contents
 
-[Try it](#try-it) · [Why Kavach](#why-kavach) · [How it works](#how-it-works) · [Agentic engineering](#agentic-engineering-how-kavach-decides-and-acts) · [Detection, prediction and fixes](#detection-prediction-and-fixes) · [Measured results](#measured-results) · [What is new](#what-is-new) · [SIE](#how-kavach-uses-superlinked-sie) · [Safety](#safety-model) · [Quickstart](#quickstart) · [Run in the cluster](#run-kavach-inside-the-cluster) · [Production](#production-at-scale) · [Limitations](#limitations)
+[Try it](#try-it) · [Why Kavach](#why-kavach) · [How it works](#how-it-works) · [Agentic engineering](#agentic-engineering-how-kavach-decides-and-acts) · [Detection, prediction and fixes](#detection-prediction-and-fixes) · [Measured results](#measured-results) · [How it compares](#how-it-compares) · [What is new](#what-is-new) · [SIE](#how-kavach-uses-superlinked-sie) · [Safety](#safety-model) · [Quickstart](#quickstart) · [Run in the cluster](#run-kavach-inside-the-cluster) · [Production](#production-at-scale) · [Limitations](#limitations)
 
 ## Why Kavach
 
@@ -210,6 +210,48 @@ Every number comes from a file in `runs/` and can be reproduced with the command
 <p align="center">
   <img src="docs/assets/detection-times.svg" alt="Seconds from fault to detection on the live cluster for pod, resource, disk, node and connection faults" width="100%">
 </p>
+
+## How it compares
+
+**Public benchmark (Cloud-OpsBench, OnlineBoutique).** The same three measures as the benchmark's paper: CA = right
+component, FA = right fault type (exact match, from the same 57-type list), JRA = both right.
+
+| Agent | CA | FA | JRA |
+|---|---|---|---|
+| **Kavach, final setup, all 120 cases** | **0.93** | **0.90** | **0.89** |
+| **Kavach, fresh set, first run (40 cases never studied)** | **0.85** | **0.85** | **0.85** |
+| GLM-5.1 (best agent in the paper) | 0.88 | 0.79 | 0.78 |
+| DeepSeek-V4-Flash | 0.86 | 0.74 | 0.73 |
+| Qwen3.5-27B | 0.86 | 0.73 | 0.72 |
+| GPT-5 | 0.86 | 0.69 | 0.68 |
+| Gemini-2.5-Pro | 0.81 | 0.69 | 0.67 |
+| Claude-Sonnet-4 | 0.82 | 0.67 | 0.66 |
+| Qwen3-8B | 0.38 | 0.22 | 0.21 |
+
+Kavach by set (final setup): development 0.95 / 0.93 / 0.90, test 0.95 / 0.90 / 0.90, fresh 0.88 / 0.88 / 0.88, about
+450-500 SIE credits and 20 s per case. The other numbers are the paper's Table 5 (arXiv 2603.00468, v3).
+
+Read this fairly, not as a ranking:
+
+1. Kavach ran 40-case slices; the paper ran its full OnlineBoutique set.
+2. Kavach is a system: rule-based views (spec check, wide views, source diff) run before its model. The paper tests
+   plain model agents with the benchmark's own tools.
+3. The development and test sets were studied many times. The cleanest number is the fresh set's first run: 0.85.
+4. Kavach's model is Qwen3.8-27B, which is not in the paper (Qwen3.5-27B, the nearest, scores 0.72 there).
+5. Some parts of Kavach were shaped by this benchmark (eval §36.5).
+
+**Other public benchmarks** measure other tasks, and Kavach was not run on them: ITBench (agents solve 13.8 % of SRE
+scenarios), AIOpsLab (localization about 60 on its leaderboard), OpenRCA (best 11.34 %).
+
+**Products.** HolmesGPT, k8sgpt, Robusta, Komodor, Azure SRE Agent and AWS DevOps Agent publish no score on these
+benchmarks that we could find, so only their features can be compared (eval §35). Kavach is ahead where a fix must be
+safe: a proof before a person approves, an undo when the fix does not hold, no channel for an attacker's text to its
+model, learned fixes only through proof, and a rollback proven in a copy. They are ahead in reach: metric history and
+traces (HolmesGPT), links to deploys (Azure SRE Agent, AWS DevOps Agent), cost and many clusters (Komodor, Robusta).
+
+**Kavach's own measures** (no competitor publishes these): live faults 17/17 detected with 0 false alarms in 160 normal
+checks; prompt-injection texts reaching the model 227/240 → 0/240; the same memory fault 0 vs 4 OOM kills with and
+without Kavach; runtime attacks 5/5 isolated and verified with 0 false alarms; its 25 recorded faults 21-22/25.
 
 ## What is new
 
