@@ -437,16 +437,16 @@ pres.addSection({ title: "Results and next steps" });
     ...rows.map(([a, v]) => [{ text: a, options: { color: LIGHT } }, { text: v, options: { color: BRONZE, bold: true } }])],
   { x: 6.8, y: 1.9, w: 5.9, colW: [3.8, 2.1], fontSize: 14, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
     rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
-  txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. Fresh unseen set: ${b.solved}/40. Development and test sets: 90 % component and exact fault type (36/40 each), from 18/40 at the start. Performance faults on one node's network are the weak spot.`,
+  txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. Never-seen fresh set: ${b.solved}/40 on its first run. Final setup: 36/40 (development), 35/40 (test), 35/40 (fresh), from 18/40 at the start; network delays 6 of 15 → 10 of 15.`,
     0.6, 4.6, 12.1, 0.8, { size: 16, color: MUTED });
-  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33-§36", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
+  txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33-§37", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
 }
 {
   const s = slide("Results and next steps", "Next steps", "What we build next",
     "Four next steps, from the weaknesses we found against other tools. They are plans, not results: each one will be measured the same way as everything else in this deck, and reported only with its run files.");
   const next = [["1", "Traffic in the proof copy", "A proof in a copy shows readiness, not latency or errors: mirror live requests to both copies and compare them."],
     ["2", "Metric history for the investigator", "Today it reads Kubernetes and the source: add Prometheus range queries and traces, read-only."],
-    ["3", "Follow latency across nodes", "Performance faults are 2/5: the views show which services are slow, not the network path between nodes."],
+    ["3", "Latency per node pair", "Network delays are 10 of 15 now; a node fault seen only as timeouts to one service is still open: next, Hubble handshake times per node pair."],
     ["4", "Link incidents to deploys", "Read Argo CD and Flux sync events in the incident window, next to the source diff."]];
   next.forEach(([n, h, p], i) => {
     const x = 0.6 + (i % 2) * 6.15, y = 1.9 + Math.floor(i / 2) * 2.3;
