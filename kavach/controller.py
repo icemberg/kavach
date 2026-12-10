@@ -119,6 +119,18 @@ class FlowWindow:
         return [f for f in self._flows if f.src_ip in ips]
 
 
+def _small(evidence: dict, limit: int = 300) -> dict:
+    """Evidence for the audit log: scalars and short lists as they are, anything long cut (the log stays readable)."""
+    out = {}
+    for k, v in list(evidence.items())[:12]:
+        if isinstance(v, (int, float, bool)) or v is None:
+            out[k] = v
+        else:
+            text = v if isinstance(v, str) else repr(v)
+            out[k] = text if len(text) <= limit else text[:limit] + "..."
+    return out
+
+
 class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
     def __init__(
         self,
@@ -348,6 +360,11 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
         self.audit.record("incident", {
             "incident": incident.id, "subject": incident.subject.key(), "confidence": incident.confidence,
             "detectors": sorted({s.detector for s in incident.signals if s.is_anomaly}),
+            # what each detector saw (label and small evidence): a person, and a later review, can check the
+            # alarm itself and not only its name (found on the production-app test: a wrong quarantine could not be
+            # explained from the audit log alone)
+            "signals": [{"detector": s.detector, "label": s.label, "subject": s.subject.key(), "score": round(s.score, 3),
+                         "evidence": _small(s.evidence)} for s in incident.signals if s.is_anomaly][:8],
             "diagnosis": diagnosis.__dict__, "summary": summary, "symptoms": list(incident.symptoms),
             "similar": [m.__dict__ for m in similar],
         })

@@ -75,7 +75,7 @@ def faults(ns: str) -> list[dict]:
 
 
 def health(ctx: str, ns: str) -> dict:
-    """Ready deployments, and the shop's home page and cart from inside the cluster (the load generator has Python)."""
+    """Ready deployments, and the shop's pages through the API server's service proxy."""
     try:
         out = kubectl(ctx, "get", "deploy", "-n", ns, "-o", "json")
     except subprocess.TimeoutExpired:
@@ -84,14 +84,16 @@ def health(ctx: str, ns: str) -> dict:
     if out.returncode == 0:
         for d in json.loads(out.stdout)["items"]:
             ready[d["metadata"]["name"]] = (d["status"].get("readyReplicas") or 0) >= (d["spec"].get("replicas") or 1)
-    probe = ("import urllib.request,time\nok=0\nfor p in ['/','/cart','/product/OLJCESPC7Z','/','/cart']:\n"
-             "  try:\n    ok+=urllib.request.urlopen('http://frontend:80'+p,timeout=5).status==200\n  except Exception: pass\n"
-             "print(ok)")
-    try:  # a probe that hangs (the load generator cut off, the shop down) is a result, not a crash of the driver
-        r = kubectl(ctx, "exec", "-n", ns, "deploy/loadgenerator", "--", "python", "-c", probe, timeout=60)
-        pages = int(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip().isdigit() else -1
-    except subprocess.TimeoutExpired:
-        pages = -1
+    # The shop's pages through the API server's service proxy: the requests come from outside the shop's pods, so
+    # the probe does not change what Kavach watches. (An exec into the load generator did: Kavach rightly saw a pod
+    # that suddenly made new DNS lookups and new connections, 2026-12-11.)
+    pages = 0
+    for path in ("", "cart", "product/OLJCESPC7Z", "", "cart"):
+        try:
+            r = kubectl(ctx, "get", "--raw", f"/api/v1/namespaces/{ns}/services/frontend:80/proxy/{path}", timeout=20)
+            pages += r.returncode == 0
+        except subprocess.TimeoutExpired:
+            pass
     return {"ready": sum(ready.values()), "of": len(ready), "not_ready": sorted(k for k, v in ready.items() if not v),
             "pages_ok": pages, "pages_of": 5}
 
@@ -180,7 +182,11 @@ def main() -> int:
                 rows = audit_rows(audit, mark)
                 if first_incident is None and any(r.get("stage") == "incident" for r in rows):
                     first_incident = round(time.time() - t0)
-                if any(r.get("stage") in DONE and f["target"] in json.dumps(r, default=str) for r in rows):
+                # this fault's incidents: those whose record names the target; their verify/escalate rows carry only
+                # the incident id
+                mine = {r.get("incident") for r in rows if r.get("stage") == "incident"
+                        and f["target"] in json.dumps(r, default=str)}
+                if any(r.get("stage") in DONE and r.get("incident") in mine for r in rows):
                     finished = round(time.time() - t0)
                     time.sleep(20)  # the last rows of this incident
                     rows = audit_rows(audit, mark)

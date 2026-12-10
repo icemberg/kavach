@@ -1,0 +1,14 @@
+{
+ "claim": "every recorded attack flow is denied by the policies after the fix, and the fix cuts no recorded benign flow that does not involve the fixed pod",
+ "incident": "d9cf86ab0cf9",
+ "remedy": "isolate_pod",
+ "result": {
+  "attack_denied": 2,
+  "attack_still_allowed": [],
+  "attack_total": 2,
+  "benign_cut": [],
+  "benign_total": 19
+ },
+ "subject": "pod:boutique/loadgenerator-d7ff57dcc-kgpm4",
+ "time": 1796943230.6768882
+}
