@@ -34,7 +34,7 @@ class FakeHttp:
                 self.end_headers()
                 self.wfile.write(data)
 
-            do_GET = do_POST = do_PATCH = _serve
+            do_GET = do_POST = do_PATCH = do_PUT = _serve
 
             def log_message(self, *args: Any) -> None:  # keep test output quiet
                 pass

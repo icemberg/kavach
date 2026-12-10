@@ -120,6 +120,8 @@ class LiveReader:
         self.dependencies = None
         # server IP -> (handshake ms now, usual ms): set by the composition root from the tcp_handshake detector
         self.latency = None
+        self.history = None  # kavach.metric_history.MetricHistory when Prometheus is configured
+        self.pairs = None  # (client IP, server IP) -> handshake ms: set by the composition root
         self.source = None
         if source_roots:
             from kavach.source_search import SourceIndex
@@ -160,6 +162,14 @@ class LiveReader:
             owner = (p.metadata.labels or {}).get("app") or p.metadata.name
             nodes.setdefault(owner, p.spec.node_name or "")
         out = latency_origin(usage, deps, nodes)
+        if callable(self.latency) and callable(self.pairs):
+            from kavach.diagnostics import node_paths
+
+            ip_node = {p.status.pod_ip: p.spec.node_name or "" for p in self.core.list_pod_for_all_namespaces().items
+                       if p.status.pod_ip}
+            paths = node_paths(self.latency(), self.pairs(), ip_node)
+            out["network_paths"] = paths
+            out["problems"] = [x for x in paths["problems"] if not x.startswith("no node-level")] + out["problems"]
         out["calls"] = deps or "not learned yet (the service contract learns it from Hubble flows)"
         return out
 
@@ -305,6 +315,27 @@ class LiveReader:
                                         for c in p.spec.containers]})
         return rows
 
+    def connect(self, *, dependencies=None, latency=None, pairs=None, history=None) -> None:
+        """Inputs from the rest of Kavach (set by the composition root, kavach/bootstrap.py):
+        dependencies  () -> who calls whom, learned by the service-contract detector from Hubble flows
+        latency       () -> server IP -> (handshake ms now, usual ms), from the tcp_handshake detector
+        pairs         () -> (client IP, server IP) -> handshake ms, from the tcp_handshake detector
+        history       a kavach.metric_history.MetricHistory, when Prometheus is configured"""
+        if dependencies is not None:
+            self.dependencies = dependencies
+        if latency is not None:
+            self.latency = latency
+        if pairs is not None:
+            self.pairs = pairs
+        if history is not None:
+            self.history = history
+
+    def has_history(self) -> bool:
+        return self.history is not None
+
+    def metric_history(self, namespace: str, metric: str, workload: Optional[str] = None, minutes: int = 60) -> Dict[str, Any]:
+        return self.history.history(namespace, metric, workload, minutes)
+
     def recent_changes(self, namespace: str, minutes: int = 60) -> Dict[str, Any]:
         """Changes in time order (kavach/changes.py): field managers of the namespace's objects and the pod-template
         diff of each new Deployment revision. Secrets are not read."""
@@ -325,7 +356,20 @@ class LiveReader:
             except Exception:  # noqa: BLE001 - no right to list this kind
                 continue
         rsets = [ser(r) for r in self.apps.list_namespaced_replica_set(namespace).items]
-        return recent_changes(objs, rsets, window_s=max(1, int(minutes or 60)) * 60)
+        from kavach.changes import deploys
+        from kubernetes import client as _c
+
+        custom = _c.CustomObjectsApi()
+        found = {}
+        for key, (group, version, plural) in {"argo": ("argoproj.io", "v1alpha1", "applications"),
+                                              "flux": ("kustomize.toolkit.fluxcd.io", "v1", "kustomizations")}.items():
+            try:  # GitOps tools are optional: no CRD or no right to read it means no rows
+                found[key] = custom.list_cluster_custom_object(group, version, plural).get("items", [])
+            except Exception:  # noqa: BLE001
+                found[key] = []
+        window = max(1, int(minutes or 60)) * 60
+        return recent_changes(objs, rsets, window_s=window,
+                              gitops=deploys(found["argo"], found["flux"], namespace, window_s=window))
 
     def check_workload_specs(self, namespace: str) -> Dict[str, Any]:
         """Each workload's spec against the live cluster (kavach/spec_check.py). Secrets are not listed: Kavach

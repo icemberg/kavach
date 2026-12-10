@@ -84,6 +84,9 @@ class GitOpsConfig:
     # Written first under `resources:` of the folder's kustomization.yaml, so patch files find their
     # target (for example "../../../apps/shop"). Empty = the folder holds only Kavach's own objects.
     kustomize_resources: List[str] = field(default_factory=list)
+    provider: str = "github"  # "github" or "gitlab" (merge requests)
+    gitlab_project: str = ""  # "group/project" (nested groups allowed)
+    gitlab_api: str = "https://gitlab.com/api/v4"
     author_name: str = "Kavach"
     author_email: str = "kavach@localhost"
     timeout_s: float = 60.0
@@ -204,6 +207,55 @@ class GitHubClient:
         return self._call("POST", f"/issues/{int(number)}/comments", {"body": text})
 
 
+class GitLabClient:
+    """Merge requests over the GitLab REST API v4 (gitlab.com or a self-managed GitLab: set `api`), with the same four
+    calls as GitHubClient. GitLab's answers are mapped to the fields GitOpsCluster reads: iid -> number,
+    web_url -> html_url, state "opened" -> "open", and state "merged" -> merged."""
+
+    _PROJECT = re.compile(r"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$")  # group[/subgroup...]/project
+
+    def __init__(self, project: str, api: str = "https://gitlab.com/api/v4", token_env: str = "GITLAB_TOKEN",
+                 timeout: float = 30.0):
+        if not self._PROJECT.match(project or ""):
+            raise GitOpsError(f"gitlab_project must be 'group/project', not {project!r}")
+        from urllib.parse import quote
+
+        self.project, self.api, self.token_env, self.timeout = project, api.rstrip("/"), token_env, timeout
+        self._id = quote(project, safe="")
+
+    def token(self) -> str:
+        token = os.environ.get(self.token_env, "").strip()
+        if not token:
+            raise GitOpsError(f"{self.token_env} is not set: Kavach cannot open a merge request")
+        return token
+
+    def _call(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        try:
+            return request_json(method, f"{self.api}/projects/{self._id}{path}", body,
+                                {"PRIVATE-TOKEN": self.token()}, timeout=self.timeout)
+        except HttpError as e:
+            raise GitOpsError(f"GitLab {method} {path}: {e}") from None
+
+    @staticmethod
+    def _as_pull(mr: Dict[str, Any]) -> Dict[str, Any]:
+        state = mr.get("state", "")
+        return {"number": mr.get("iid"), "html_url": mr.get("web_url", ""), "merged": state == "merged",
+                "merged_at": mr.get("merged_at"), "state": "open" if state == "opened" else state}
+
+    def open_pull(self, title: str, head: str, base: str, body: str) -> Dict[str, Any]:
+        return self._as_pull(self._call("POST", "/merge_requests", {"source_branch": head, "target_branch": base,
+                                                                     "title": title, "description": body}))
+
+    def pull(self, number: int) -> Dict[str, Any]:
+        return self._as_pull(self._call("GET", f"/merge_requests/{int(number)}"))
+
+    def close_pull(self, number: int) -> Dict[str, Any]:
+        return self._as_pull(self._call("PUT", f"/merge_requests/{int(number)}", {"state_event": "close"}))
+
+    def comment(self, number: int, text: str) -> Dict[str, Any]:
+        return self._call("POST", f"/merge_requests/{int(number)}/notes", {"body": text})
+
+
 # ---------------------------------------------------------------- cluster
 class GitOpsCluster(ClusterPort):
     def __init__(self, live: ClusterPort, config: GitOpsConfig, git: Optional[GitRepo] = None,
@@ -214,6 +266,10 @@ class GitOpsCluster(ClusterPort):
         if not _BRANCH.match(config.base_branch) or ".." in config.base_branch or config.base_branch.startswith("kavach/"):
             raise GitOpsError(f"bad base branch {config.base_branch!r}")
         self.git = git or GitRepo(config.repo_path, config.remote, (config.author_name, config.author_email),
+                                  config.timeout_s)
+        if github is None and config.provider == "gitlab":
+            github = GitLabClient(config.gitlab_project, config.gitlab_api,
+                                  config.token_env if config.token_env != "GITHUB_TOKEN" else "GITLAB_TOKEN",
                                   config.timeout_s)
         self.github = github or GitHubClient(config.github_repo, config.github_api, config.token_env, config.timeout_s)
         self.proposals: List[Dict[str, Any]] = []  # every pull request opened or closed, oldest first
@@ -565,3 +621,54 @@ def _public(rec: Dict[str, Any]) -> Dict[str, Any]:
     kind, ns, name = rec["key"]
     return {"action": rec["action"], "url": rec["url"], "number": rec["number"], "branch": rec["branch"],
             "path": rec["path"], "incident": rec["incident"], "kind": kind, "namespace": ns, "name": name}
+
+
+# ---------------------------------------------------------------- routing by owner
+class OwnerRoutingCluster:
+    """Pull-request mode only where GitOps owns the object (kavach/safety/gitops_owner.py): a real change to an object
+    that Argo CD or Flux manages becomes a pull request (a live change would be put back by the next sync); a change
+    to any other object, and every object Kavach creates itself (a quarantine policy), goes to the cluster as before.
+    Reads and server dry runs always go to the live cluster. `proposes_changes` tells the controller whether the LAST
+    fix became a pull request (then there is nothing on the cluster to verify yet)."""
+
+    def __init__(self, live: ClusterPort, gitops: "GitOpsCluster"):
+        self.live, self.gitops = live, gitops
+        self.proposes_changes = False
+        self._routed: set = set()  # (kind, namespace, name) changed through git
+
+    def __getattr__(self, name):  # every read goes to the live cluster
+        return getattr(self.live, name)
+
+    @property
+    def proposals(self) -> List[Dict[str, Any]]:
+        return self.gitops.proposals
+
+    def set_incident(self, incident_id: str) -> None:
+        self.gitops.set_incident(incident_id)
+        self.proposes_changes = False  # a new fix starts
+
+    def _owned(self, kind: str, name: str, namespace: str) -> bool:
+        from kavach.safety.gitops_owner import owner
+
+        return owner(self.live.get(kind, name, namespace)) is not None
+
+    def apply(self, obj: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
+        meta = obj.get("metadata") or {}
+        key = (obj.get("kind", ""), meta.get("namespace", "") or "", meta.get("name", ""))
+        if not dry_run and self._owned(key[0], key[2], key[1]):
+            self.proposes_changes = True
+            self._routed.add(key)
+            return self.gitops.apply(obj)
+        return self.live.apply(obj, dry_run=dry_run)
+
+    def patch(self, kind: str, name: str, namespace: str, patch: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
+        if not dry_run and self._owned(kind, name, namespace):
+            self.proposes_changes = True
+            self._routed.add((kind, namespace or "", name))
+            return self.gitops.patch(kind, name, namespace, patch)
+        return self.live.patch(kind, name, namespace, patch, dry_run=dry_run)
+
+    def remove_managed(self, kind: str, name: str, namespace: str) -> None:
+        if (kind, namespace or "", name) in self._routed:
+            return self.gitops.remove_managed(kind, name, namespace)
+        return self.live.remove_managed(kind, name, namespace)

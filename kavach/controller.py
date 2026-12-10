@@ -45,6 +45,11 @@ from kavach.verification import PolicySimulationVerifier, RescoreTracker
 
 log = logging.getLogger(__name__)
 
+from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa: F401
+from kavach.loop.containment import ContainmentMixin  # noqa: E402
+from kavach.loop.followups import FollowUpMixin  # noqa: E402
+from kavach.loop.investigation import InvestigationMixin  # noqa: E402
+
 
 class Mode(str, enum.Enum):
     OBSERVE = "observe"
@@ -98,27 +103,7 @@ class FlowWindow:
         return [f for f in self._flows if f.src_ip in ips]
 
 
-
-def _contains(live, want) -> bool:
-    """Does the live object still carry this patch? Dicts by key (None = the key was removed), lists of named
-    items (containers) by name, other values by equality (as text: quantities like "96Mi")."""
-    if isinstance(want, dict):
-        return isinstance(live, dict) and all(_contains(live.get(k), v) for k, v in want.items())
-    if isinstance(want, list):
-        if not isinstance(live, list):
-            return False
-        for w in want:
-            if isinstance(w, dict) and "name" in w:
-                if not any(isinstance(x, dict) and x.get("name") == w["name"] and _contains(x, w) for x in live):
-                    return False
-            elif w not in live:
-                return False
-        return True
-    if want is None:
-        return live is None
-    return live == want or str(live) == str(want)
-
-class Controller:
+class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
     def __init__(
         self,
         *,
@@ -250,19 +235,6 @@ class Controller:
                 self._handle(incident, report)
         return report
 
-    def change_still_applied(self, key: str) -> Optional[bool]:
-        """Is the last fix with this budget key still in the cluster? True / False (someone undid it) / None (not
-        known, or Kavach undid it itself because it failed)."""
-        changes = self._applied.get(key)
-        if not changes:
-            return None
-        for c in changes:
-            live = self.cluster.get(c.kind, c.name, c.namespace)
-            if live is None:
-                return False
-            if c.action == "patch" and not _contains(live, c.spec):
-                return False
-        return True
 
     # ---------------------------------------------------------------- stages
     def _detect(self) -> List[Signal]:
@@ -347,72 +319,6 @@ class Controller:
             self.audit.record("source_error", {"source": name, "error": f"{type(e).__name__}: {str(e)[:200]}"})
             return []
 
-    def _contained(self, incident: Incident) -> bool:
-        """A pod under Kavach's own quarantine is contained: what it still does (an attack that keeps running uses
-        CPU, its traffic is dropped) is the incident already fixed, not a new one. Found live (2026-12-06): the SYN
-        flood kept the quarantined pod's CPU high and Kavach opened a second incident for it. Noted once in the audit
-        log; a person lifts the quarantine, and from then on the pod is watched as usual."""
-        subj = incident.subject
-        if subj.kind is not SubjectKind.POD:
-            return False
-        try:
-            live = self.cluster.get("Pod", subj.name, subj.namespace) or {}
-        except Exception:  # noqa: BLE001 - not known: handle the incident as usual
-            return False
-        labelled = ((live.get("metadata") or {}).get("labels") or {}).get(QUARANTINE_LABEL) == "true"
-        if not labelled or self.cluster.get("NetworkPolicy", QUARANTINE_POLICY, subj.namespace) is None:
-            self._contained_noted.discard(subj.key())  # not (or no longer fully) quarantined: watched as usual
-            return False
-        if subj.key() not in self._contained_noted:
-            self._contained_noted.add(subj.key())
-            self.audit.record("contained", {"incident": incident.id, "subject": subj.key(),
-                                            "labels": sorted(_labels(incident.signals)),
-                                            "reason": "the pod is under Kavach's quarantine: further alarms are the "
-                                                      "contained problem, not a new one (a person lifts the quarantine)"})
-        return True
-
-    def _not_quarantined(self, dropped, now: Optional[float] = None):
-        """Traffic Kavach itself cut (quarantined pods) is a fix working, not an outage.
-        That includes drops reported shortly AFTER the quarantine was lifted (found live)."""
-        now = time.time() if now is None else now
-
-        def quarantined(ip: str) -> bool:
-            pod = self.cluster.resolve_ip(ip)
-            if pod is not None and pod.labels.get(QUARANTINE_LABEL) == "true":
-                self._quarantined_seen[ip] = now
-                self._released_seen.pop(ip, None)
-                return True
-            if ip not in self._quarantined_seen:
-                return False
-            # The grace starts when Kavach first SEES the quarantine gone, not at the last tick that saw it: ticks
-            # can be 40 s apart (an investigation), and the first poll after the release still holds the drops
-            # of the quarantine (found live, 2026-12-06: "connectivity loss" on the pod a person had just released).
-            released = self._released_seen.setdefault(ip, now)
-            return now - released <= self.quarantine_grace_s
-
-        return {k: n for k, n in dropped.items() if not quarantined(k[0]) and not quarantined(k[2])}
-
-    UNTRUSTED_KEYS = ("events", "logs")  # signal evidence that carries text an attacker can write
-
-    def _screen_untrusted(self, incident: Incident) -> List[Dict[str, str]]:
-        if self.injection_screen is None:
-            return []
-        texts = [t for s in incident.signals for key in self.UNTRUSTED_KEYS
-                 for t in (s.evidence.get(key, []) or []) if isinstance(t, str)]
-        if hasattr(self.injection_screen, "prefetch"):
-            self.injection_screen.prefetch(texts)  # one embedding request for all of them
-        flagged, seen = [], set()
-        for s in incident.signals:
-            for key in self.UNTRUSTED_KEYS:
-                for text in s.evidence.get(key, []) or []:
-                    if not isinstance(text, str) or text in seen:
-                        continue
-                    seen.add(text)
-                    level, why = self.injection_screen.assess(text)
-                    if level != "clean":
-                        flagged.append({"level": level, "score": why, "source": key, "excerpt": text[:200]})
-        return flagged
-
     def _handle(self, incident: Incident, report: TickReport) -> None:
         report.incidents.append(incident.id)
         tainted = self._screen_untrusted(incident)
@@ -480,97 +386,6 @@ class Controller:
                 # (found in the cluster: 10 identical dry runs in 3 minutes). A person has the suggestion
                 # now: the same alarms wait for the cooldown; new evidence is still handled.
                 self._note_escalated(_watch_key(incident.subject, incident.signals), _labels(incident.signals))
-
-    def _investigate(self, incident: Incident, diagnosis, plans: List[RemedyPlan]):
-        """Run the LLM investigator once for this incident, within the hourly limit. None if it did not run."""
-        if self.investigator is None or incident.subject.kind is SubjectKind.CLUSTER:
-            return None  # a cluster-wide traffic signal names no object the read tools could look at
-        now = time.time()
-        self._investigations = [t for t in self._investigations if now - t < 3600]
-        if len(self._investigations) >= self.max_investigations_per_hour:
-            self.audit.record("investigation_skipped", {"incident": incident.id, "reason": "hourly investigation limit"})
-            return None
-        self._investigations.append(now)
-        labels = sorted({s.label for s in incident.signals if s.is_anomaly and s.label})
-        meaning = sorted({str(s.evidence.get("meaning", "")) for s in incident.signals if s.evidence.get("meaning")})
-        rule = (f"would try {[p.remedy for p in plans]} (a guess)" if plans else
-                getattr(self.planner, "last_reason", "") or "no fix")
-        alarm = "\n".join([
-            f"Subject: {incident.subject.key()}",
-            f"Alarm labels: {labels}",
-            f"Detectors: {sorted({s.detector for s in incident.signals if s.is_anomaly})}",
-            f"Meaning: {meaning}",
-            f"Kavach's diagnosis: {diagnosis.category}: {diagnosis.rationale}",
-            f"Rule planner: {rule}",
-        ])
-        try:
-            import inspect
-
-            kw = ({"namespace": incident.subject.namespace or None}
-                  if "namespace" in inspect.signature(self.investigator.investigate).parameters else {})
-            rep = self.investigator.investigate(alarm, self.catalog.names(), **kw)  # older investigators: no namespace
-        except Exception as e:  # noqa: BLE001 - an investigator failure must never stop the loop
-            self.audit.record("investigation", {"incident": incident.id, "error": str(e)[:200]})
-            return None
-        if rep.tainted:
-            self._tainted.setdefault(incident.id, []).extend(
-                {"level": "warn", "score": "flagged", "source": "investigator tool output", "excerpt": t.flagged[0][:200]}
-                for t in rep.steps if t.flagged)
-        self.audit.record("investigation", {"incident": incident.id, **rep.to_dict(), "alarm": alarm})
-        return rep
-
-    def _plan_from(self, rep, incident: Incident) -> Optional[RemedyPlan]:
-        fix = rep.fix or {}
-        if rep.unsure or fix.get("type") != "catalogue" or fix.get("remedy") not in self.catalog.names():
-            return None
-        params = {k: v for k, v in (fix.get("params") or {}).items() if isinstance(k, str)}
-        ok, why = self._bound(params, incident)
-        if not ok:  # the model may name any object; only objects of THIS incident may be changed
-            self.audit.record("plan_rejected", {"incident": incident.id, "remedy": fix.get("remedy"),
-                                                "reason": f"LLM fix parameter not bound to the incident: {why}"})
-            return None
-        params["incident_id"] = incident.id
-        self._llm_plans.add(incident.id)
-        return RemedyPlan(fix["remedy"], incident.subject, params, f"LLM investigator: {rep.root_cause}")
-
-    def _bound(self, params: Dict, incident: Incident) -> tuple:
-        """Every object a model-proposed fix names must come from trusted state about this incident, never from
-        text the model read: the incident's namespace, its workload's Deployment, its own pods, its node, an IP a
-        detector reported. Before this check the model's parameters reached the guards unchecked (open gap noted
-        2026-12-07): a log line could steer a fix to another namespace or workload."""
-        ns = incident.subject.namespace
-        workload = self._workload(incident)
-        if ns and str(params.get("namespace", ns)) != ns:
-            return False, f"namespace {params.get('namespace')!r} is not the incident's namespace {ns!r}"
-        dep = params.get("deployment")
-        if dep is not None:
-            pod = incident.subject.name if incident.subject.kind is SubjectKind.POD else ""
-            owned = dep == workload or (pod and pod.startswith(f"{dep}-"))
-            if incident.subject.kind is SubjectKind.WORKLOAD:
-                owned = owned or dep == incident.subject.name
-            if not owned or self.cluster.get("Deployment", str(dep), ns) is None:
-                return False, f"deployment {dep!r} is not the incident's workload ({workload or incident.subject.name!r})"
-        pod = params.get("pod")
-        if pod is not None:
-            mine = {p.name for p in self.cluster.pods(ns) if workload and p.workload == workload}
-            if incident.subject.kind is SubjectKind.POD:
-                mine.add(incident.subject.name)
-            if pod not in mine:
-                return False, f"pod {pod!r} is not a pod of the incident"
-        node = params.get("node")
-        if node is not None:
-            nodes = {incident.subject.name} if incident.subject.kind is SubjectKind.NODE else set()
-            nodes |= {str(s.evidence.get("node")) for s in incident.signals if s.evidence.get("node")}
-            if node not in nodes:
-                return False, f"node {node!r} is not the incident's node"
-        ip = params.get("source_ip")
-        if ip is not None:
-            ips = {incident.subject.name} if incident.subject.kind is SubjectKind.IP else set()
-            ips |= {str(s.subject.name) for s in incident.signals if s.subject.kind is SubjectKind.IP}
-            ips |= {str(v) for s in incident.signals for k, v in s.evidence.items() if k in ("source_ip", "attacker", "src_ip")}
-            if ip not in ips:
-                return False, f"source IP {ip!r} was not reported by a detector for this incident"
-        return True, "ok"
 
     def _run_plan(self, incident: Incident, plan: RemedyPlan, report: TickReport) -> bool:
         try:
@@ -690,37 +505,6 @@ class Controller:
         self.rescore.watch(incident.id, record, detectors, key)
         return True
 
-    def _write_proof(self, incident: Incident, plan: RemedyPlan, record, attacker_ips: Set[str]) -> None:
-        """The offline proof bundle of a network fix that passed its immediate check (kavach/proof.py).
-        A failure here never stops the loop: the fix is already proved on the cluster."""
-        try:
-            after = self.cluster.list_network_policies()
-            changed = {_change_key(c): c for c in record.changes if c.kind == "NetworkPolicy"}
-
-            def key(p):
-                return f"NetworkPolicy/{p['metadata'].get('namespace', '')}/{p['metadata']['name']}"
-
-            before = [p for p in after if key(p) not in changed]
-            before += [record.snapshot[k] for k in changed if record.snapshot.get(k)]  # policies that existed
-            attack = to_netpol_flows(self.cluster, self.flow_window.involving(attacker_ips))
-            benign = [f for f in to_netpol_flows(self.cluster, self.flow_window.benign(set(getattr(self, "suspicious_ips", set())) | attacker_ips))
-                      if f.src.ip not in attacker_ips and f.dst.ip not in attacker_ips]
-            out = write_bundle(self.proof_dir, incident.id, plan.remedy, incident.subject.key(), before, after,
-                               attack, benign, signer=getattr(self, "proof_signer", None))
-            r = out["result"]
-            path = Path(out["path"])
-            audit_path = getattr(self.audit, "path", None)
-            if audit_path and Path(audit_path).parent in path.parents:  # relative to the run folder: portable
-                path = path.relative_to(Path(audit_path).parent)
-            self.audit.record("proof_bundle", {
-                "incident": incident.id, "path": path.as_posix(), "digest": out["digest"], "holds": out["holds"],
-                "attack_denied": r["attack_denied"], "attack_total": r["attack_total"],
-                "benign_cut": len(r["benign_cut"]), "benign_total": r["benign_total"], "problems": out["problems"],
-                "signed_by": out.get("signed_by"), "key_id": out.get("key_id")})
-        except Exception as e:  # noqa: BLE001
-            log.warning("proof bundle for %s failed: %s", incident.id, e)
-            self.audit.record("proof_bundle", {"incident": incident.id, "error": f"{type(e).__name__}: {str(e)[:200]}"})
-
     def _verify_pending(self, signals: List[Signal], report: TickReport) -> None:
         # Unfiltered grouping: even ONE detector still firing means "not fixed".
         by_subject: Dict[str, List[Signal]] = {}
@@ -775,147 +559,7 @@ class Controller:
         if self.memory and incident_id in self._summaries:
             self.memory.remember(incident_id, self._summaries[incident_id], remedy, outcome)
 
-    # ---------------------------------------------------------------- temporary fixes as debt (kavach/fix_debt.py)
-    def _debt_outcome(self, record, iid: str) -> None:
-        plan = record.plan
-        if plan.remedy == "revert_temporary_fix":  # the revert held: the debt is paid
-            self.debts.mark(plan.params.get("debt", ""), "reverted", f"verified after incident {iid}")
-            return
-        before = next((v for k, v in (record.snapshot or {}).items() if v and v.get("kind", "Deployment") == "Deployment"), None)
-        after = self.cluster.get("Deployment", plan.params.get("deployment", ""), plan.params.get("namespace", ""))
-        d = self.debts.register(iid, plan, before, after)
-        if d is not None:
-            self.audit.record("fix_debt", {"incident": iid, "debt": d.id, "what": d.history[-1], "review_at": d.review_at})
-
-    def _shadow_proof(self, incident: Incident, plan: RemedyPlan, changes) -> Optional[Dict[str, Any]]:
-        """Try the fix on a copy of the workload first (kavach/shadow.py). Only for a patch of one Deployment's pod
-        template; any error leaves the normal path (guards, approval, verification) unchanged."""
-        if self.shadow is None:
-            return None
-        from kavach.shadow import applicable
-
-        if not applicable(plan.remedy, changes):
-            return None
-        c = changes[0]
-        try:
-            proof = self.shadow.run(c.namespace, c.name, c.spec)
-        except Exception as e:  # noqa: BLE001 - the proof is extra evidence, never a reason to crash the loop
-            proof = {"verdict": f"NOT RUN: {type(e).__name__}: {str(e)[:160]}"}
-        self.audit.record("shadow_proof", {"incident": incident.id, "remedy": plan.remedy, "deployment":
-                                           f"{c.namespace}/{c.name}", "verdict": proof.get("verdict"),
-                                           "control": proof.get("control"), "candidate": proof.get("candidate")})
-        return proof
-
-    def review_debts(self, report) -> None:
-        """Propose reverts of temporary fixes that are no longer needed (called once per tick)."""
-        if self.debts is None or self.mode is Mode.OBSERVE:
-            return
-        for d in self.debts.due():
-            subject = Subject(SubjectKind.WORKLOAD, d.deployment, d.namespace)
-            plan = RemedyPlan("revert_temporary_fix", subject, {"debt": d.id, "namespace": d.namespace,
-                                                                "deployment": d.deployment},
-                              f"temporary fix no longer needed: {d.resource} back to {d.original:g} "
-                              f"(peak since the fix {d.peak:g}, {d.peak / d.original:.0%} of it)")
-            self.debts.mark(d.id, "proposed")
-            incident = Incident(subject, [])
-            self.audit.record("fix_debt_review", {"debt": d.id, "plan": plan.rationale})
-            if not self._run_plan(incident, plan, report):
-                self.debts.mark(d.id, "open", "revert not applied (blocked or rejected); reviewed again later")
-                d.review_at = self.debts.clock() + self.debts.review_after_s
-
-    # ---------------------------------------------------------------- learning from people (kavach/learning.py)
-    @staticmethod
-    def _signature(incident: Incident) -> str:
-        return "|".join(sorted(_labels(incident.signals))) or incident.subject.kind.value
-
-    def _workload(self, incident: Incident) -> str:
-        return next((str(s.evidence["workload"]) for s in incident.signals if s.evidence.get("workload")), "")
-
-    def _learn_targets(self, incident: Incident, inv) -> List[tuple]:
-        """Objects a person may change to fix this incident: the culprit the investigator named, the workload's
-        Deployment and the Services that select its pods. Trusted API state only: names come from the API or
-        from the investigator's grounded culprit, never from log text."""
-        ns = incident.subject.namespace
-        out = []
-        cul = (getattr(inv, "culprit", None) or {}) if inv is not None and not getattr(inv, "unsure", True) else {}
-        if cul.get("kind") and cul.get("name") and cul.get("namespace", ns) == ns:
-            out.append((cul["kind"], cul["name"], ns))
-        workload = self._workload(incident)
-        if workload:
-            out.append(("Deployment", workload, ns))
-        # Objects Kubernetes itself names in its event messages (typed slots, kavach/safety/provenance.py), when the
-        # API confirms they exist: "exceeded quota: team-quota" names the quota a person will raise.
-        from kavach.safety.provenance import typed
-
-        for s in incident.signals:
-            for text in s.evidence.get("events", []) or []:
-                slot = typed(str(text), set()).get("slots", {})
-                if slot.get("quota") and self.cluster.get("ResourceQuota", slot["quota"], ns) is not None:
-                    out.append(("ResourceQuota", slot["quota"], ns))
-        services = getattr(self.cluster, "services_for_pod", None)
-        if services and incident.subject.kind is SubjectKind.POD:
-            try:
-                out += [("Service", n, ns) for n in services(incident.subject.name, ns)]
-            except Exception:  # noqa: BLE001 - optional context
-                pass
-        return list(dict.fromkeys(out))
-
-    def _learn_context(self, namespace: str, workload: str) -> Dict:
-        """Fields of the workload that a learned rule may copy (labels and container ports), from the API."""
-        dep = self.cluster.get("Deployment", workload, namespace) if workload else None
-        tmpl = ((dep or {}).get("spec") or {}).get("template") or {}
-        ports = [{"name": p.get("name") or c.get("name"), "containerPort": p.get("containerPort")}
-                 for c in (tmpl.get("spec") or {}).get("containers", []) for p in c.get("ports", []) or []]
-        return {"labels": dict(((tmpl.get("metadata") or {}).get("labels")) or {}), "ports": ports}
-
-    def _learn_watch(self, incident: Incident, inv) -> None:
-        targets = self._learn_targets(incident, inv)
-        if targets:
-            self.learner.watch(self.cluster, incident.id, self._signature(incident),
-                               _watch_key(incident.subject, incident.signals), targets,
-                               self._learn_context(incident.subject.namespace, self._workload(incident)))
-
-    def _learned_plan(self, incident: Incident, inv) -> Optional[RemedyPlan]:
-        from kavach.learning import LearnedRemedy
-
-        sig = self._signature(incident)
-        for kind, name, ns in self._learn_targets(incident, inv):
-            cand = self.learner.candidate_for(sig, kind)
-            if cand is None:
-                continue
-            workload = self._workload(incident)
-            self.catalog.register(LearnedRemedy(cand, lambda plan, ns=ns, w=workload: self._learn_context(ns, w)))
-            self.audit.record("learned_fix_proposed", {"incident": incident.id, "remedy": cand.remedy,
-                                                       "candidate_stage": cand.stage, "people_fixed": len(cand.support),
-                                                       "verified": len(cand.verified), "target": f"{kind}/{ns}/{name}"})
-            return RemedyPlan(cand.remedy, incident.subject, {"kind": kind, "name": name, "namespace": ns,
-                                                              "incident_id": incident.id},
-                              f"learned from {len(cand.support)} fixes by people ({cand.stage}, "
-                              f"{len(cand.verified)} verified uses)")
-        return None
-
     def _close(self, incident_id: str) -> None:
         self._open = {k: v for k, v in self._open.items() if v != incident_id}
 
 
-def _labels(signals: List[Signal]) -> Set[str]:
-    return {s.label for s in signals if s.is_anomaly and s.label}
-
-
-def _watch_key(subject: Subject, signals: List[Signal]) -> str:
-    """What a fix is verified against. Pod-health and resource fixes replace the
-    pod (new name), so they are verified on the workload - every pod of it must
-    stay quiet, not just the old pod that no longer exists. Network fixes
-    (quarantine) keep the same pod and are verified on it."""
-    if subject.kind is SubjectKind.POD:
-        for s in signals:
-            workload = s.evidence.get("workload")
-            if workload and s.domain is not Domain.NETWORK:
-                return Subject(SubjectKind.WORKLOAD, str(workload), subject.namespace).key()
-    return subject.key()
-
-
-def _pod_ips(cluster: ClusterPort, subject: Subject) -> Set[str]:
-    if subject.kind is SubjectKind.POD:
-        return {p.ip for p in cluster.pods(subject.namespace) if p.name == subject.name}
-    return {subject.name} if subject.kind is SubjectKind.IP else set()

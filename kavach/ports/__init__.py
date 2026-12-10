@@ -31,6 +31,13 @@ class PodInfo:
     workload: str = ""
 
 
+class InvestigatorPort(ABC):
+    """The LLM investigator (kavach/investigator.py): reads the cluster with read-only tools and reports a cause."""
+
+    @abstractmethod
+    def investigate(self, alarm: str, catalogue: Sequence[str], namespace: Optional[str] = None): ...
+
+
 class ClusterPort(ABC):
     """Everything remedies and guards need from Kubernetes. No delete of
     arbitrary objects: `remove_managed` only removes objects Kavach created."""

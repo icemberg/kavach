@@ -25,7 +25,7 @@ const HEX = THEME.colors;
 const pres = new pptxgen();
 pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 in
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
-pres.title = "Kavach: the on-call agent for Kubernetes";
+pres.title = "Kavach: the Kubernetes on-call agent that proves a fix before it touches your cluster";
 pres.author = "icemberg";
 pres.subject = "Product deck";
 const C = pres.SchemeColor;
@@ -97,7 +97,7 @@ pres.addSection({ title: "Kavach" });
   const s = pres.addSlide({ masterName: "TITLE", sectionTitle: "Kavach" });
   img(s, icon("logo"), 0.9, 1.25, 1.55, 1.81);
   s.addText("Kavach", { placeholder: "title" });
-  s.addText("The on-call agent for Kubernetes", { placeholder: "subtitle" });
+  s.addText("Proves a fix before it touches your cluster", { placeholder: "subtitle" });
   txt(s, "It fixes what it can prove, and it asks a person when it cannot.", 0.9, 5.45, 11.5, 0.5, { size: 22, italic: true, color: BRONZE });
   txt(s, "Open source · Apache-2.0 · github.com/icemberg/kavach", 0.9, 6.6, 11.5, 0.4, { size: 14, color: GREY });
   s.addNotes("Kavach means armour. It is an on-call agent for Kubernetes: it finds the problem, fixes it safely, and proves that the fix worked. When it cannot prove a fix, it asks a person.");
@@ -142,6 +142,41 @@ pres.addSection({ title: "The problem" });
   txt(s, [{ text: "Kavach closes the loop. ", options: { bold: true, color: GREEN } },
     { text: "It finds the cause, fixes safely, proves the fix on the live cluster, and undoes it if it does not hold. Anything risky waits for a person.", options: { color: LIGHT } }],
   1.95, 5.4, 10.5, 1.25, { size: 18, valign: "middle" });
+}
+
+{
+  const s = slide("The problem", "What makes it different", "Proves a fix before it touches your cluster",
+    "We compared sixteen tools before we claimed anything: k8sgpt, HolmesGPT, Robusta, Komodor, Kubernaut, Azure SRE Agent, AWS DevOps Agent, PagerDuty, Cleric and others. We did not find these four in any of them. First, every fix is proved before a person approves it, and anyone can check the proof offline. Second, accuracy is measured on a public benchmark. Third, an attacker's text in a log has no channel to the model that plans. Fourth, Kavach attacks its own guards every six hours and loses its autonomy if one got weaker.");
+  const items = [["shield", "Proof first", "In a copy of the workload, on recorded attack traffic, or a server dry run. A proof bundle anyone can check offline."],
+    ["chart", "Measured in public", "Cloud-OpsBench: 0.89 joint accuracy over 120 cases, 0.85 on 40 never seen. The paper's best agent: 0.78."],
+    ["lock", "No injection channel", "Logs and events reach its AI only as typed fields. Attack texts that reached it: 227/240 → 0/240."],
+    ["target", "Self red team", "Attacks its own guards every 6 hours. A weaker guard takes away all autonomy."]];
+  items.forEach(([ic, h, p], i) => {
+    const x = 0.6 + i * 3.08;
+    card(s, x, 1.95, 2.88, 3.55);
+    img(s, icon(ic), x + 0.3, 2.2, 0.8, 0.8);
+    txt(s, h, x + 0.3, 3.15, 2.4, 0.45, { size: 19, bold: true });
+    txt(s, p, x + 0.3, 3.65, 2.35, 1.8, { size: 13.5, color: MUTED });
+  });
+  txt(s, "Not found in any of the 16 tools we compared first. Also: fixes for Argo CD or Flux objects go to a pull request or a merge request, and fixes learned from people pass the same proof.",
+    0.6, 5.8, 12.1, 0.8, { size: 15, color: BRONZE });
+}
+{
+  const s = slide("The problem", "For the developer on call", "What changes every day",
+    "This is what Kavach changes for the person who carries the pager. One incident with the cause, the evidence and a proved fix, approved with one click. The deploy or edit that caused it. The exact cause when a restart cannot help. A pull request when GitOps owns the object. A bad manifest stopped in CI. A fix that is verified, and undone if it does not hold.");
+  const head = { bold: true, color: BRONZE, fill: { color: BG }, fontSize: 13 };
+  const rows = [["2 a.m.: five dashboards and a guess", "one incident: the cause, the evidence and a proved fix; one click to approve"],
+    ["“What changed?”", "the Argo CD or Flux deploy, the Git revision, who edited it, and the diff"],
+    ["Restart the pod and hope", "the exact cause when a restart cannot help (selector typo, missing Secret, full quota)"],
+    ["GitOps undoes your live fix", "a pull request (GitHub) or a merge request (GitLab)"],
+    ["A bad manifest reaches production", "kavach check-change in CI, against the live cluster (3/3 planted faults found)"],
+    ["Did the fix really work?", "verified on the cluster, and undone if it does not hold"]];
+  s.addTable([[{ text: "TODAY, BY HAND", options: head }, { text: "WITH KAVACH", options: head }],
+    ...rows.map(([a, b]) => [{ text: a, options: { color: MUTED } }, { text: b, options: { color: GREEN } }])],
+  { x: 0.6, y: 1.9, w: 12.1, colW: [4.3, 7.8], fontSize: 15, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
+    rowH: 0.58, valign: "middle", margin: 0.1, objectName: name("table") });
+  txt(s, "For the team: 0 OOM kills with Kavach and 4 without on the same fault · a person approves every change · a receipt and a hash-chained audit log for each incident",
+    0.6, 6.15, 12.1, 0.5, { size: 14, color: MUTED });
 }
 
 // ================================================================ 4-9. product
@@ -401,6 +436,27 @@ pres.addSection({ title: "Results and next steps" });
   txt(s, "Every number here is read from the run files in runs/, and the evaluation notes (docs/DETECTION_EVAL.md) say how each one was measured.", 1.55, 5.3, 11.1, 0.75, { size: 16, color: MUTED, valign: "middle" });
 }
 {
+  const s = slide("Results and next steps", "Public benchmark", "Right component and exact fault type: 0.89",
+    "Cloud-OpsBench gives an agent a broken microservice application and asks for the faulty component and the exact fault type, from a list of 57. Kavach scores 0.89 joint accuracy over 120 cases, and 0.85 on 40 cases it had never seen, on its first run. The best agent in the benchmark's paper scores 0.78. Read it fairly: Kavach ran three 40-case sets and the paper ran its full set; some rules were added after benchmark misses; Kavach is a system with rules before its model, the paper tests plain model agents.");
+  const labels = ["Kavach, 120 cases", "Kavach, 40 never seen", "GLM-5.1 (paper's best)", "DeepSeek-V4-Flash", "Qwen3.5-27B", "GPT-5", "Gemini-2.5-Pro", "Claude-Sonnet-4"];
+  const values = [0.89, 0.85, 0.78, 0.73, 0.72, 0.68, 0.67, 0.66];
+  s.addChart(pres.charts.BAR, [{ name: "Joint accuracy", labels: labels.slice().reverse(), values: values.slice().reverse() }], {
+    x: 0.6, y: 1.85, w: 8.2, h: 4.6, barDir: "bar", objectName: name("chart"),
+    chartColors: ["8D98A5", "8D98A5", "8D98A5", "8D98A5", "8D98A5", "8D98A5", "52C48F", "52C48F"],
+    showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: "0.00", dataLabelColor: "E8ECF0", dataLabelFontSize: 13,
+    dataLabelFontFace: "+mn-lt", catAxisLabelColor: "BCC5CF", catAxisLabelFontSize: 13, catAxisLabelFontFace: "+mn-lt",
+    valAxisHidden: true, valAxisMinVal: 0, valAxisMaxVal: 1, valGridLine: { style: "none" }, catGridLine: { style: "none" },
+    showLegend: false, showTitle: false, barGapWidthPct: 45,
+  });
+  card(s, 9.1, 1.95, 3.6, 4.4);
+  txt(s, "0.85", 9.4, 2.15, 3.0, 0.9, { size: 48, bold: true, color: GREEN });
+  txt(s, "on 40 cases never studied before the run: the cleanest number", 9.4, 3.05, 3.0, 0.8, { size: 14, color: MUTED });
+  txt(s, "Read it fairly", 9.4, 3.95, 3.0, 0.4, { size: 16, bold: true });
+  txt(s, "Kavach ran 40-case sets, the paper its full set. Rules run before the model. Some rules were added after benchmark misses.",
+    9.4, 4.35, 3.0, 1.9, { size: 12.5, color: MUTED });
+  txt(s, "Source: tools/cloud_opsbench_eval.py · docs/DETECTION_EVAL.md §30, §33-§37 · the paper's Table 5 (arXiv 2603.00468)", 0.6, 6.55, 12.1, 0.35, { size: 12, color: GREY });
+}
+{
   const s = slide("Results and next steps", "Try it", "Three ways to try Kavach",
     "Two minutes with Docker, about fifteen minutes on your own laptop with a real cluster, or the Helm chart for a real cluster.");
   const ways = [["play", "2 minutes · Docker", "The console with stand-in scenes", "docker run --rm \\\n  -p 127.0.0.1:8766:8766 \\\n  ghcr.io/icemberg/kavach:0.8.1 \\\n  preview --host 0.0.0.0"],
@@ -416,7 +472,7 @@ pres.addSection({ title: "Results and next steps" });
     txt(s, cmd, x + 0.4, 4.15, 3.1, 1.2, { size: 10, font: MONO, color: BRONZE, valign: "middle" });
   });
   txt(s, [{ text: "Videos in docs/video/: ", options: { bold: true, color: LIGHT } },
-    { text: "the product video (4 min 14 s) · the narrated demo (2 min 53 s) · the whole console run (3 min 54 s)", options: { color: MUTED } }],
+    { text: "the product video (4 min 41 s) · the narrated demo (3 min 58 s) · the whole console run (3 min 54 s)", options: { color: MUTED } }],
   0.6, 5.85, 12.1, 0.45, { size: 15 });
 }
 {
@@ -443,11 +499,13 @@ pres.addSection({ title: "Results and next steps" });
 }
 {
   const s = slide("Results and next steps", "Next steps", "What we build next",
-    "Four next steps, from the weaknesses we found against other tools. They are plans, not results: each one will be measured the same way as everything else in this deck, and reported only with its run files.");
+    "Done since the last version: latency per node pair, metric history from Prometheus, links from an incident to the Argo CD or Flux deploy, fixes for GitOps-owned objects sent to a pull request or a GitLab merge request, and a cleaner core. Next, four steps from the weaknesses we found against other tools. They are plans, not results: each one will be measured the same way as everything else in this deck.");
   const next = [["1", "Traffic in the proof copy", "A proof in a copy shows readiness, not latency or errors: mirror live requests to both copies and compare them."],
-    ["2", "Metric history for the investigator", "Today it reads Kubernetes and the source: add Prometheus range queries and traces, read-only."],
-    ["3", "Latency per node pair", "Network delays are 10 of 15 now; a node fault seen only as timeouts to one service is still open: next, Hubble handshake times per node pair."],
-    ["4", "Link incidents to deploys", "Read Argo CD and Flux sync events in the incident window, next to the source diff."]];
+    ["2", "A bigger cluster, real integrations", "Today: a laptop cluster, and Slack, PagerDuty and the Git APIs against stand-ins. Next: a managed 3-node cluster and real sandbox accounts."],
+    ["3", "A second application on the benchmark", "Run the benchmark's other system (TrainTicket) with the paper's own scorer, so the score does not rest on one application."],
+    ["4", "First users", "A hosted console preview, and teams that run Kavach in suggest mode on their own clusters and report what it gets wrong."]];
+  txt(s, "Done since the last version: latency per node pair · metric history · links to deploys · GitOps fixes to pull and merge requests",
+    0.6, 6.55, 12.1, 0.4, { size: 13, color: GREEN });
   next.forEach(([n, h, p], i) => {
     const x = 0.6 + (i % 2) * 6.15, y = 1.9 + Math.floor(i / 2) * 2.3;
     card(s, x, y, 5.95, 2.1);

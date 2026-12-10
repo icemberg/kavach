@@ -220,3 +220,49 @@ def test_the_handshake_detector_reports_its_latest_latency_per_server():
     from types import SimpleNamespace
     d._detect(HandshakeBatch([SimpleNamespace(src="10.0.0.1", dst="10.0.0.9", dport=80, syn=3, synack=3, rst=0, rtt_ms=[300.0, 310.0, 320.0])]))
     assert d.latency_now() == {"10.0.0.9": (310.0, 2.0)}
+
+
+def test_node_paths_tell_a_slow_node_from_a_slow_pod():
+    from kavach.diagnostics import node_paths
+
+    ip_node = {"10.1.0.1": "n1", "10.1.0.2": "n1", "10.2.0.1": "n2", "10.2.0.2": "n2", "10.3.0.1": "n3", "10.3.0.2": "n3"}
+    fast = (2.0, 2.0)
+    # receiving side: both servers on n2 are slow, the others are not
+    servers = {"10.1.0.1": fast, "10.1.0.2": fast, "10.2.0.1": (300.0, 2.0), "10.2.0.2": (280.0, 2.0),
+               "10.3.0.1": fast, "10.3.0.2": fast}
+    assert node_paths(servers, {}, ip_node)["problems"][0].startswith("node n2: 2 of its 2 servers are slow")
+    # sending side: from n1 every server is slow, from n3 the same servers are fast
+    usual = {ip: (2.0, 2.0) for ip in ip_node}
+    pairs = {("10.1.0.1", "10.2.0.1"): 300.0, ("10.1.0.1", "10.3.0.2"): 310.0,
+             ("10.3.0.1", "10.2.0.1"): 2.1, ("10.3.0.1", "10.3.0.2"): 1.9}
+    assert node_paths(usual, pairs, ip_node)["problems"][0].startswith("node n1: its connections are slow to servers on 2 nodes")
+    # one pod: slow from every client node
+    one = dict(usual, **{"10.2.0.2": (300.0, 2.0)})
+    pairs = {("10.1.0.1", "10.2.0.2"): 300.0, ("10.3.0.1", "10.2.0.2"): 305.0, ("10.1.0.1", "10.3.0.1"): 2.0}
+    assert "slow from every client node: that pod's own network" in node_paths(one, pairs, ip_node)["problems"][0]
+    assert node_paths(usual, {}, ip_node)["problems"] == ["no node-level network problem found"]
+
+
+def test_the_handshake_detector_keeps_per_pair_times():
+    from types import SimpleNamespace
+
+    from kavach.detectors.connection import ConnectionHealthDetector, HandshakeBatch
+
+    d = ConnectionHealthDetector(repo=None)
+    d._detect(HandshakeBatch([SimpleNamespace(src="10.0.0.1", dst="10.0.0.9", dport=80, syn=2, synack=2, rst=0, rtt_ms=[4.0, 6.0])]))
+    assert d.pairs_now() == {("10.0.0.1", "10.0.0.9"): 5.0}
+
+
+def test_the_live_reader_takes_its_inputs_by_name_and_the_registry_has_a_getter():
+    from kavach.adapters.k8s_reader import LiveReader
+    from kavach.detectors.base import DetectorRegistry
+    from kavach.detectors.connection import ConnectionHealthDetector
+
+    r = LiveReader.__new__(LiveReader)  # no cluster needed for this
+    r.dependencies = r.latency = r.pairs = r.history = None
+    det = ConnectionHealthDetector(repo=None)
+    r.connect(latency=det.latency_now, pairs=det.pairs_now)
+    assert r.latency() == {} and r.pairs() == {} and r.dependencies is None and not r.has_history()
+    reg = DetectorRegistry()
+    reg.register(det)
+    assert reg.get("tcp_handshake") is det and reg.get("nope") is None

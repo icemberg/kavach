@@ -136,6 +136,10 @@ class DetectorRegistry:
             raise ValueError(f"duplicate detector name: {detector.name}")
         self._detectors[detector.name] = detector
 
+    def get(self, name: str) -> Optional["Detector"]:
+        """The registered detector with this name, or None (it is not on)."""
+        return self._detectors.get(name)
+
     def load_all(self) -> None:
         for name, det in list(self._detectors.items()):
             try:

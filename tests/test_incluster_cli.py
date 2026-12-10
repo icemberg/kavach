@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import kavach.__main__ as cli
+import kavach.cli.run as run_cmds
 
 
 def test_in_cluster_flag_is_parsed_and_ticks_zero_means_forever(monkeypatch):
@@ -49,7 +50,7 @@ def test_in_cluster_live_skips_the_context_check_and_passes_in_cluster(monkeypat
         raise AssertionError("the kubectl context check must not run in the cluster")
 
     monkeypatch.setattr("subprocess.run", no_subprocess)
-    monkeypatch.setattr(cli, "DATA", tmp_path)
+    monkeypatch.setattr(run_cmds, "DATA", tmp_path)  # cmd_live lives in kavach/cli/run.py
 
     class Stop(Exception):
         pass
@@ -57,7 +58,7 @@ def test_in_cluster_live_skips_the_context_check_and_passes_in_cluster(monkeypat
     def fake_build(settings, **kw):
         raise Stop()  # stop before the loop: only the wiring is under test
 
-    monkeypatch.setattr(cli, "build_controller", fake_build)
+    monkeypatch.setattr(run_cmds, "build_controller", fake_build)
     args = cli.argparse.Namespace(config=None, mode="suggest", sie="local", calibration=None, namespaces="shop", context="kavach",
                                   in_cluster=True, ticks=0, interval=1.0, approve=False, deny_all=True)
     try:
@@ -91,7 +92,7 @@ def test_the_heartbeat_of_an_old_container_is_removed_and_each_step_writes_a_new
     monkeypatch.setitem(__import__("sys").modules, "kavach.adapters.kubernetes",
                         types.SimpleNamespace(KubernetesCluster=lambda in_cluster=False: None))
     monkeypatch.setitem(__import__("sys").modules, "kavach.adapters.hubble", types.SimpleNamespace(HubbleFlowSource=Src))
-    monkeypatch.setattr(cli, "DATA", tmp_path)
+    monkeypatch.setattr(run_cmds, "DATA", tmp_path)  # cmd_live lives in kavach/cli/run.py
     report = types.SimpleNamespace(signals=0, incidents=[], executed=[], blocked=[], escalated=[], verified=[], rolled_back=[])
 
     def fake_build(settings, **kw):
@@ -104,7 +105,7 @@ def test_the_heartbeat_of_an_old_container_is_removed_and_each_step_writes_a_new
         return types.SimpleNamespace(diagnoser=types.SimpleNamespace(sie=object()), registry=types.SimpleNamespace(
             names=[], unavailable={}), tick=tick, health=types.SimpleNamespace(drifting=lambda: []))
 
-    monkeypatch.setattr(cli, "build_controller", fake_build)
+    monkeypatch.setattr(run_cmds, "build_controller", fake_build)
     args = cli.argparse.Namespace(config=None, mode="suggest", sie="local", calibration=None, namespaces="shop",
                                   context="kavach", in_cluster=True, ticks=1, interval=0.0, approve=False, deny_all=True)
     assert cli.cmd_live(args) == 0

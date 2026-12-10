@@ -113,26 +113,36 @@ def slides(ev: dict) -> dict:
         c_ok = sum(r["pass"] for r in (cordon or {}).get("results", []))
         c_all = len((cordon or {}).get("results", []))
         prod_html = (
-            "<div class='kicker'>Built for production</div><h2>From a laptop to a fleet</h2><div class='row'>"
+            "<div class='kicker'>Fits how teams work</div><h2>GitOps, CI, and a fleet</h2>"
+            "<p style='margin-bottom:30px;font-size:34px'>Argo CD or Flux owns it → <b class='ok'>pull request / merge request</b>, "
+            "not a live change · <b>kavach check-change</b> stops a bad manifest in CI</p><div class='row'>"
             f"<div class='card'><div class='big'>{lst['median_read_s']:.0f}s → {wch['median_read_s']:.2f}s</div>"
             f"<p>to read {wch['pods']:,} pods with the watch cache</p></div>"
             + (f"<div class='card'><div class='big'>{best[1][0]}/{best[1][1]}</div><p>real faults solved by the "
-               f"investigator ({html.escape(best[0].split('/')[-1][:20])})</p></div>" if best else "")
+               f"investigator ({html.escape(best[0].split('/')[-1].split('+')[0][:20])})</p></div>" if best else "")
             + (f"<div class='card'><div class='big'>{c_ok}/{c_all}</div><p>live checks: a sick node cordoned after "
                f"approval, then undone</p></div>" if c_all else "")
-            + "</div><p style='margin-top:34px;font-size:34px'>Leader election with a fence · sharding · Postgres · "
-              "GitOps pull requests · Slack and PagerDuty · single sign-on · signed proofs and images · "
-              "Prometheus, Grafana and traces · Helm · Python 3.12 with ONNX</p>")
+            + "</div><p style='margin-top:34px;font-size:32px'>Leader election with a fence · sharding · Postgres · "
+              "Slack and PagerDuty · single sign-on · signed proofs and images · Prometheus and Grafana · Helm</p>")
     return {
         **({"00_proof": proof_html} if proof_html else {}),
         "01_problem":"<div class='kicker'>02:00 · pager</div><h1>A Kubernetes cluster<br>breaks at night.</h1>"
                       "<p style='margin-top:40px'>An attack. A pod that crashes. A full disk. A service that stops answering.<br>"
                       "An engineer fixes it by hand, and <b>hopes</b> that it worked.</p>",
-        "02_why": "<div class='kicker'>Kavach</div><h2>An on-call agent that proves its fixes</h2><div class='grid'>"
-                  "<p><span class='bronze'>Workflow</span> &nbsp;the on-call job: find, fix, prove</p>"
-                  "<p><span class='bronze'>Input</span> &nbsp;flows, kernel packet counters, events, logs, metrics</p>"
-                  "<p><span class='bronze'>Action</span> &nbsp;root cause, a reversible fix, a person approves</p>"
-                  "<p><span class='bronze'>Proof</span> &nbsp;checked on the live cluster, undone if it does not hold</p></div>",
+        "02_why": "<div class='kicker'>Kavach · what makes it different</div><h2>Proves a fix before it touches your cluster</h2>"
+                  "<div class='row'>"
+                  "<div class='card'><h3>Proof first</h3><p>in a copy, on recorded attack traffic, or a dry run; a proof bundle anyone can check offline</p></div>"
+                  "<div class='card'><h3>Measured</h3><p>public benchmark: <b class='ok'>0.89</b> joint accuracy; the paper's best agent <b>0.78</b></p></div>"
+                  "<div class='card'><h3>No injection channel</h3><p>attack texts reaching its AI: 227/240 → <b class='ok'>0/240</b></p></div>"
+                  "<div class='card'><h3>Self red team</h3><p>attacks its own guards every 6 h; a weaker guard removes autonomy</p></div>"
+                  "</div><p style='margin-top:34px;font-size:32px'>Not found in any of the 16 tools we compared first.</p>",
+        "02b_daily": "<div class='kicker'>For the developer on call</div><h2>What changes every day</h2>"
+                     "<table><tr><th>today, by hand</th><th>with Kavach</th></tr>"
+                     "<tr><td>2 a.m.: five dashboards and a guess</td><td class='ok'>one incident: cause, evidence, a proved fix, one click</td></tr>"
+                     "<tr><td>“what changed?”</td><td class='ok'>the deploy, the Git revision, who edited it, the diff</td></tr>"
+                     "<tr><td>restart and hope</td><td class='ok'>the exact cause when a restart cannot help</td></tr>"
+                     "<tr><td>GitOps undoes your live fix</td><td class='ok'>a pull request or a merge request</td></tr>"
+                     "<tr><td>did the fix work?</td><td class='ok'>verified on the cluster, undone if not</td></tr></table>",
         "03_how": "<div class='kicker'>How it works</div><div class='row'>"
                   "<div class='card'><h3>Sense</h3><p>20 detectors (17 on by default): Hubble flows, packet counters, events, logs, metrics, forecasts</p></div><div class='arrow'>→</div>"
                   "<div class='card'><h3>Reason</h3><p>root cause; SIE small models; LLM investigator on SIE with read-only tools</p></div><div class='arrow'>→</div>"
@@ -155,11 +165,19 @@ def slides(ev: dict) -> dict:
                      f"<table><tr><th>channel</th><th>canaries caught</th></tr>{rt_rows}</table>"
                      "<p style='margin-top:30px'>A weaker guard <b>revokes all autonomy</b> until a new run proves the guards hold.</p>",
         **({"07b_production": prod_html} if prod_html else {}),
+        "07c_benchmark": "<div class='kicker'>Public benchmark · Cloud-OpsBench</div><h2>Right component and exact fault type</h2>"
+                         "<table><tr><th>agent</th><th>joint accuracy</th></tr>"
+                         "<tr><td><b>Kavach, all 120 cases</b></td><td><b class='ok'>0.89</b></td></tr>"
+                         "<tr><td><b>Kavach, 40 cases never seen</b></td><td><b class='ok'>0.85</b></td></tr>"
+                         "<tr><td>GLM-5.1, best agent in the paper</td><td>0.78</td></tr>"
+                         "<tr><td>GPT-5</td><td>0.68</td></tr><tr><td>Claude-Sonnet-4</td><td>0.66</td></tr></table>"
+                         "<p style='margin-top:24px;font-size:26px'>57 fault types. Kavach ran 40-case sets; the paper ran its full set "
+                         "(Table 5, arXiv 2603.00468), so this is not a strict ranking.</p>",
         "08_results": "<div class='kicker'>Measured on the live cluster and a public benchmark</div><h2>Results</h2><div class='row'>"
                       f"<div class='card'><div class='big'>{len(f)}/{len(f)}</div><p>faults detected, {lo}-{hi} s</p></div>"
                       f"<div class='card'><div class='big'>{ev['benign_alarms']}/{ev['benign_ticks']}</div><p>normal checks with a false alarm</p></div>"
                       + (f"<div class='card'><div class='big'>{pv[0]} vs {pv[1]}</div><p>OOM kills with vs without Kavach</p></div>" if pv else "")
-                      + "<div class='card'><div class='big'>36/40</div><p>public benchmark, fault type exact (35/40 on the other sets, 34/40 never seen)</p></div>"
+                      + "<div class='card'><div class='big'>0.89</div><p>public benchmark joint accuracy (0.85 never seen; paper's best 0.78)</p></div>"
                       + "<div class='card'><div class='big'>0</div><p>changes without a person, in the default mode</p></div></div>"
                       "<p style='margin-top:40px'>Kavach fixes what it can prove, and asks a person when it cannot.</p>",
     }

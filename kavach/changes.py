@@ -60,7 +60,8 @@ def template_diff(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
 
 
 def recent_changes(objects: Iterable[Dict[str, Any]], replicasets: Iterable[Dict[str, Any]] = (),
-                   now: Optional[float] = None, window_s: float = 3600) -> Dict[str, Any]:
+                   now: Optional[float] = None, window_s: float = 3600,
+                   gitops: Iterable[Dict[str, Any]] = ()) -> Dict[str, Any]:
     now = now if now is not None else datetime.now(timezone.utc).timestamp()
     rows: List[Dict[str, Any]] = []
     for o in objects:
@@ -89,9 +90,49 @@ def recent_changes(objects: Iterable[Dict[str, Any]], replicasets: Iterable[Dict
             diff = template_diff((prev.get("spec") or {}).get("template") or {}, (cur.get("spec") or {}).get("template") or {})
             rows.append({"when": t, "object": f"Deployment/{dep}", "by": "new revision", "operation": f"revision {rev(cur)}",
                          "fields": diff or ["pod template changed (no watched field)"]})
+    rows += list(gitops)  # rows from deploys(): Argo CD syncs and Flux applies, with their Git revision
     rows.sort(key=lambda r: -r["when"])
     for r in rows:
         r["minutes_ago"] = round((now - r.pop("when")) / 60, 1)
-    problems = [f"{r['object']} changed {r['minutes_ago']} min ago ({r['by']}): {'; '.join(r['fields'][:3])}"
-                for r in rows if r["by"] == "new revision"][:5]
+    problems = [f"{r['object']} changed {r['minutes_ago']} min ago ({r['by']}"
+                + (f", {r['operation']}" if r["by"] != "new revision" else "") + f"): {'; '.join(r['fields'][:3])}"
+                for r in rows if r["by"] in ("new revision", "argocd sync", "flux apply")][:5]
     return {"changes": rows[:30], "problems": problems or [f"no new revision in the last {int(window_s // 60)} minutes"]}
+
+
+def deploys(argo_apps: Iterable[Dict[str, Any]] = (), flux: Iterable[Dict[str, Any]] = (), namespace: str = "",
+            now: Optional[float] = None, window_s: float = 3600) -> List[Dict[str, Any]]:
+    """GitOps deploys into `namespace` in the window: which Git revision was synced, and when.
+
+    Argo CD Application: spec.destination.namespace, status.history[] {revision, deployedAt, source{repoURL, path}}.
+    Flux Kustomization: spec.targetNamespace (or the object's own namespace), status.lastAppliedRevision and the
+    Ready condition's lastTransitionTime. Field names as in the Argo CD and Flux APIs; checked with unit tests, not yet
+    against a live Argo CD or Flux."""
+    now = now if now is not None else datetime.now(timezone.utc).timestamp()
+    rows: List[Dict[str, Any]] = []
+    for app in argo_apps:
+        spec, status = app.get("spec") or {}, app.get("status") or {}
+        if namespace and (spec.get("destination") or {}).get("namespace") not in (namespace, None, ""):
+            continue
+        name = (app.get("metadata") or {}).get("name", "?")
+        for h in status.get("history") or []:
+            t = _ts(h.get("deployedAt"))
+            if t is None or now - t > window_s:
+                continue
+            src = h.get("source") or spec.get("source") or {}
+            rows.append({"when": t, "object": f"Argo CD Application/{name}", "by": "argocd sync",
+                         "operation": f"revision {str(h.get('revision', '?'))[:12]}",
+                         "fields": [f"{src.get('repoURL', '?')} {src.get('path', '')}".strip()]})
+    for k in flux:
+        spec, status, meta = k.get("spec") or {}, k.get("status") or {}, k.get("metadata") or {}
+        target = spec.get("targetNamespace") or meta.get("namespace")
+        if namespace and target != namespace:
+            continue
+        ready = next((c for c in status.get("conditions") or [] if c.get("type") == "Ready"), {})
+        t = _ts(ready.get("lastTransitionTime"))
+        if t is None or now - t > window_s or not status.get("lastAppliedRevision"):
+            continue
+        rows.append({"when": t, "object": f"Flux Kustomization/{meta.get('name', '?')}", "by": "flux apply",
+                     "operation": f"revision {str(status['lastAppliedRevision'])[:40]}",
+                     "fields": [f"path {spec.get('path', '?')}"]})
+    return rows

@@ -1,0 +1,40 @@
+{
+ "fault_in": [
+  "s2a"
+ ],
+ "before": [
+  "no node-level network problem found"
+ ],
+ "after": [
+  "no node-level network problem found"
+ ],
+ "seconds": 158,
+ "servers": {
+  "s1a": [
+   0.16,
+   0.06
+  ],
+  "s1b": [
+   0.15,
+   0.07
+  ],
+  "s2a": [
+   0.6,
+   0.06
+  ],
+  "s2b": [
+   0.09,
+   0.06
+  ]
+ },
+ "pairs": {
+  "c1->s1a": 0.04,
+  "c1->s1b": 0.03,
+  "c1->s2a": 0.23,
+  "c1->s2b": 0.16,
+  "c2->s1a": 0.16,
+  "c2->s1b": 0.06,
+  "c2->s2b": 0.03,
+  "c2->s2a": 0.03
+ }
+}

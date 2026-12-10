@@ -318,3 +318,89 @@ def test_reads_come_from_the_live_cluster(remote_and_work, github, live):
     assert gitops.get("Deployment", "cart", "shop") == live.get("Deployment", "cart", "shop")
     assert gitops.services_for_pod("cart-1", "shop") == ["cart"]
     assert gitops.list_network_policies() == []
+
+
+# ---------------------------------------------------------------- pull requests only where GitOps owns the object
+def test_a_fix_to_an_object_argo_cd_owns_becomes_a_pull_request_and_other_fixes_go_live(remote_and_work, github, live):
+    from kavach.adapters.gitops import OwnerRoutingCluster
+
+    remote, work = remote_and_work
+    dep = live.objects[("Deployment", "shop", "cart")]  # the stored object (get() returns a copy)
+    dep.setdefault("metadata", {}).setdefault("annotations", {})["argocd.argoproj.io/tracking-id"] = \
+        "shop:apps/Deployment:shop/cart"
+    routing = OwnerRoutingCluster(live, make(live, work, github))
+    routing.set_incident(INCIDENT)
+
+    CATALOG.get("scale_deployment").execute(routing, scale_plan(), dry_run=False)
+    assert routing.proposes_changes is True and len(github.opened()) == 1        # a pull request, not a live write
+    assert not [c for c in live.calls if not c[2] and c[0] == "patch"]
+
+    routing.set_incident("inc-2")
+    CATALOG.get("block_source_ip").execute(routing, block_plan(), dry_run=False)  # Kavach's own new policy
+    assert routing.proposes_changes is False and len(github.opened()) == 1       # went to the cluster
+    assert live.get("NetworkPolicy", "kavach-block-203-0-113-9", "shop") is not None
+
+
+def test_owned_routing_is_on_only_with_a_repository_and_the_guard_steps_aside():
+    from kavach.bootstrap import Settings, _gitops_routing
+
+    assert not _gitops_routing(Settings())                                          # no repository: guard denies
+    assert _gitops_routing(Settings(gitops_repo_path="/r", gitops_github_repo="acme/infra"))
+    assert not _gitops_routing(Settings(gitops_repo_path="/r", gitops_github_repo="acme/infra", gitops_route_owned=False))
+    assert not _gitops_routing(Settings(gitops_enabled=True, gitops_repo_path="/r", gitops_github_repo="acme/infra"))
+
+
+class FakeGitLab:
+    """Just enough of the GitLab merge-request API: open, read, close (PUT state_event), notes."""
+
+    def __init__(self):
+        self.mrs = {}
+        self.http = FakeHttp(self.route)
+        self.api = self.http.url + "/api/v4"
+
+    def route(self, method, path, query, body, headers):
+        if headers.get("private-token") != "gl-token":
+            return 401, {"message": "401 Unauthorized"}
+        base = "/api/v4/projects/acme%2Fplatform%2Finfra/merge_requests"
+        if method == "POST" and path == base:
+            n = len(self.mrs) + 1
+            self.mrs[n] = {**body, "iid": n, "state": "opened", "web_url": f"https://gitlab.example/acme/platform/infra/-/merge_requests/{n}"}
+            return 201, self.mrs[n]
+        m = re.match(rf"^{re.escape(base)}/(\d+)(/notes)?$", path)
+        if m and int(m.group(1)) in self.mrs:
+            mr = self.mrs[int(m.group(1))]
+            if m.group(2) and method == "POST":
+                mr.setdefault("notes", []).append(body["body"])
+                return 201, {}
+            if method == "GET":
+                return 200, mr
+            if method == "PUT" and body.get("state_event") == "close":
+                mr["state"] = "closed"
+                return 200, mr
+        return 404, {"message": "404 Not Found"}
+
+
+def test_gitlab_merge_request_is_opened_and_closed_on_undo(remote_and_work, live, monkeypatch):
+    monkeypatch.setenv("GITLAB_TOKEN", "gl-token")
+    remote, work = remote_and_work
+    gl = FakeGitLab()
+    try:
+        cfg = GitOpsConfig(repo_path=str(work), folder=FOLDER, github_repo="", provider="gitlab",
+                           gitlab_project="acme/platform/infra", gitlab_api=gl.api,
+                           kustomize_resources=["../../../apps/shop"])
+        gitops = GitOpsCluster(live, cfg)
+        record = CATALOG.get("block_source_ip").execute(gitops, block_plan(), dry_run=False)
+        (mr,) = gl.mrs.values()
+        assert mr["source_branch"].startswith(f"kavach/{INCIDENT}-") and mr["target_branch"] == "main"
+        assert INCIDENT in mr["description"] and gitops.proposals[0]["url"].endswith("/merge_requests/1")
+        CATALOG.get("block_source_ip").undo(gitops, record)       # undone before the merge: the MR is closed
+        assert mr["state"] == "closed" and mr["notes"]
+    finally:
+        gl.http.close()
+
+
+def test_a_bad_gitlab_project_path_is_refused():
+    from kavach.adapters.gitops import GitLabClient
+
+    with pytest.raises(GitOpsError):
+        GitLabClient("no-slash")

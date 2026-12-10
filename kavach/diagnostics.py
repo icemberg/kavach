@@ -327,3 +327,53 @@ _COMMON = {"error", "could", "retrieve", "failed", "code", "desc", "with", "from
 
 def _stem(service: str) -> str:
     return re.sub(r"[-_]?(service|svc|server|api)$", "", service.lower())
+
+
+def node_paths(servers: Dict[str, Any], pairs: Dict[Any, float], ip_node: Dict[str, str], factor: float = 3.0,
+               floor_ms: float = 20.0) -> Dict[str, Any]:
+    """Is a slow connection the fault of a NODE or of one POD? From TCP handshake times (Hubble):
+
+    servers  server IP -> (handshake ms now, usual ms)
+    pairs    (client IP, server IP) -> handshake ms now (median of the last poll)
+    ip_node  pod IP -> node name
+
+    * several servers on one node are slow and the servers on other nodes are not: that node's network (receiving);
+    * connections FROM one node are slow to servers on two or more nodes, and the same servers answer other nodes fast:
+      that node's network (sending);
+    * one server is slow from every client node: that pod's own network.
+    """
+    def slow(now, usual):
+        return now >= factor * max(usual, 0.01) and now - usual >= floor_ms
+
+    problems: List[str] = []
+    by_node: Dict[str, List[str]] = defaultdict(list)
+    for ip in servers:
+        if ip_node.get(ip):
+            by_node[ip_node[ip]].append(ip)
+    bad = {ip for ip, (now, usual) in servers.items() if slow(now, usual)}
+    for node, ips in by_node.items():
+        others = [ip for n, xs in by_node.items() if n != node for ip in xs]
+        mine = [ip for ip in ips if ip in bad]
+        if len(mine) >= 2 and len(mine) >= 0.8 * len(ips) and others and sum(ip in bad for ip in others) <= 0.2 * len(others):
+            problems.append(f"node {node}: {len(mine)} of its {len(ips)} servers are slow and the servers on other nodes "
+                            "are not: that node's network (receiving side)")
+    usual = {ip: u for ip, (_, u) in servers.items()}
+    from_node: Dict[str, Dict[str, List[bool]]] = defaultdict(lambda: defaultdict(list))  # client node -> server -> slow?
+    for (src, dst), ms in pairs.items():
+        cn = ip_node.get(src)
+        if cn and dst in usual:
+            from_node[cn][dst].append(slow(ms, usual[dst]))
+    for cn, per_server in from_node.items():
+        slow_servers = [d for d, v in per_server.items() if any(v)]
+        nodes_hit = {ip_node.get(d) for d in slow_servers if ip_node.get(d)}
+        fast_elsewhere = [d for d in slow_servers if any(not any(v.get(d, [True])) for n, v in from_node.items() if n != cn)]
+        if len(nodes_hit) >= 2 and len(fast_elsewhere) >= 2:
+            problems.append(f"node {cn}: its connections are slow to servers on {len(nodes_hit)} nodes, and the same "
+                            "servers answer other nodes fast: that node's network (sending side)")
+    if not problems:
+        for ip in bad:
+            seen = [n for n, v in from_node.items() if ip in v]
+            if len(seen) >= 2 and all(any(v[ip]) for n, v in from_node.items() if ip in v):
+                problems.append(f"server {ip} ({ip_node.get(ip, '?')}) is slow from every client node: "
+                                "that pod's own network, not a node")
+    return {"problems": problems or ["no node-level network problem found"]}

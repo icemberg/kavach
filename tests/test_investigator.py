@@ -206,7 +206,7 @@ def test_a_cluster_wide_alarm_is_not_investigated(cluster):
     calls = []
 
     class Counting:
-        def investigate(self, alarm, catalogue):
+        def investigate(self, alarm, catalogue, namespace=None):
             calls.append(alarm)
             raise AssertionError("must not run")
 

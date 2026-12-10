@@ -64,9 +64,14 @@ class ConnectionHealthDetector(Detector):
         # server IP -> (handshake ms now, usual ms), from the last poll: the live latency view (kavach/diagnostics.py)
         # reads it, because metrics-server has no latency at all
         self.last_latency: Dict[str, Tuple[float, float]] = {}
+        # (client IP, server IP) -> median handshake ms in the last poll: node-pair view (diagnostics.node_paths)
+        self.last_pairs: Dict[Tuple[str, str], float] = {}
 
     def latency_now(self) -> Dict[str, Tuple[float, float]]:
         return dict(self.last_latency)
+
+    def pairs_now(self) -> Dict[Tuple[str, str], float]:
+        return dict(self.last_pairs)
 
     def _load(self) -> None:
         pass
@@ -76,6 +81,10 @@ class ConnectionHealthDetector(Detector):
         clients: Dict[Tuple[str, int], Set[str]] = defaultdict(set)
         rtts: Dict[Tuple[str, int], List[float]] = defaultdict(list)
         failed_targets: Dict[str, Set[Tuple[str, int]]] = defaultdict(set)
+        pair_rtts: Dict[Tuple[str, str], List[float]] = defaultdict(list)
+        for h in batch.stats:
+            pair_rtts[(h.src, h.dst)] += list(h.rtt_ms)
+        self.last_pairs = {k: round(statistics.median(v), 2) for k, v in pair_rtts.items() if v}
         for h in batch.stats:
             k = (h.dst, int(h.dport))
             a = per_server[k]

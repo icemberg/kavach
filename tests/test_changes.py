@@ -36,3 +36,24 @@ def test_template_diff_sees_pod_level_fields():
     a = {"spec": {"containers": [{"name": "x", "image": "i"}]}}
     b = {"spec": {"containers": [{"name": "x", "image": "i"}], "nodeSelector": {"env": "prod"}}}
     assert template_diff(a, b) == ["nodeSelector: None -> {'env': 'prod'}"]
+
+
+def test_argo_cd_syncs_and_flux_applies_are_listed_with_their_git_revision():
+    from kavach.changes import deploys
+
+    now = datetime(2027, 1, 15, 8, 0, tzinfo=timezone.utc).timestamp()
+    app = {"metadata": {"name": "shop"}, "spec": {"destination": {"namespace": "shop"},
+           "source": {"repoURL": "https://git.example/infra", "path": "apps/shop"}},
+           "status": {"history": [{"revision": "4f2c9e1a77d0", "deployedAt": "2027-01-15T07:56:00Z"},
+                                  {"revision": "0000old", "deployedAt": "2026-12-01T00:00:00Z"}]}}
+    other = {"metadata": {"name": "billing"}, "spec": {"destination": {"namespace": "billing"}},
+             "status": {"history": [{"revision": "abc", "deployedAt": "2027-01-15T07:59:00Z"}]}}
+    flux = {"metadata": {"name": "shop-apps", "namespace": "flux-system"}, "spec": {"targetNamespace": "shop", "path": "./apps"},
+            "status": {"lastAppliedRevision": "main@sha1:9e8d7c", "conditions": [
+                {"type": "Ready", "status": "True", "lastTransitionTime": "2027-01-15T07:58:00Z"}]}}
+    rows = deploys([app, other], [flux], "shop", now=now)
+    assert [(r["object"], r["operation"]) for r in rows] == [("Argo CD Application/shop", "revision 4f2c9e1a77d0"),
+                                                             ("Flux Kustomization/shop-apps", "revision main@sha1:9e8d7c")]
+    out = recent_changes([], now=now, gitops=rows)
+    assert out["problems"][0].startswith("Flux Kustomization/shop-apps changed 2.0 min ago (flux apply, revision main@sha1:9e8d7c)")
+    assert "Argo CD Application/shop changed 4.0 min ago (argocd sync, revision 4f2c9e1a77d0)" in out["problems"][1]

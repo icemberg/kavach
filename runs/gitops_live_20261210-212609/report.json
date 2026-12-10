@@ -1,0 +1,36 @@
+{
+ "self_heal": {
+  "replicas_in_git": "1",
+  "scaled_by_hand_to": "3",
+  "put_back_after_s": 2.2
+ },
+ "recent_changes_problems": [
+  "Argo CD Application/shop changed 0.8 min ago (argocd sync, revision 8727e1628d14): https://github.com/icemberg/kavach.git deploy/demo"
+ ],
+ "argo_rows": [
+  {
+   "object": "Argo CD Application/shop",
+   "by": "argocd sync",
+   "operation": "revision 8727e1628d14",
+   "fields": [
+    "https://github.com/icemberg/kavach.git deploy/demo"
+   ],
+   "minutes_ago": 0.8
+  }
+ ],
+ "guard": {
+  "allowed": false,
+  "last": {
+   "allowed": false,
+   "guard": "gitops_owner",
+   "reason": "Deployment shop/frontend is owned by Argo CD application 'shop' with self-heal on: a live change is put back within seconds. Change Git instead (Kavach's pull-request mode, gitops_enabled)"
+  }
+ },
+ "routing": {
+  "became_pull_request": true,
+  "pull_requests": 1,
+  "replicas_before": "1",
+  "replicas_after": "1",
+  "pr_title": "Kavach: patch Deployment shop/frontend (incident live-gitops-1)"
+ }
+}

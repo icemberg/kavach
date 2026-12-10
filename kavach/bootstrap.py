@@ -128,12 +128,18 @@ class Settings:
     # Without gitops_enabled: a live fix to an object that Argo CD (self-heal) or Flux corrects is denied, because it
     # would not last (kavach/safety/gitops_owner.py). The namespace where Argo CD keeps its Applications:
     argocd_namespace: str = "argocd"
+    # With a Git repository configured (gitops_repo_path, gitops_github_repo) but gitops_enabled off: a fix to an object
+    # that Argo CD or Flux owns becomes a pull request, every other fix goes to the cluster (OwnerRoutingCluster).
+    gitops_route_owned: bool = True
     gitops_repo_path: str = ""
     gitops_folder: str = ""
     gitops_github_repo: str = ""  # owner/name; token in GITHUB_TOKEN
     gitops_base_branch: str = "main"
     gitops_remote: str = "origin"
     gitops_github_api: str = "https://api.github.com"
+    gitops_provider: str = "github"  # "gitlab": merge requests on gitops_gitlab_project (token in GITLAB_TOKEN)
+    gitops_gitlab_project: str = ""
+    gitops_gitlab_api: str = "https://gitlab.com/api/v4"
     gitops_kustomize_resources: List[str] = field(default_factory=list)
     approval_backend: str = "console"  # "console" (the CLI / web console) | "slack" (SLACK_BOT_TOKEN)
     slack_channel: str = ""
@@ -274,16 +280,24 @@ def build_audit(settings: Settings, run_dir: Path, writer: str = "") -> AuditLog
     return TelemetryAuditLog(audit)
 
 
-def build_cluster(settings: Settings, live: ClusterPort) -> ClusterPort:
-    """GitOps: reads and dry runs go to the live cluster; a real change becomes a pull request."""
-    if not settings.gitops_enabled:
-        return live
-    from kavach.adapters.gitops import GitOpsCluster, GitOpsConfig
+def _gitops_routing(settings: Settings) -> bool:
+    host = settings.gitops_gitlab_project if settings.gitops_provider == "gitlab" else settings.gitops_github_repo
+    return not settings.gitops_enabled and settings.gitops_route_owned and bool(settings.gitops_repo_path) and bool(host)
 
-    return GitOpsCluster(live, GitOpsConfig(
+
+def build_cluster(settings: Settings, live: ClusterPort) -> ClusterPort:
+    """GitOps: reads and dry runs go to the live cluster; a real change becomes a pull request (all changes with
+    gitops_enabled; only changes to objects Argo CD or Flux owns with gitops_route_owned and a repository)."""
+    if not settings.gitops_enabled and not _gitops_routing(settings):
+        return live
+    from kavach.adapters.gitops import GitOpsCluster, GitOpsConfig, OwnerRoutingCluster
+
+    gitops = GitOpsCluster(live, GitOpsConfig(
         repo_path=settings.gitops_repo_path, folder=settings.gitops_folder, github_repo=settings.gitops_github_repo,
         base_branch=settings.gitops_base_branch, remote=settings.gitops_remote, github_api=settings.gitops_github_api,
-        kustomize_resources=list(settings.gitops_kustomize_resources)))
+        kustomize_resources=list(settings.gitops_kustomize_resources), provider=settings.gitops_provider,
+        gitlab_project=settings.gitops_gitlab_project, gitlab_api=settings.gitops_gitlab_api))
+    return gitops if settings.gitops_enabled else OwnerRoutingCluster(live, gitops)
 
 
 def build_approval_port(settings: Settings, default: ApprovalPort) -> ApprovalPort:
@@ -395,7 +409,8 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
         BlastRadiusGuard(cluster, lambda: window.benign(holder["c"].suspicious_ips)),
         ContentGuard(sie, local=KeywordSie() if not isinstance(sie, KeywordSie) else None,
                      injection=screen),
-        *([] if settings.gitops_enabled else [GitOpsOwnerGuard(cluster, _argo_reader(settings, cluster))]),
+        # the guard stops live fixes that GitOps would undo; with a repository those fixes become pull requests
+        *([] if settings.gitops_enabled or _gitops_routing(settings) else [GitOpsOwnerGuard(cluster, _argo_reader(settings, cluster))]),
         ApiDryRunGuard(cluster),  # last: it calls the API server
     ])
     controller = Controller(
@@ -414,16 +429,28 @@ def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sourc
         shadow=_shadow(settings, cluster),
     )
     controller.quarantine_grace_s = settings.quarantine_grace_s
-    reader = getattr(controller.investigator, "reader", None)
-    contract = getattr(controller.registry, "_detectors", {}).get("service_contract")
-    if reader is not None and contract is not None and hasattr(reader, "dependencies"):
-        reader.dependencies = lambda: contract.edges  # who calls whom, learned from Hubble flows
-    handshake = getattr(controller.registry, "_detectors", {}).get("tcp_handshake")
-    if reader is not None and handshake is not None and hasattr(reader, "latency"):
-        reader.latency = handshake.latency_now  # live latency for the latency view (metrics-server has none)
+    _connect_reader(controller, settings)
     controller.proof_signer = build_proof_signer(settings)
     holder["c"] = controller
     return controller
+
+
+def _connect_reader(controller: Controller, settings: Settings) -> None:
+    """Give the live reader of the investigator its inputs from the detectors (no other reader needs them)."""
+    from kavach.adapters.k8s_reader import LiveReader
+
+    reader = getattr(controller.investigator, "reader", None)  # an investigator need not have a reader
+    if not isinstance(reader, LiveReader):
+        return
+    contract, handshake = controller.registry.get("service_contract"), controller.registry.get("tcp_handshake")
+    history = None
+    if settings.prometheus_url:
+        from kavach.metric_history import MetricHistory
+
+        history = MetricHistory(settings.prometheus_url, bearer_token_file=settings.prometheus_token_file or None)
+    reader.connect(dependencies=(lambda: contract.edges) if contract is not None else None,
+                   latency=handshake.latency_now if handshake is not None else None,
+                   pairs=handshake.pairs_now if handshake is not None else None, history=history)
 
 
 def _argo_reader(settings: Settings, cluster):

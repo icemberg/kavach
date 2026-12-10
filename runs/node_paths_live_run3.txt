@@ -1,0 +1,44 @@
+learning 8 ticks ...
+before: ['no node-level network problem found']
+delay on kavach-m02 : s2a: ok; s2b: ok
+  rules in s2a: -P INPUT ACCEPT | -A INPUT -p tcp -m tcp --dport 80 --tcp-flags FIN,SYN,RST,ACK SYN -m statistic --mode nth --every 2 --packet 0 -j DROP
+  rules in s2b: -P INPUT ACCEPT | -A INPUT -p tcp -m tcp --dport 80 --tcp-flags FIN,SYN,RST,ACK SYN -m statistic --mode nth --every 2 --packet 0 -j DROP
+delay removed: s2a: ok; s2b: ok
+{
+ "before": [
+  "no node-level network problem found"
+ ],
+ "after": [
+  "node kavach-m02: 2 of its 2 servers are slow and the servers on other nodes are not: that node's network (receiving side)"
+ ],
+ "seconds": 39,
+ "servers": {
+  "s1a": [
+   0.07,
+   0.04
+  ],
+  "s1b": [
+   0.11,
+   0.06
+  ],
+  "s2a": [
+   1030.14,
+   0.05
+  ],
+  "s2b": [
+   1028.45,
+   0.04
+  ]
+ },
+ "pairs": {
+  "c1->s2b": 1023.26,
+  "c2->s1a": 0.04,
+  "c2->s1b": 0.17,
+  "c1->s1a": 0.04,
+  "c1->s1b": 0.07,
+  "c1->s2a": 1031.4,
+  "c2->s2a": 1028.87,
+  "c2->s2b": 1028.45
+ }
+}
+wrote D:\kavach\runs\node_paths_live_20261210-214416\report.json

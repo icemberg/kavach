@@ -31,3 +31,4 @@ docs/deck/deck_data.json
 
 # public benchmark slice: downloaded by tools/cloud_opsbench_fetch.py, not stored in the repository
 data/external/cloud_opsbench/
+docs/video/narration_own/

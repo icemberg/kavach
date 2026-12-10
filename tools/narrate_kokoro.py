@@ -1,6 +1,7 @@
 """Narrate the product video with Kokoro (open TTS model, Apache-2.0 weights, run on the CPU with onnxruntime).
 
-One WAV per beat of docs/video/product/script.json, into docs/video/product/narration/. Run it with the Python of a
+One WAV per beat of docs/video/product/script.json, into docs/video/product/narration/. For the demo video:
+--script docs/video/narration.json --out docs/video/narration (one WAV per scene). Run it with the Python of a
 separate environment that has `kokoro-onnx` (it pins newer numpy/onnxruntime than Kavach's runtime), for example:
 
     C:/Users/ASUS/kavach-tts/venv/Scripts/python.exe tools/narrate_kokoro.py --models C:/Users/ASUS/kavach-tts
@@ -31,13 +32,16 @@ def main() -> None:
     ap.add_argument("--speed", type=float, default=1.05)
     ap.add_argument("--only", default="")
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--script", type=Path, default=SCRIPT,
+                    help="product script (scenes with beats) or the demo's docs/video/narration.json (scenes only)")
     a = ap.parse_args()
 
     from kokoro_onnx import Kokoro
 
     k = Kokoro(str(a.models / "kokoro-v1.0.onnx"), str(a.models / "voices-v1.0.bin"))
     only = {x for x in a.only.split(",") if x}
-    beats = [b for sc in json.loads(SCRIPT.read_text(encoding="utf-8"))["scenes"] for b in sc["beats"]]
+    scenes = json.loads(a.script.read_text(encoding="utf-8"))["scenes"]
+    beats = [b for sc in scenes for b in sc.get("beats", [sc])]
     a.out.mkdir(parents=True, exist_ok=True)
     for b in beats:
         if only and b["id"] not in only:

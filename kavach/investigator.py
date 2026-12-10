@@ -42,6 +42,9 @@ READ_TOOLS: List[Dict[str, Any]] = [
     # Wide views (kavach/diagnostics.py): one call instead of many; each lists the problems its fixed rules found.
     {"name": "check_service_wiring", "description": "ALL Services: selector vs pods, ports vs container ports, protocol, "
      "endpoints; problems found.", "params": {"namespace": "string"}},
+    {"name": "metric_history", "description": "A workload metric over time (cpu, memory, restarts, net_errors, "
+     "http_5xx, latency_p95): when it jumped.", "params": {"namespace": "string", "metric": "string",
+     "workload": "string?", "minutes": "integer?"}, "needs": "history"},
     {"name": "recent_changes", "description": "What changed in the namespace recently, by whom, and each new "
      "revision's pod-template diff.", "params": {"namespace": "string", "minutes": "integer?"}},
     {"name": "check_workload_specs", "description": "ALL workload specs vs the cluster: node selector/affinity/"
@@ -342,7 +345,8 @@ class Investigator:
     def _available(self) -> Set[str]:
         """Tools this reader can answer (source tools only with a source index), plus the memory tools."""
         has = {"source": bool(getattr(self.reader, "has_source", lambda: False)()),
-               "changes": bool(getattr(self.reader, "has_changes", lambda: False)())}
+               "changes": bool(getattr(self.reader, "has_changes", lambda: False)()),
+               "history": bool(getattr(self.reader, "has_history", lambda: False)())}
         offers = getattr(self.reader, "offers", None)  # a recording offers only the tools it has data for
         names = {t["name"] for t in READ_TOOLS if getattr(self.reader, t["name"], None) is not None
                  and has.get(t.get("needs"), True) and (offers is None or offers(t["name"]))}

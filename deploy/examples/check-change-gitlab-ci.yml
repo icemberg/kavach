@@ -1,0 +1,18 @@
+# Example: run `kavach check-change` in GitLab CI on every merge request that changes Kubernetes manifests.
+# Add this job to your .gitlab-ci.yml. It needs a kubeconfig with READ access to the target cluster (pods, services,
+# deployments, nodes, quotas, metrics) and the right to do a server-side dry run, in the CI/CD variable KUBECONFIG_B64
+# (masked, protected). Exit code 1 (a finding) fails the pipeline, so the merge request cannot be merged as it is.
+# Kavach does not build or scan images: keep your build and image-scan jobs (for example Trivy) before this one.
+kavach-check-change:
+  stage: test
+  image: ghcr.io/icemberg/kavach:0.8.1
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: ["k8s/**/*.yaml"]
+  script:
+    - mkdir -p ~/.kube && echo "$KUBECONFIG_B64" | base64 -d > ~/.kube/config
+    - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+    - |
+      for f in $(git diff --name-only "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"...HEAD -- 'k8s/*.yaml' 'k8s/**/*.yaml'); do
+        python -m kavach --config /app/deploy/config.json check-change -f "$f" --namespace "${KAVACH_NAMESPACE:-default}" || exit 1
+      done

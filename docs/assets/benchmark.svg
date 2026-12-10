@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" role="img" aria-label="Joint accuracy on Cloud-OpsBench: Kavach 0.89 on all 120 cases and 0.85 on 40 unseen cases; the best agent in the paper 0.78">
+<rect width="960" height="500" rx="14" fill="#0e1216"/>
+<text x="32" y="44" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="22" font-weight="700" fill="#e8ecf0">Root cause on a public benchmark: right component AND exact fault type</text>
+<text x="32" y="70" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="15" fill="#8d98a5">Cloud-OpsBench, OnlineBoutique, 57 fault types. Joint accuracy (JRA), higher is better.</text>
+<text x="346" y="117" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#e8ecf0">Kavach, all 120 cases (final setup)</text>
+<rect x="360" y="100" width="463" height="26" rx="4" fill="#3fb68b"/>
+<text x="833" y="119" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#3fb68b">0.89</text>
+<text x="346" y="161" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#e8ecf0">Kavach, 40 cases never seen (first run)</text>
+<rect x="360" y="144" width="442" height="26" rx="4" fill="#3fb68b"/>
+<text x="812" y="163" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#3fb68b">0.85</text>
+<text x="346" y="205" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bcc5cf">GLM-5.1 (best agent in the paper)</text>
+<rect x="360" y="188" width="406" height="26" rx="4" fill="#55606c"/>
+<text x="776" y="207" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#bcc5cf">0.78</text>
+<text x="346" y="249" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bcc5cf">DeepSeek-V4-Flash</text>
+<rect x="360" y="232" width="380" height="26" rx="4" fill="#55606c"/>
+<text x="750" y="251" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#bcc5cf">0.73</text>
+<text x="346" y="293" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bcc5cf">Qwen3.5-27B</text>
+<rect x="360" y="276" width="374" height="26" rx="4" fill="#55606c"/>
+<text x="744" y="295" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#bcc5cf">0.72</text>
+<text x="346" y="337" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bcc5cf">GPT-5</text>
+<rect x="360" y="320" width="354" height="26" rx="4" fill="#55606c"/>
+<text x="724" y="339" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#bcc5cf">0.68</text>
+<text x="346" y="381" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bcc5cf">Gemini-2.5-Pro</text>
+<rect x="360" y="364" width="348" height="26" rx="4" fill="#55606c"/>
+<text x="718" y="383" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#bcc5cf">0.67</text>
+<text x="346" y="425" text-anchor="end" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="400" fill="#bcc5cf">Claude-Sonnet-4</text>
+<rect x="360" y="408" width="343" height="26" rx="4" fill="#55606c"/>
+<text x="713" y="427" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="700" fill="#bcc5cf">0.66</text>
+<text x="32" y="478" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="13" fill="#8d98a5">Kavach ran 40-case slices; the paper ran its full set, so this is not a strict ranking. Other rows: the paper's Table 5 (arXiv 2603.00468).</text>
+</svg>

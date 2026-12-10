@@ -138,7 +138,7 @@ class NamesTheQuota:
     """Stands in for the LLM investigator: a grounded, sure report naming the quota (no catalogue fix)."""
     model = "fake"
 
-    def investigate(self, alarm, catalogue):
+    def investigate(self, alarm, catalogue, namespace=None):
         return InvestigationReport(model="fake", root_cause="the ResourceQuota team-quota allows too few pods",
                                    culprit={"kind": "ResourceQuota", "name": "team-quota", "namespace": "shop"},
                                    evidence=[{"tool": "get_resource_quotas", "quote": "pods 5/5", "grounded": True}],

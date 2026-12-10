@@ -44,9 +44,8 @@ def main() -> int:
                          sources=Sources(flows=HubbleFlowSource(ns, context=sne.CTX, since="30s"),
                                          pods=KubernetesPodSource(ns), resources=KubernetesResourceSource(ns)))
     reader = LiveReader()
-    dets = c.registry._detectors
-    reader.latency = dets["tcp_handshake"].latency_now
-    reader.dependencies = lambda: dets["service_contract"].edges
+    dets = {n: c.registry.get(n) for n in ('tcp_handshake', 'service_contract')}
+    reader.connect(latency=dets["tcp_handshake"].latency_now, dependencies=lambda: dets["service_contract"].edges)
 
     def tick():
         t0 = time.time()
