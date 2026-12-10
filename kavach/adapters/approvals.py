@@ -20,7 +20,7 @@ import logging
 import os
 import re
 import time
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, ClassVar, Mapping, Sequence
 
 from kavach.adapters.httpjson import HttpError, request_json
 from kavach.domain.models import RemedyPlan
@@ -39,7 +39,7 @@ def plan_risk(plan: RemedyPlan, summary: str) -> str:
         from kavach.remedies.catalog import RemedyCatalog
 
         return RemedyCatalog.default().get(plan.remedy).risk.value
-    except Exception:  # noqa: BLE001 - an unknown remedy still gets asked about
+    except Exception:
         return "unknown"
 
 
@@ -57,7 +57,7 @@ def _mrkdwn(text: str, limit: int = 2900) -> str:
 class SlackApproval(ApprovalPort):
     who = "nobody yet"
 
-    def __init__(self, channel: str, approvers: Union[Sequence[str], Mapping[str, str]], token: str = "",
+    def __init__(self, channel: str, approvers: Sequence[str] | Mapping[str, str], token: str = "",
                  token_env: str = "SLACK_BOT_TOKEN", api: str = "https://slack.com/api", timeout_s: float = 900.0,
                  poll_s: float = 5.0, approve: Sequence[str] = ("white_check_mark",), reject: Sequence[str] = ("x",),
                  http_timeout_s: float = 10.0, clock: Callable[[], float] = time.monotonic,
@@ -65,7 +65,7 @@ class SlackApproval(ApprovalPort):
         """`approvers`: Slack user IDs (e.g. "U012AB3CD"), or a mapping ID -> display name for the audit log."""
         if not channel:
             raise ValueError("SlackApproval needs a channel ID")
-        self.approvers: Dict[str, str] = (dict(approvers) if isinstance(approvers, Mapping)
+        self.approvers: dict[str, str] = (dict(approvers) if isinstance(approvers, Mapping)
                                           else {str(u): "" for u in approvers})
         if not self.approvers:
             raise ValueError("SlackApproval needs at least one approver (Slack user ID): nobody could approve")
@@ -111,8 +111,8 @@ class SlackApproval(ApprovalPort):
         return approved
 
     # ------------------------------------------------------- internals
-    def _call(self, method: str, body: Optional[Dict[str, Any]] = None,
-              query: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def _call(self, method: str, body: dict[str, Any] | None = None,
+              query: dict[str, Any] | None = None) -> dict[str, Any]:
         token = self._token or os.environ.get(self.token_env, "").strip()
         if not token:
             raise HttpError(0, f"no Slack bot token ({self.token_env} is not set)")
@@ -124,7 +124,7 @@ class SlackApproval(ApprovalPort):
             raise HttpError(200, f"Slack {method}: {out.get('error', 'not ok')}")
         return out
 
-    def _wait(self, channel: str, ts: str) -> Optional[Tuple[bool, str]]:
+    def _wait(self, channel: str, ts: str) -> tuple[bool, str] | None:
         deadline = self.clock() + self.timeout_s
         while True:
             wait = self.poll_s
@@ -141,9 +141,9 @@ class SlackApproval(ApprovalPort):
                 return None
             self.sleep(min(wait, remaining))
 
-    def _answer(self, reactions: List[Dict[str, Any]]) -> Optional[Tuple[bool, str]]:
-        yes: List[str] = []
-        no: List[str] = []
+    def _answer(self, reactions: list[dict[str, Any]]) -> tuple[bool, str] | None:
+        yes: list[str] = []
+        no: list[str] = []
         for r in reactions:
             name = str(r.get("name", "")).split("::")[0]  # "x::skin-tone-2" -> "x"
             users = [u for u in r.get("users") or [] if u in self.approvers]
@@ -163,7 +163,7 @@ class SlackApproval(ApprovalPort):
         except HttpError as e:  # the decision stands; only the note in the thread is missing
             log.warning("Slack result reply failed: %s", e)
 
-    def _blocks(self, plan: RemedyPlan, summary: str, risk: str) -> List[Dict[str, Any]]:
+    def _blocks(self, plan: RemedyPlan, summary: str, risk: str) -> list[dict[str, Any]]:
         approve = " or ".join(f":{n}:" for n in sorted(self.approve))
         reject = " or ".join(f":{n}:" for n in sorted(self.reject))
         fields = [("Remedy", f"`{plan.remedy}`"), ("Risk", risk), ("Target", f"`{plan.subject.key()}`"),
@@ -183,7 +183,7 @@ class SlackApproval(ApprovalPort):
 class PagerDutyPaging(ApprovalPort):
     """Pages the on-call person while the wrapped port waits for the decision."""
 
-    SEVERITY = {"high": "critical", "medium": "error", "low": "warning"}
+    SEVERITY: ClassVar[dict[str, str]] = {"high": "critical", "medium": "error", "low": "warning"}
 
     def __init__(self, inner: ApprovalPort, routing_key: str = "", routing_key_env: str = "PAGERDUTY_ROUTING_KEY",
                  url: str = "https://events.pagerduty.com/v2/enqueue", source: str = "kavach",
@@ -194,8 +194,8 @@ class PagerDutyPaging(ApprovalPort):
         self.url = url
         self.source = source
         self.timeout_s = timeout_s
-        self.sent: List[Dict[str, Any]] = []  # events PagerDuty accepted
-        self.failures: List[str] = []
+        self.sent: list[dict[str, Any]] = []  # events PagerDuty accepted
+        self.failures: list[str] = []
 
     @property
     def who(self) -> str:  # type: ignore[override]
@@ -226,11 +226,11 @@ class PagerDutyPaging(ApprovalPort):
         incident = _incident(plan)
         if incident:
             return f"kavach-{incident}-{plan.remedy}"[:255]
-        digest = hashlib.sha1(json.dumps([plan.remedy, plan.subject.key(), plan.params], sort_keys=True,
-                                         default=str).encode("utf-8")).hexdigest()[:16]
+        key = json.dumps([plan.remedy, plan.subject.key(), plan.params], sort_keys=True, default=str)
+        digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:16]  # noqa: S324  (a short de-duplication id, not security)
         return f"kavach-plan-{digest}"
 
-    def _send(self, event: Dict[str, Any]) -> None:
+    def _send(self, event: dict[str, Any]) -> None:
         key = self._routing_key or os.environ.get(self.routing_key_env, "").strip()
         action = event["event_action"]
         if not key:
@@ -238,7 +238,7 @@ class PagerDutyPaging(ApprovalPort):
             return
         try:
             request_json("POST", self.url, {"routing_key": key, **event}, timeout=self.timeout_s)
-        except Exception as e:  # noqa: BLE001 - paging must never block or change the decision
+        except Exception as e:
             self._failed(action, str(e)[:300])
             return
         self.sent.append(event)

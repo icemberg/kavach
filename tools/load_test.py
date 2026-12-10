@@ -105,15 +105,15 @@ def measure(ticks: int) -> dict:
     import psutil
 
     from kavach.adapters.k8s_sources import KubernetesEventSource, KubernetesPodSource
-    from kavach.detectors.base import DetectorRegistry, EventBatch, PodBatch
     from kavach.bootstrap import Settings
+    from kavach.detectors.base import DetectorRegistry, EventBatch, PodBatch
 
     proc = psutil.Process(os.getpid())
     out = {}
     try:
         from kavach.bootstrap import build_registry as _br
         registry = _br(Settings(detectors=["pod_status_rules", "k8s_events"]))
-    except Exception:  # noqa: BLE001 - older bootstrap: build the two detectors directly
+    except Exception:
         from kavach.detectors.service import EventStormDetector
         from kavach.detectors.workload import PodStatusRuleDetector
         registry = DetectorRegistry()

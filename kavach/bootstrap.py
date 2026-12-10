@@ -2,30 +2,31 @@
 Everything else depends on ports (Dependency Inversion)."""
 from __future__ import annotations
 
-import os
-
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
 
 from kavach.adapters.local_ai import KeywordSie, RulePlanner
 from kavach.controller import Controller, FlowWindow, Mode, Sources
 from kavach.correlation import Correlator, Diagnoser
-from kavach.detectors.inference import InferenceHealthDetector
-from kavach.detectors.runtime import RuntimeSensorDetector
 from kavach.detectors.base import DetectorRegistry
-from kavach.detectors.network import (
-    AttackTypeDetector, FlowAnnDetector, FlowRandomForestDetector, TrafficGraphDetector,
-)
-from kavach.detectors.repository import ModelRepository
 from kavach.detectors.connection import ConnectionHealthDetector
-from kavach.detectors.packets import PacketRateDetector
-from kavach.detectors.forecast import ExhaustionForecastDetector
 from kavach.detectors.contract import ServiceContractDetector
+from kavach.detectors.forecast import ExhaustionForecastDetector
 from kavach.detectors.host_behaviour import HostBehaviourDetector
-from kavach.detectors.service import EventStormDetector, LogErrorBurstDetector, ServiceEndpointsDetector
+from kavach.detectors.inference import InferenceHealthDetector
 from kavach.detectors.infra import ConnectivityDetector, DiskForecastDetector, NodeConditionDetector
+from kavach.detectors.network import (
+    AttackTypeDetector,
+    FlowAnnDetector,
+    FlowRandomForestDetector,
+    TrafficGraphDetector,
+)
+from kavach.detectors.packets import PacketRateDetector
+from kavach.detectors.repository import ModelRepository
+from kavach.detectors.runtime import RuntimeSensorDetector
+from kavach.detectors.service import EventStormDetector, LogErrorBurstDetector, ServiceEndpointsDetector
 from kavach.detectors.workload import PodFailureDetector, PodStatusRuleDetector, ResourceAnomalyDetector
 from kavach.domain.models import Risk
 from kavach.incident_memory import IncidentMemory
@@ -34,7 +35,12 @@ from kavach.remedies.catalog import RemedyCatalog
 from kavach.safety.autonomy import ApprovalPolicy, AutonomyLedger, EarnedAutonomyPolicy, PersonApprovesEverything
 from kavach.safety.gitops_owner import GitOpsOwnerGuard
 from kavach.safety.guards import (
-    ActionBudgetGuard, ApiDryRunGuard, BlastRadiusGuard, ContentGuard, GuardChain, ProtectedNamespaceGuard,
+    ActionBudgetGuard,
+    ApiDryRunGuard,
+    BlastRadiusGuard,
+    ContentGuard,
+    GuardChain,
+    ProtectedNamespaceGuard,
 )
 from kavach.verification import RescoreTracker
 
@@ -48,7 +54,7 @@ DATA = Path(os.environ.get("KAVACH_DATA") or (ROOT / "runs"))
 class Settings:
     mode: str = "suggest"  # observe | suggest | enforce  (kill switch)
     models_dir: str = str(ROOT / "models")
-    protected_namespaces: List[str] = field(default_factory=lambda: ["kube-system", "kube-public", "kube-node-lease", "kavach"])
+    protected_namespaces: list[str] = field(default_factory=lambda: ["kube-system", "kube-public", "kube-node-lease", "kavach"])
     auto_approve_max_risk: str = "low"
     max_actions_per_hour: int = 10
     cooldown_seconds: float = 600
@@ -57,8 +63,8 @@ class Settings:
     verify_deadline_ticks: int = 10  # >= 2 kubelet measurement cycles (volume stats ~1/min)
     flow_window_seconds: float = 600
     # Every detector except the three legacy network models (OFF_BY_DEFAULT); list them here to turn them on.
-    detectors: List[str] = field(default_factory=lambda: [n for n in DETECTORS if n not in OFF_BY_DEFAULT])
-    runbooks: Dict[str, str] = field(default_factory=dict)  # name -> text; empty = load runbooks_dir
+    detectors: list[str] = field(default_factory=lambda: [n for n in DETECTORS if n not in OFF_BY_DEFAULT])
+    runbooks: dict[str, str] = field(default_factory=dict)  # name -> text; empty = load runbooks_dir
     runbooks_dir: str = str(ROOT / "runbooks")
     sie: str = "local"  # "local" (offline stand-in) | "serverless" (Superlinked SIE, spends credits)
     sie_max_requests_per_hour: int = 120
@@ -84,7 +90,7 @@ class Settings:
     # Runtime sensor: read Tetragon's events (it must be installed in kube-system); off by default.
     tetragon: bool = False
     # AI inference servers to watch: [{"namespace": "ai", "workload": "vllm", "url": "http://vllm.ai:8000/metrics"}]
-    inference_targets: List[Dict[str, str]] = field(default_factory=list)
+    inference_targets: list[dict[str, str]] = field(default_factory=list)
     # Temporary fixes as debt (kavach/fix_debt.py): reviewed after this many hours; 0 = off.
     # Proof in a copy (kavach/shadow.py): before approval, a pod-template patch is tried on a copy of the
     # Deployment in a temporary namespace, next to an unchanged copy. Off by default: it adds up to shadow_wait_s.
@@ -102,10 +108,10 @@ class Settings:
     # (kavach/safety/provenance.py): no channel for a prompt injection. Measured in docs/DETECTION_EVAL.md.
     investigator_structured: bool = True
     # Read-only source code per service (kavach/source_search.py) for faults only the code shows; {} = no source tools.
-    source_roots: Dict[str, str] = field(default_factory=dict)
+    source_roots: dict[str, str] = field(default_factory=dict)
     # the source of the PREVIOUS release of each service (service -> folder), for the source_changes tool; a git
     # checkout in source_roots needs nothing here (its last commit is compared)
-    previous_source_roots: Dict[str, str] = field(default_factory=dict)
+    previous_source_roots: dict[str, str] = field(default_factory=dict)
     # Kill-switch (kavach/redteam.py): while the last red-team run failed or is older than a day, every
     # change needs a person, whatever approval_mode says. Off in code (tests), on in deploy/config.json.
     guard_health_gate: bool = False
@@ -140,10 +146,10 @@ class Settings:
     gitops_provider: str = "github"  # "gitlab": merge requests on gitops_gitlab_project (token in GITLAB_TOKEN)
     gitops_gitlab_project: str = ""
     gitops_gitlab_api: str = "https://gitlab.com/api/v4"
-    gitops_kustomize_resources: List[str] = field(default_factory=list)
+    gitops_kustomize_resources: list[str] = field(default_factory=list)
     approval_backend: str = "console"  # "console" (the CLI / web console) | "slack" (SLACK_BOT_TOKEN)
     slack_channel: str = ""
-    slack_approvers: List[str] = field(default_factory=list)  # Slack user IDs allowed to approve
+    slack_approvers: list[str] = field(default_factory=list)  # Slack user IDs allowed to approve
     slack_timeout_s: float = 900
     slack_poll_s: float = 5
     pagerduty: bool = False  # page the on-call person for each request (PAGERDUTY_ROUTING_KEY)
@@ -151,7 +157,7 @@ class Settings:
     proof_signing_key_id: str = ""
 
     @classmethod
-    def load(cls, path: Optional[Path]) -> "Settings":
+    def load(cls, path: Path | None) -> Settings:
         if path is None:
             return cls()
         return cls(**json.loads(Path(path).read_text(encoding="utf-8")))
@@ -210,7 +216,7 @@ def build_registry(settings: Settings) -> DetectorRegistry:
     return reg
 
 
-def load_runbooks(settings: Settings) -> Dict[str, str]:
+def load_runbooks(settings: Settings) -> dict[str, str]:
     if settings.runbooks:
         return dict(settings.runbooks)
     folder = Path(settings.runbooks_dir)
@@ -256,7 +262,7 @@ class ClusterStampedAudit(AuditLog):
         self.inner, self.cluster = inner, cluster
         self.path = getattr(inner, "path", None)
 
-    def record(self, stage: str, payload: Dict) -> None:
+    def record(self, stage: str, payload: dict) -> None:
         self.inner.record(stage, {**payload, "cluster": self.cluster})
 
     def entries(self):
@@ -369,7 +375,7 @@ def build_planner(settings: Settings, cluster: ClusterPort, sie: SiePort):
     return planner
 
 
-def build_investigator(settings: "Settings", cluster: ClusterPort, screen):
+def build_investigator(settings: Settings, cluster: ClusterPort, screen):
     """Only on a real cluster with an LLM model configured; never in tests unless injected."""
     if not settings.investigator_model:
         return None
@@ -377,7 +383,7 @@ def build_investigator(settings: "Settings", cluster: ClusterPort, screen):
         from kavach.adapters.sie import api_key_from_env
 
         api_key_from_env()
-    except Exception:  # noqa: BLE001 - no SIE key: run without the investigator, say so in the log
+    except Exception:
         print("LLM investigator off: SIE_API_KEY is not set")
         return None
     from kavach.adapters.kubernetes import KubernetesCluster
@@ -396,12 +402,12 @@ def build_investigator(settings: "Settings", cluster: ClusterPort, screen):
 
 
 def build_controller(settings: Settings, *, cluster: ClusterPort, sources: Sources, approval: ApprovalPort,
-                     audit: AuditLog, sie: Optional[SiePort] = None,
-                     registry: Optional[DetectorRegistry] = None, investigator=None) -> Controller:
+                     audit: AuditLog, sie: SiePort | None = None,
+                     registry: DetectorRegistry | None = None, investigator=None) -> Controller:
     sie = sie or build_sie(settings)
     window = FlowWindow(settings.flow_window_seconds)
     budget = ActionBudgetGuard(settings.max_actions_per_hour, settings.cooldown_seconds)
-    holder: Dict[str, Controller] = {}
+    holder: dict[str, Controller] = {}
     screen = build_injection_screen(settings, sie)  # one model, two uses: plan text and untrusted input
     guards = GuardChain([
         ProtectedNamespaceGuard(settings.protected_namespaces),
@@ -464,7 +470,7 @@ def _argo_reader(settings: Settings, cluster):
 
             return client.CustomObjectsApi().get_namespaced_custom_object(
                 "argoproj.io", "v1alpha1", settings.argocd_namespace, "applications", app)
-        except Exception:  # noqa: BLE001 - not readable (no Argo CD, no right): the guard warns instead
+        except Exception:
             return None
     return read
 

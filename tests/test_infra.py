@@ -1,13 +1,13 @@
 """Node, disk and connectivity detection + decisions (no cluster needed)."""
 from __future__ import annotations
 
+from conftest import flow
+
 from kavach.adapters.local_ai import KeywordSie, RulePlanner
 from kavach.correlation import Correlator, Diagnoser
 from kavach.detectors.base import ConnectivityBatch, NodeBatch, StorageBatch
 from kavach.detectors.infra import ConnectivityDetector, DiskForecastDetector, NodeConditionDetector
 from kavach.domain.models import NodeSample, StorageSample
-
-from conftest import flow
 
 MI = 2**20
 

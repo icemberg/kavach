@@ -8,7 +8,7 @@ feature_extraction_collection.py exactly (verified in tests).
 from __future__ import annotations
 
 import ipaddress
-from typing import Dict, Iterable, List, Sequence, Tuple
+from typing import Iterable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -30,7 +30,7 @@ FLOW_COLUMNS = {
     "label": "label",
 }
 
-FLOW_FEATURES: Tuple[str, ...] = (
+FLOW_FEATURES: tuple[str, ...] = (
     "source_ip_numeric",
     "_source_source_port",
     "destination_ip_numeric",
@@ -43,7 +43,7 @@ FLOW_FEATURES: Tuple[str, ...] = (
 )
 # IsolationForest / RF are trained without raw IP integers so they transfer to
 # a new cluster whose address space differs from the training capture.
-FLOW_FEATURES_NO_IP: Tuple[str, ...] = tuple(f for f in FLOW_FEATURES if "ip_numeric" not in f)
+FLOW_FEATURES_NO_IP: tuple[str, ...] = tuple(f for f in FLOW_FEATURES if "ip_numeric" not in f)
 
 _PROTOCOL_CODE = {"tcp": 0, "udp": 1}  # legacy encoding; anything else -> -1
 _MISSING = -2  # legacy fillna value
@@ -115,9 +115,9 @@ def graph_windows(df: pd.DataFrame, history: int = 3):
     from torch_geometric.data import Data
 
     seqs, out_wids, out_labels = graph_window_arrays(df, history)
-    as_data: Dict[int, "Data"] = {}  # one Data per graph, shared by the sequences that contain it
+    as_data: dict[int, Data] = {}  # one Data per graph, shared by the sequences that contain it
 
-    def data(g: Tuple[np.ndarray, np.ndarray]) -> "Data":
+    def data(g: tuple[np.ndarray, np.ndarray]) -> Data:
         if id(g) not in as_data:
             as_data[id(g)] = Data(x=torch.from_numpy(g[0]), edge_index=torch.from_numpy(g[1]))
         return as_data[id(g)]
@@ -135,8 +135,8 @@ def graph_window_arrays(df: pd.DataFrame, history: int = 3):
     w[b] = pd.to_numeric(w[b], errors="coerce").fillna(0)
     w["wid"] = w[ts].dt.floor("min").astype("int64") // 10**9 // 60
 
-    graphs: Dict[int, Tuple[np.ndarray, np.ndarray]] = {}
-    labels: Dict[int, int] = {}
+    graphs: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+    labels: dict[int, int] = {}
     for wid, g in w.groupby("wid"):
         ips = pd.unique(g[[src, dst]].values.ravel("K"))
         idx = {ip: i for i, ip in enumerate(ips)}
@@ -160,7 +160,7 @@ def graph_window_arrays(df: pd.DataFrame, history: int = 3):
 
 
 # -------------------------------------------------------------- pod health
-POD_FEATURES: Tuple[str, ...] = (
+POD_FEATURES: tuple[str, ...] = (
     "cpu_usage_cores",
     "memory_usage_mb",
     "restarts",
@@ -192,7 +192,7 @@ def pods_to_frame(samples: Iterable[PodSample]) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- resource
-RESOURCE_FEATURES: Tuple[str, ...] = (
+RESOURCE_FEATURES: tuple[str, ...] = (
     "cpu_usage", "memory_usage", "cpu_utilization", "memory_utilization",
     "cpu_request_diff", "memory_request_diff", "restart_count", "cpu_limit",
     "memory_limit", "cpu_mem_interaction", "cpu_request_ratio", "cpu_usage_var",
@@ -222,7 +222,7 @@ def resource_features(df: pd.DataFrame, group_by: Sequence[str] = ()) -> pd.Data
     out["cpu_request_ratio"] = out["cpu_request"] / out["cpu_limit"]
     out["cpu_mem_interaction"] = out["cpu_usage"] * out["memory_usage"]
 
-    groups: List[pd.DataFrame] = [g for _, g in out.groupby(list(group_by), sort=False)] if group_by else [out]
+    groups: list[pd.DataFrame] = [g for _, g in out.groupby(list(group_by), sort=False)] if group_by else [out]
     parts = []
     for g in groups:
         g = g.copy()
@@ -251,7 +251,7 @@ def resource_labels(feats: pd.DataFrame) -> pd.DataFrame:
 
 
 # ------------------------------------------------- host behaviour (per minute)
-HOST_FEATURES: Tuple[str, ...] = (
+HOST_FEATURES: tuple[str, ...] = (
     "n_flows", "n_dst_ips", "n_dst_ports", "n_src_ports", "top_dport_share", "wellknown_share",
 )
 

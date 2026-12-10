@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import pytest
 import yaml
@@ -26,7 +25,7 @@ def _helm(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([HELM, *args], capture_output=True, text=True, timeout=120)
 
 
-def render(*sets: str, ok: bool = True) -> List[Dict]:
+def render(*sets: str, ok: bool = True) -> list[dict]:
     args = ["template", "kavach", str(CHART), "--namespace", NS]
     for s in sets:
         args += ["--set", s]
@@ -38,22 +37,22 @@ def render(*sets: str, ok: bool = True) -> List[Dict]:
     return [d for d in yaml.safe_load_all(res.stdout) if d]
 
 
-def one(docs: List[Dict], kind: str, name: Optional[str] = None) -> Dict:
+def one(docs: list[dict], kind: str, name: str | None = None) -> dict:
     found = [d for d in docs if d["kind"] == kind and (name is None or d["metadata"]["name"] == name)]
     assert len(found) == 1, f"expected one {kind} {name or ''}, got {len(found)}"
     return found[0]
 
 
-def kinds(docs: List[Dict]) -> List[str]:
+def kinds(docs: list[dict]) -> list[str]:
     return [d["kind"] for d in docs]
 
 
-def container(workload: Dict) -> Dict:
+def container(workload: dict) -> dict:
     (c,) = workload["spec"]["template"]["spec"]["containers"]
     return c
 
 
-def env(c: Dict) -> Dict[str, Dict]:
+def env(c: dict) -> dict[str, dict]:
     return {e["name"]: e for e in c.get("env", [])}
 
 

@@ -1,14 +1,14 @@
 """Production wiring: metrics come from the audit log; with GitOps a real change is a proposal, not a cluster write."""
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
+
+from test_controller import build, normal_traffic, scan
 
 from kavach import telemetry
 from kavach.adapters.memory import MemoryAuditLog
 from kavach.reporting import group_by_incident, outcome, receipt
 from kavach.telemetry_audit import TelemetryAuditLog
-
-from test_controller import build, normal_traffic, scan
 
 
 def _metric(text: str, name: str, **labels: str) -> float:
@@ -58,14 +58,14 @@ class ProposingCluster:
     def set_incident(self, incident_id: str) -> None:
         self._incident = incident_id
 
-    def apply(self, obj: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
+    def apply(self, obj: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
         if dry_run:
             return self.live.apply(obj, dry_run=True)
         pr = {"incident": self._incident, "url": f"https://github.example/pr/{len(self.proposals) + 1}"}
         self.proposals.append(pr)
         return pr
 
-    def patch(self, kind, name, namespace, patch, dry_run: bool = False) -> Dict[str, Any]:
+    def patch(self, kind, name, namespace, patch, dry_run: bool = False) -> dict[str, Any]:
         if dry_run:
             return self.live.patch(kind, name, namespace, patch, dry_run=True)
         pr = {"incident": self._incident, "url": f"https://github.example/pr/{len(self.proposals) + 1}"}
@@ -87,7 +87,7 @@ def test_with_gitops_a_fix_is_proposed_once_and_never_written_or_rolled_back(clu
     assert stages.count("proposed") == 1, stages  # not proposed again while the PR waits for review
     assert "verify_immediate" not in stages and "rollback" not in stages
     assert cluster.get("NetworkPolicy", "kavach-quarantine", "shop") is None  # nothing written to the cluster
-    prop = [e for e in audit.entries() if e["stage"] == "proposed"][0]
+    prop = next(e for e in audit.entries() if e["stage"] == "proposed")
     assert prop["pull_requests"] and prop["pull_requests"][0].startswith("https://github.example/pr/")
     events = group_by_incident(audit.entries())[prop["incident"]]
     assert outcome(events) == "PROPOSED AS A PULL REQUEST"

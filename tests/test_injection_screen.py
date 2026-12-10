@@ -258,6 +258,7 @@ def test_kavachs_own_texts_for_every_alarm_label_stay_clean_without_sie():
 
     sys.path.insert(0, str(ROOT / "tools"))
     from own_text_check import collect
+
     from kavach.safety.injection import InjectionScreen
 
     texts = [r["text"] for r in collect()]
@@ -282,6 +283,7 @@ def test_structural_cues_do_not_flag_kavachs_own_hint_texts():
 
     sys.path.insert(0, str(ROOT / "tools"))
     from own_text_check import collect
+
     from kavach.adapters.local_ai import KeywordSie
 
     flagged = [r["text"] for r in collect() if not KeywordSie().guard(r["text"]).safe]

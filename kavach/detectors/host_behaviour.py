@@ -18,7 +18,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Iterable, Sequence, Tuple
 
 import numpy as np
 
@@ -33,8 +33,8 @@ Edge = Tuple[str, int]  # (peer, destination port)
 @dataclass
 class Window:
     """What one source workload did in one window: edges with flow and connection counts, and TCP outcomes."""
-    flows: Dict[Edge, int] = field(default_factory=lambda: defaultdict(int))
-    conns: Dict[Edge, int] = field(default_factory=lambda: defaultdict(int))
+    flows: dict[Edge, int] = field(default_factory=lambda: defaultdict(int))
+    conns: dict[Edge, int] = field(default_factory=lambda: defaultdict(int))
     unanswered: int = 0
     resets: int = 0
     drops: int = 0
@@ -43,17 +43,17 @@ class Window:
 @dataclass
 class History:
     """Who each workload talks to, on which ports, and how much: learned during the warm-up, then frozen."""
-    edges: Dict[str, set] = field(default_factory=lambda: defaultdict(set))
-    dsts: Dict[str, set] = field(default_factory=lambda: defaultdict(set))
-    ports: Dict[str, set] = field(default_factory=lambda: defaultdict(set))
-    volume: Dict[str, List[int]] = field(default_factory=lambda: defaultdict(list))
+    edges: dict[str, set] = field(default_factory=lambda: defaultdict(set))
+    dsts: dict[str, set] = field(default_factory=lambda: defaultdict(set))
+    ports: dict[str, set] = field(default_factory=lambda: defaultdict(set))
+    volume: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
 
-    def features(self, src: str, w: Window) -> Dict[str, float]:
+    def features(self, src: str, w: Window) -> dict[str, float]:
         edges = set(w.flows)
         dsts = {d for d, _p in edges}
         ports = {p for _d, p in edges}
         n_flows = sum(w.flows.values())
-        by_port: Dict[int, int] = defaultdict(int)
+        by_port: dict[int, int] = defaultdict(int)
         for (_d, p), n in w.flows.items():
             by_port[p] += n
         past = self.volume.get(src, [])
@@ -91,13 +91,13 @@ class HostBehaviourModel:
         self.forest = None
         self.forest_threshold: float = float("inf")
         self.tail_threshold: float = float("inf")
-        self.sorted_train: Optional[np.ndarray] = None
+        self.sorted_train: np.ndarray | None = None
         self.threshold: float = 1.0
-        self.normal_q99: Dict[str, float] = {}
-        self.meta: Dict[str, object] = {}
+        self.normal_q99: dict[str, float] = {}
+        self.meta: dict[str, object] = {}
 
     @staticmethod
-    def matrix(rows: Sequence[Dict[str, float]]) -> np.ndarray:
+    def matrix(rows: Sequence[dict[str, float]]) -> np.ndarray:
         return np.log1p(np.array([[max(0.0, float(r[f])) for f in FEATURES] for r in rows], dtype=float))
 
     def _tails(self, x: np.ndarray) -> np.ndarray:
@@ -109,7 +109,7 @@ class HostBehaviourModel:
             s += -np.log((above + 1.0) / (n + 1.0))
         return s
 
-    def fit(self, rows: Sequence[Dict[str, float]], **meta) -> "HostBehaviourModel":
+    def fit(self, rows: Sequence[dict[str, float]], **meta) -> HostBehaviourModel:
         from sklearn.ensemble import IsolationForest
 
         x = self.matrix(rows)
@@ -121,15 +121,15 @@ class HostBehaviourModel:
         self.meta = {"rows": len(rows), "features": FEATURES, "budget": self.budget, **meta}
         return self
 
-    def parts(self, rows: Sequence[Dict[str, float]]) -> Tuple[np.ndarray, np.ndarray]:
+    def parts(self, rows: Sequence[dict[str, float]]) -> tuple[np.ndarray, np.ndarray]:
         x = self.matrix(rows)
         return -self.forest.score_samples(x) / self.forest_threshold, self._tails(x) / max(self.tail_threshold, 1e-9)
 
-    def score(self, rows: Sequence[Dict[str, float]]) -> np.ndarray:
+    def score(self, rows: Sequence[dict[str, float]]) -> np.ndarray:
         forest, tails = self.parts(rows)
         return np.maximum(forest, tails)
 
-    def explain(self, row: Dict[str, float]) -> List[str]:
+    def explain(self, row: dict[str, float]) -> list[str]:
         """The features outside their normal range: what a person and the investigator are shown."""
         return [f"{f}={row[f]:g} (normal <= {self.normal_q99[f]:g})" for f in FEATURES if row[f] > self.normal_q99[f]]
 
@@ -141,7 +141,7 @@ class HostBehaviourModel:
                      "budget": self.budget}, path)
 
     @classmethod
-    def load(cls, path: Path) -> "HostBehaviourModel":
+    def load(cls, path: Path) -> HostBehaviourModel:
         import joblib
 
         d = joblib.load(path)
@@ -151,9 +151,9 @@ class HostBehaviourModel:
         return m
 
 
-def windows_from_records(records: Iterable[dict], minutes: int = 1) -> Dict[int, Dict[str, Window]]:
+def windows_from_records(records: Iterable[dict], minutes: int = 1) -> dict[int, dict[str, Window]]:
     """Group recorded polls (tools/host_behaviour_live.py collect) into windows of `minutes`, per source workload."""
-    out: Dict[int, Dict[str, Window]] = defaultdict(lambda: defaultdict(Window))
+    out: dict[int, dict[str, Window]] = defaultdict(lambda: defaultdict(Window))
     for rec in records:
         key = int(rec["t"] // (60 * minutes))
         for src, dst, dport, n_flows, n_conns in rec.get("edges", []):
@@ -168,8 +168,8 @@ def windows_from_records(records: Iterable[dict], minutes: int = 1) -> Dict[int,
     return out
 
 
-def feature_rows(windows: Dict[int, Dict[str, Window]], learn_until: Optional[int] = None,
-                 history: Optional[History] = None) -> Tuple[List[dict], History]:
+def feature_rows(windows: dict[int, dict[str, Window]], learn_until: int | None = None,
+                 history: History | None = None) -> tuple[list[dict], History]:
     """Features for every (window, workload) in time order. The history grows during the warm-up (windows before
     learn_until, causal) and is frozen after it, like the live service contract."""
     history = history or History()
@@ -182,7 +182,7 @@ def feature_rows(windows: Dict[int, Dict[str, Window]], learn_until: Optional[in
     return rows, history
 
 
-def read_jsonl(path: Path) -> List[dict]:
+def read_jsonl(path: Path) -> list[dict]:
     return [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
@@ -206,18 +206,18 @@ class HostBehaviourDetector(Detector):
     consumes = FlowBatch
 
     def __init__(self, repo, warm_minutes: int = 60, budget: float = 0.005, min_rows: int = 30,
-                 state_path: Optional[Path] = None, resolve=None, clock=time.time):
+                 state_path: Path | None = None, resolve=None, clock=time.time):
         super().__init__(repo)
         self.warm_minutes, self.budget, self.min_rows = warm_minutes, budget, min_rows
         self.state_path = Path(state_path) if state_path else None
         self.resolve, self.clock = resolve, clock
         self.history = History()
-        self.model: Optional[HostBehaviourModel] = None
-        self.train_rows: List[dict] = []
-        self.started: Optional[int] = None
-        self.minute: Optional[int] = None
-        self.window: Dict[str, Window] = defaultdict(Window)
-        self.ips: Dict[str, str] = {}  # workload -> a pod IP seen this window (the correlator maps it to the pod)
+        self.model: HostBehaviourModel | None = None
+        self.train_rows: list[dict] = []
+        self.started: int | None = None
+        self.minute: int | None = None
+        self.window: dict[str, Window] = defaultdict(Window)
+        self.ips: dict[str, str] = {}  # workload -> a pod IP seen this window (the correlator maps it to the pod)
 
     def _load(self) -> None:  # a restart with a saved state does not learn again
         if self.state_path and self.state_path.exists():
@@ -233,20 +233,20 @@ class HostBehaviourDetector(Detector):
             self.state_path.parent.mkdir(parents=True, exist_ok=True)
             joblib.dump({"model": self.model, "history": self.history}, self.state_path)
 
-    def _who(self, ip: str) -> Optional[str]:
+    def _who(self, ip: str) -> str | None:
         return self.resolve(ip) if self.resolve else None
 
     @property
     def learning(self) -> bool:
         return self.model is None
 
-    def _detect(self, batch: FlowBatch) -> List[Signal]:
+    def _detect(self, batch: FlowBatch) -> list[Signal]:
         from kavach.detectors.contract import is_request
 
         minute = int(self.clock() // 60)
         if self.started is None:
             self.started = minute
-        out: List[Signal] = []
+        out: list[Signal] = []
         if self.minute is not None and minute != self.minute:
             out = self._close(self.minute)
         self.minute = minute
@@ -272,7 +272,7 @@ class HostBehaviourDetector(Detector):
                 self.window[src].drops += int(n)
         return out
 
-    def _close(self, minute: int) -> List[Signal]:
+    def _close(self, minute: int) -> list[Signal]:
         done = list(self.window.items())
         self.window = defaultdict(Window)
         rows = [{"src": src, **self.history.features(src, w)} for src, w in done]

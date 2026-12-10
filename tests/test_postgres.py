@@ -8,7 +8,6 @@ import json
 import os
 import secrets
 import shutil
-import socket
 import subprocess
 import threading
 import time
@@ -16,11 +15,18 @@ from pathlib import Path
 
 import pytest
 
-from kavach.adapters.postgres import (PostgresAuditLog, PostgresAutonomyLedger, PostgresDb, PostgresMemoryStore,
-                                      SchemaTooNew, ensure_schema, parse_dsn)
-from kavach.incident_memory import IncidentMemory, JsonlMemoryStore, Memory
-from kavach.safety.autonomy import AutonomyLedger, EarnedAutonomyPolicy
+from kavach.adapters.postgres import (
+    PostgresAuditLog,
+    PostgresAutonomyLedger,
+    PostgresDb,
+    PostgresMemoryStore,
+    SchemaTooNew,
+    ensure_schema,
+    parse_dsn,
+)
 from kavach.domain.models import Risk
+from kavach.incident_memory import IncidentMemory, JsonlMemoryStore
+from kavach.safety.autonomy import AutonomyLedger, EarnedAutonomyPolicy
 
 CONTAINER, PORT = "kavach-pg-test", 55432
 
@@ -70,11 +76,12 @@ def _docker():
 
 
 def _self_signed(tmp: Path):
+    import ipaddress
+
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.x509.oid import NameOID
-    import ipaddress
 
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "localhost")])
@@ -99,7 +106,7 @@ def pg(tmp_path_factory):
     if docker is None:
         pytest.skip("Docker is not available")
     try:
-        import pg8000.native  # noqa: F401
+        import pg8000.native
     except ImportError:
         pytest.skip("pg8000 is not installed")
     tmp = tmp_path_factory.mktemp("pg")
@@ -134,7 +141,7 @@ def pg(tmp_path_factory):
                 con.run("SELECT 1")
                 con.close()
                 break
-            except Exception:  # noqa: BLE001
+            except Exception:
                 if time.time() > end:
                     logs = subprocess.run([docker, "logs", CONTAINER], capture_output=True, text=True).stderr[-1500:]
                     pytest.fail(f"Postgres did not start:\n{logs}")
@@ -190,10 +197,10 @@ def test_odd_characters_round_trip_exactly(dsn):
            "dollar": "$f$ $$ :param ?", "when": dt.datetime(2026, 12, 5, 10, 0), "big": 2 ** 62, "neg": -1.5e-300,
            "keys": {"a\x00": 1, "ü": [{"x": None}]}}
     log.record("investigation", odd)
-    got = list(log.entries())[0]
+    got = next(iter(log.entries()))
     expect = json.loads(json.dumps({"ts": got["ts"], "stage": "investigation", **odd}, default=str))
     assert got == expect
-    assert list(log.entries(incident="inc'; DROP TABLE kavach_audit; --"))[0]["nul"] == "a\x00b"
+    assert next(iter(log.entries(incident="inc'; DROP TABLE kavach_audit; --")))["nul"] == "a\x00b"
     # the JSONB copy is queryable (NUL replaced there only)
     assert log.db.run("SELECT payload->>'unicode', payload->>'nul' FROM kavach_audit")[0] == ["naïve ✓ 漢字 😀", "a\ufffdb"]
 
@@ -206,7 +213,7 @@ def test_two_writers_concurrently(dsn):
         try:
             for i in range(40):
                 log.record("signals", {"thread": f"{log.writer}/{t}", "seq": i})
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             errors.append(e)
 
     threads = [threading.Thread(target=write, args=(log, t)) for log in logs for t in range(3)]
@@ -231,7 +238,7 @@ def test_ledger_has_no_lost_updates_under_concurrency(dsn):
         try:
             for i in range(20):
                 ledger.record("rollout_restart", True, f"r{t}-{i}")
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             errors.append(e)
 
     threads = [threading.Thread(target=work, args=(l, t)) for t, l in enumerate(ledgers * 2)]
@@ -250,7 +257,7 @@ def test_ledger_behaves_like_the_file_ledger(dsn, tmp_path):
     for verified in (True, True, False, True, True, True):
         pgl.record("scale_deployment", verified, "i")
         filel.record("scale_deployment", verified, "i")
-    strip = lambda d: {k: {**v, "events": [{**x, "ts": 0} for x in v["events"]]} for k, v in d.items()}  # noqa: E731
+    strip = lambda d: {k: {**v, "events": [{**x, "ts": 0} for x in v["events"]]} for k, v in d.items()}
     assert strip(pgl.data) == strip(filel.data)
     policy = EarnedAutonomyPolicy(pgl, earn_after=3)
     assert not policy.needs_approval("scale_deployment", Risk.MEDIUM)
@@ -279,7 +286,7 @@ def test_schema_is_idempotent_and_safe_to_create_concurrently(dsn):
     def boot():
         try:
             PostgresAuditLog(dsn).record("boot", {})
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             errors.append(e)
 
     threads = [threading.Thread(target=boot) for _ in range(6)]

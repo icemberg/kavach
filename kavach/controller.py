@@ -17,38 +17,54 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Deque, Dict, List, Optional, Set
+from typing import Callable
 
 from kavach import telemetry
 from kavach.correlation import Correlator, Diagnoser
 from kavach.detectors.base import (
-    ConnectivityBatch, DetectorRegistry, EventBatch, FlowBatch, HandshakeBatch, PacketBatch, LogBatch, NodeBatch, PodBatch,
-    ResourceBatch, ServiceBatch, StorageBatch,
+    ConnectivityBatch,
+    DetectorRegistry,
+    EventBatch,
+    FlowBatch,
+    HandshakeBatch,
+    LogBatch,
+    NodeBatch,
+    PacketBatch,
+    PodBatch,
+    ResourceBatch,
+    ServiceBatch,
+    StorageBatch,
 )
 from kavach.detectors.health import ModelHealthMonitor
+from kavach.domain.models import FlowRecord, GuardVerdict, Incident, RemedyPlan, Signal, SubjectKind
 from kavach.incident_memory import ESCALATED, FAILED, VERIFIED, IncidentMemory, summarize
-from kavach.domain.models import (Domain, FlowRecord, GuardVerdict, Incident, RemedyPlan, Signal, Subject,
-                                  SubjectKind)
-from kavach.ports import (
-    ApprovalPort, AuditLog, ClusterPort, EventSource, FlowSource, LogSource, NodeSource, PlannerPort, PodSource,
-    ResourceSource, ServiceSource, StorageSource,
-)
-from kavach.remedies.catalog import QUARANTINE_LABEL, QUARANTINE_POLICY
-from kavach.rootcause import RootCauseLocalizer
-from kavach.proof import write_bundle
-from kavach.remedies.base import RemedyError, _key as _change_key, undo_steps
-from kavach.remedies.catalog import RemedyCatalog
-from kavach.safety.autonomy import ApprovalPolicy
 from kavach.learning import PREFIX as LEARNED
-from kavach.safety.guards import ActionBudgetGuard, GuardChain, GuardContext, to_netpol_flows
+from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa: F401
+from kavach.loop.containment import ContainmentMixin
+from kavach.loop.followups import FollowUpMixin
+from kavach.loop.investigation import InvestigationMixin
+from kavach.ports import (
+    ApprovalPort,
+    AuditLog,
+    ClusterPort,
+    EventSource,
+    FlowSource,
+    LogSource,
+    NodeSource,
+    PlannerPort,
+    PodSource,
+    ResourceSource,
+    ServiceSource,
+    StorageSource,
+)
+from kavach.remedies.base import RemedyError, undo_steps
+from kavach.remedies.catalog import RemedyCatalog
+from kavach.rootcause import RootCauseLocalizer
+from kavach.safety.autonomy import ApprovalPolicy
+from kavach.safety.guards import ActionBudgetGuard, GuardChain, GuardContext
 from kavach.verification import PolicySimulationVerifier, RescoreTracker
 
 log = logging.getLogger(__name__)
-
-from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa: F401
-from kavach.loop.containment import ContainmentMixin  # noqa: E402
-from kavach.loop.followups import FollowUpMixin  # noqa: E402
-from kavach.loop.investigation import InvestigationMixin  # noqa: E402
 
 
 class Mode(str, enum.Enum):
@@ -59,27 +75,27 @@ class Mode(str, enum.Enum):
 
 @dataclass
 class Sources:
-    flows: Optional[FlowSource] = None
-    pods: Optional[PodSource] = None
-    resources: Optional[ResourceSource] = None
-    nodes: Optional[NodeSource] = None
-    storage: Optional[StorageSource] = None
-    events: Optional[EventSource] = None  # service disruptions: Kubernetes events
-    services: Optional[ServiceSource] = None  # service disruptions: ready endpoints
-    logs: Optional[LogSource] = None  # service disruptions: pod log error bursts
-    runtime: Optional[object] = None  # runtime sensor: Tetragon process and file events (kavach/detectors/runtime.py)
-    inference: Optional[object] = None  # AI inference servers' metrics (kavach/detectors/inference.py)
+    flows: FlowSource | None = None
+    pods: PodSource | None = None
+    resources: ResourceSource | None = None
+    nodes: NodeSource | None = None
+    storage: StorageSource | None = None
+    events: EventSource | None = None  # service disruptions: Kubernetes events
+    services: ServiceSource | None = None  # service disruptions: ready endpoints
+    logs: LogSource | None = None  # service disruptions: pod log error bursts
+    runtime: object | None = None  # runtime sensor: Tetragon process and file events (kavach/detectors/runtime.py)
+    inference: object | None = None  # AI inference servers' metrics (kavach/detectors/inference.py)
 
 
 @dataclass
 class TickReport:
     signals: int = 0
-    incidents: List[str] = field(default_factory=list)
-    executed: List[str] = field(default_factory=list)
-    blocked: List[str] = field(default_factory=list)
-    escalated: List[str] = field(default_factory=list)
-    verified: List[str] = field(default_factory=list)
-    rolled_back: List[str] = field(default_factory=list)
+    incidents: list[str] = field(default_factory=list)
+    executed: list[str] = field(default_factory=list)
+    blocked: list[str] = field(default_factory=list)
+    escalated: list[str] = field(default_factory=list)
+    verified: list[str] = field(default_factory=list)
+    rolled_back: list[str] = field(default_factory=list)
 
 
 class FlowWindow:
@@ -87,19 +103,19 @@ class FlowWindow:
 
     def __init__(self, seconds: float = 600):
         self.seconds = seconds
-        self._flows: Deque[FlowRecord] = deque()
+        self._flows: deque[FlowRecord] = deque()
 
-    def add(self, flows: List[FlowRecord]) -> None:
+    def add(self, flows: list[FlowRecord]) -> None:
         self._flows.extend(flows)
         if self._flows:
             newest = max(f.timestamp for f in self._flows)
             while self._flows and self._flows[0].timestamp < newest - self.seconds:
                 self._flows.popleft()
 
-    def benign(self, suspicious_ips: Set[str]) -> List[FlowRecord]:
+    def benign(self, suspicious_ips: set[str]) -> list[FlowRecord]:
         return [f for f in self._flows if f.src_ip not in suspicious_ips and f.dst_ip not in suspicious_ips]
 
-    def involving(self, ips: Set[str]) -> List[FlowRecord]:
+    def involving(self, ips: set[str]) -> list[FlowRecord]:
         return [f for f in self._flows if f.src_ip in ips]
 
 
@@ -121,12 +137,12 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
         approval: ApprovalPort,
         audit: AuditLog,
         flow_window: FlowWindow,
-        rescore: Optional[RescoreTracker] = None,
-        memory: Optional[IncidentMemory] = None,
+        rescore: RescoreTracker | None = None,
+        memory: IncidentMemory | None = None,
         injection_screen=None,
         investigator=None,
         max_investigations_per_hour: int = 6,
-        proof_dir: Optional[Path] = None,
+        proof_dir: Path | None = None,
         learner=None,
         debts=None,
         shadow=None,
@@ -149,42 +165,42 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
         # LLM investigator (kavach/investigator.py): runs when the rule planner escalates or only guesses.
         self.investigator = investigator
         self.max_investigations_per_hour = max_investigations_per_hour
-        self._investigations: List[float] = []
-        self._llm_plans: Set[str] = set()  # incident ids whose plan the LLM proposed: a person always decides
+        self._investigations: list[float] = []
+        self._llm_plans: set[str] = set()  # incident ids whose plan the LLM proposed: a person always decides
         # Taint tracking: text an attacker can write (event and termination messages) reaches the
         # diagnosis through SIE. It is screened where it enters, not only in the plan description.
         self.injection_screen = injection_screen
-        self._tainted: Dict[str, List[Dict[str, str]]] = {}  # incident id -> flagged untrusted texts
+        self._tainted: dict[str, list[dict[str, str]]] = {}  # incident id -> flagged untrusted texts
         self.sources, self.registry, self.cluster = sources, registry, cluster
         self.correlator, self.diagnoser, self.planner = correlator, diagnoser, planner
         self.catalog, self.guards, self.budget, self.risk = catalog, guards, budget, risk
         self.approval, self.audit, self.flow_window = approval, audit, flow_window
         self.policy_verifier = PolicySimulationVerifier(cluster)
-        self._flows_polled_at: Optional[float] = None  # monotonic time of the last flow poll
-        self._applied: Dict[str, list] = {}  # budget key -> the changes of the last fix that stayed (cooldown check)
+        self._flows_polled_at: float | None = None  # monotonic time of the last flow poll
+        self._applied: dict[str, list] = {}  # budget key -> the changes of the last fix that stayed (cooldown check)
         if getattr(budget, "still_applied", "absent") is None:
             budget.still_applied = self.change_still_applied
         self.rescore = rescore or RescoreTracker()
         self.memory = memory
         self.rootcause = RootCauseLocalizer(cluster)
-        self._summaries: Dict[str, str] = {}  # incident id -> type-level summary (for memory)
-        self._open: Dict[str, str] = {}  # subject key -> incident id (dedupe while a fix is pending)
-        self._escalated: Dict[str, float] = {}  # subject key -> time a person was last told
+        self._summaries: dict[str, str] = {}  # incident id -> type-level summary (for memory)
+        self._open: dict[str, str] = {}  # subject key -> incident id (dedupe while a fix is pending)
+        self._escalated: dict[str, float] = {}  # subject key -> time a person was last told
         # subject key -> the alarm labels that person was told about. None (missing) = everything about
         # that subject waits for the cooldown (a fix failed or came back: a person must look first).
-        self._escalated_labels: Dict[str, Set[str]] = {}
+        self._escalated_labels: dict[str, set[str]] = {}
         self.health = ModelHealthMonitor()
-        self._reported_drift: Set[str] = set()
+        self._reported_drift: set[str] = set()
         self.escalation_cooldown_s = budget.cooldown_s
-        self.suspicious_ips: Set[str] = set()
-        self.last_signals: List[Signal] = []
+        self.suspicious_ips: set[str] = set()
+        self.last_signals: list[Signal] = []
         # Cilium keeps enforcing a quarantine for ~10 s after its label is removed, and the next
         # Hubble poll reports those drops: treat a released pod's drops as "the fix working" for
         # this long (Cilium lag + one 15 s tick). Kept short so real outages after release still count.
         self.quarantine_grace_s = 30.0
-        self._quarantined_seen: Dict[str, float] = {}  # pod IP -> last time it was seen quarantined
-        self._released_seen: Dict[str, float] = {}  # pod IP -> when Kavach first saw its quarantine lifted
-        self._contained_noted: Set[str] = set()  # quarantined pods whose further alarms were noted once
+        self._quarantined_seen: dict[str, float] = {}  # pod IP -> last time it was seen quarantined
+        self._released_seen: dict[str, float] = {}  # pod IP -> when Kavach first saw its quarantine lifted
+        self._contained_noted: set[str] = set()  # quarantined pods whose further alarms were noted once
 
     # ------------------------------------------------------------------ loop
     def run_forever(self, interval_s: float = 15.0) -> None:
@@ -192,7 +208,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
             started = time.time()
             try:
                 self.tick()
-            except Exception:  # noqa: BLE001 - the loop must survive any single failure
+            except Exception:
                 log.exception("tick failed")
             time.sleep(max(0.0, interval_s - (time.time() - started)))
 
@@ -237,8 +253,8 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
 
 
     # ---------------------------------------------------------------- stages
-    def _detect(self) -> List[Signal]:
-        signals: List[Signal] = []
+    def _detect(self) -> list[Signal]:
+        signals: list[Signal] = []
         if self.sources.flows:
             flows = self._poll("flows", self.sources.flows)
             self.flow_window.add(flows)
@@ -295,7 +311,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
         self.last_signals = signals  # this tick's signals, for evaluation tools and the console
         telemetry.signals(signals)
         self.suspicious_ips = {s.subject.name for s in signals if s.is_anomaly and s.subject.kind is SubjectKind.IP}
-        votes: Dict[str, List[str]] = {}
+        votes: dict[str, list[str]] = {}
         for s in signals:
             if s.is_anomaly:
                 votes.setdefault(s.detector, []).append(s.subject.key())
@@ -314,7 +330,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
         """One failing source must not stop the others (same rule as for detectors)."""
         try:
             return source.poll()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("source %s failed: %s", name, e)
             self.audit.record("source_error", {"source": name, "error": f"{type(e).__name__}: {str(e)[:200]}"})
             return []
@@ -505,9 +521,9 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
         self.rescore.watch(incident.id, record, detectors, key)
         return True
 
-    def _verify_pending(self, signals: List[Signal], report: TickReport) -> None:
+    def _verify_pending(self, signals: list[Signal], report: TickReport) -> None:
         # Unfiltered grouping: even ONE detector still firing means "not fixed".
-        by_subject: Dict[str, List[Signal]] = {}
+        by_subject: dict[str, list[Signal]] = {}
         for subj, sigs in self.correlator.group(signals).items():
             by_subject.setdefault(subj.key(), []).extend(sigs)
             wkey = _watch_key(subj, sigs)
@@ -545,7 +561,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
             self.audit.record("escalate", {"incident": iid, "subject": keys[0] if keys else "",
                                            "reason": "the automatic fix was applied, did not work, and was undone"})
 
-    def _note_escalated(self, key: str, labels: Optional[Set[str]] = None) -> None:
+    def _note_escalated(self, key: str, labels: set[str] | None = None) -> None:
         """A person was told about `key`. With labels: only those alarms wait for the cooldown.
         Without: every alarm on `key` waits (a fix failed, or the problem came back after one)."""
         recent = time.time() - self._escalated.get(key, float("-inf")) < self.escalation_cooldown_s

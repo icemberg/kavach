@@ -19,22 +19,25 @@ dropped and the next call reconnects (a failed write is NOT retried, so it is ne
 from __future__ import annotations
 
 import json
+import logging
 import os
 import ssl
 import threading
 import time
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Iterable
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 from kavach.incident_memory import Memory
 from kavach.ports import AuditLog
 from kavach.safety.autonomy import AutonomyLedger, apply_outcome, new_entry
 
+log = logging.getLogger(__name__)
+
 SCHEMA_VERSION = 1
 _LOCK_KEY = 0x6B617661  # "kava": advisory lock id for schema changes
 
-_SCHEMA = """
-SELECT pg_advisory_xact_lock({lock});
+_SCHEMA = f"""
+SELECT pg_advisory_xact_lock({_LOCK_KEY});
 CREATE TABLE IF NOT EXISTS kavach_schema_version (
     component  TEXT PRIMARY KEY,
     version    INTEGER NOT NULL,
@@ -82,9 +85,9 @@ CREATE TABLE IF NOT EXISTS kavach_autonomy (
     entry      JSONB NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-INSERT INTO kavach_schema_version (component, version) VALUES ('kavach', {version})
+INSERT INTO kavach_schema_version (component, version) VALUES ('kavach', {SCHEMA_VERSION})
     ON CONFLICT (component) DO NOTHING;
-""".format(lock=_LOCK_KEY, version=SCHEMA_VERSION)
+"""  # noqa: S608  (only a constant lock id is put in)
 
 
 class SchemaTooNew(RuntimeError):
@@ -108,12 +111,12 @@ def _ssl_context(mode: str, rootcert: str = ""):
     raise ValueError(f"unknown sslmode {mode!r}")
 
 
-def parse_dsn(dsn: str) -> Dict[str, Any]:
+def parse_dsn(dsn: str) -> dict[str, Any]:
     """pg8000.native.Connection keyword arguments from a libpq URL or key=value DSN."""
     dsn = (dsn or "").strip()
     if not dsn:
         raise ValueError("no Postgres DSN: set KAVACH_POSTGRES_DSN")
-    opts: Dict[str, str] = {}
+    opts: dict[str, str] = {}
     if "://" in dsn:
         u = urlsplit(dsn)
         if u.scheme not in ("postgres", "postgresql"):
@@ -128,7 +131,7 @@ def parse_dsn(dsn: str) -> Dict[str, Any]:
             opts[k.strip()] = v.strip().strip("'")
     if not opts.get("user"):
         raise ValueError("the Postgres DSN has no user")
-    kw: Dict[str, Any] = {"user": opts["user"], "host": opts.get("host") or "localhost",
+    kw: dict[str, Any] = {"user": opts["user"], "host": opts.get("host") or "localhost",
                           "port": int(opts.get("port") or 5432), "database": opts.get("dbname") or None,
                           "password": opts.get("password") or None,
                           "ssl_context": _ssl_context(opts.get("sslmode", "prefer"), opts.get("sslrootcert", "")),
@@ -138,7 +141,7 @@ def parse_dsn(dsn: str) -> Dict[str, Any]:
     return kw
 
 
-def _redact(kw: Dict[str, Any]) -> str:
+def _redact(kw: dict[str, Any]) -> str:
     return f"{kw['user']}@{kw['host']}:{kw['port']}/{kw.get('database') or ''}"
 
 
@@ -146,7 +149,7 @@ def _redact(kw: Dict[str, Any]) -> str:
 class PostgresDb:
     """One pg8000 connection with a lock; ensures the schema on first connect."""
 
-    def __init__(self, dsn: Optional[str] = None, ssl_context=None, connect: Optional[Callable[..., Any]] = None):
+    def __init__(self, dsn: str | None = None, ssl_context=None, connect: Callable[..., Any] | None = None):
         self.kw = parse_dsn(dsn if dsn is not None else os.environ.get("KAVACH_POSTGRES_DSN", ""))
         if ssl_context is not None:
             self.kw["ssl_context"] = ssl_context
@@ -179,11 +182,11 @@ class PostgresDb:
         try:
             if self._con is not None:
                 self._con.close()
-        except Exception:  # noqa: BLE001 - already broken
-            pass
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
         self._con = None
 
-    def run(self, sql: str, **params) -> List[List[Any]]:
+    def run(self, sql: str, **params) -> list[list[Any]]:
         with self._lock:
             try:
                 return self._conn().run(sql, **params) or []
@@ -207,7 +210,7 @@ class PostgresDb:
                 else:
                     try:
                         con.run("ROLLBACK")
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         self._drop()
                 raise
 
@@ -249,7 +252,7 @@ def _jsonb_safe(x: Any) -> Any:
     return x
 
 
-def _db(dsn: Optional[str], db: Optional[PostgresDb], ssl_context) -> PostgresDb:
+def _db(dsn: str | None, db: PostgresDb | None, ssl_context) -> PostgresDb:
     return db if db is not None else PostgresDb(dsn, ssl_context=ssl_context)
 
 
@@ -257,10 +260,10 @@ def _db(dsn: Optional[str], db: Optional[PostgresDb], ssl_context) -> PostgresDb
 class PostgresAuditLog(AuditLog):
     """Same entries as JsonlAuditLog ({"ts", "stage", **payload}); `writer` (the pod name) tells replicas apart."""
 
-    def __init__(self, dsn: Optional[str] = None, writer: str = "", db: Optional[PostgresDb] = None, ssl_context=None):
+    def __init__(self, dsn: str | None = None, writer: str = "", db: PostgresDb | None = None, ssl_context=None):
         self.db, self.writer = _db(dsn, db, ssl_context), writer
 
-    def record(self, stage: str, payload: Dict[str, Any]) -> None:
+    def record(self, stage: str, payload: dict[str, Any]) -> None:
         entry = {"ts": time.time(), "stage": stage, **payload}
         raw = json.dumps(entry, default=str)  # ASCII (escapes), so no NUL byte reaches the TEXT column
         incident = entry.get("incident")
@@ -270,7 +273,7 @@ class PostgresAuditLog(AuditLog):
                     stage=str(entry["stage"]), incident=None if incident is None else str(incident),
                     writer=self.writer, payload=json.dumps(_jsonb_safe(json.loads(raw))), raw=raw)
 
-    def entries(self, stage: Optional[str] = None, incident: Optional[str] = None) -> Iterable[Dict[str, Any]]:
+    def entries(self, stage: str | None = None, incident: str | None = None) -> Iterable[dict[str, Any]]:
         where, params = [], {}
         if stage is not None:
             where.append("stage = :stage")
@@ -278,7 +281,8 @@ class PostgresAuditLog(AuditLog):
         if incident is not None:
             where.append("incident = :incident")
             params["incident"] = incident
-        sql = "SELECT raw FROM kavach_audit" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id"
+        # constant column fragments only; every value is a bound :parameter
+        sql = "SELECT raw FROM kavach_audit" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY id"  # noqa: S608
         return [json.loads(r[0]) for r in self.db.run(sql, **params)]
 
 
@@ -286,10 +290,10 @@ class PostgresAuditLog(AuditLog):
 class PostgresMemoryStore:
     """IncidentMemory(sie, store=PostgresMemoryStore(...)): every replica reads what any replica learnt."""
 
-    def __init__(self, dsn: Optional[str] = None, db: Optional[PostgresDb] = None, ssl_context=None):
+    def __init__(self, dsn: str | None = None, db: PostgresDb | None = None, ssl_context=None):
         self.db = _db(dsn, db, ssl_context)
 
-    def load(self) -> List[Memory]:
+    def load(self) -> list[Memory]:
         rows = self.db.run("SELECT incident, summary, remedy, outcome, ts, vector::text FROM kavach_incident_memory "
                            "ORDER BY id")
         return [Memory(i, s, r, o, float(ts), [float(v) for v in json.loads(vec)]) for i, s, r, o, ts, vec in rows]
@@ -305,12 +309,12 @@ class PostgresAutonomyLedger(AutonomyLedger):
     """AutonomyLedger whose rows live in Postgres. Reads are always fresh (a new leader sees the old
     leader's streaks); record() locks the remedy's row, so concurrent records all count."""
 
-    def __init__(self, dsn: Optional[str] = None, db: Optional[PostgresDb] = None, ssl_context=None):
+    def __init__(self, dsn: str | None = None, db: PostgresDb | None = None, ssl_context=None):
         self.path = None
         self.db = _db(dsn, db, ssl_context)
 
     @property
-    def data(self) -> Dict[str, Dict]:
+    def data(self) -> dict[str, dict]:
         return {r: json.loads(e) for r, e in self.db.run("SELECT remedy, entry::text FROM kavach_autonomy ORDER BY remedy")}
 
     def streak(self, remedy: str) -> int:

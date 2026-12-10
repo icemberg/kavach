@@ -96,7 +96,7 @@ class Tally:
 
     def sample(self, ns: str):
         pods = json.loads(kubectl("-n", ns, "get", "pods", "-o", "json") or '{"items": []}')["items"]
-        seen_ready = {a: False for a in APPS}
+        seen_ready = dict.fromkeys(APPS, False)
         for p in pods:
             app = p["metadata"].get("labels", {}).get("app")
             if app not in APPS:
@@ -139,8 +139,12 @@ def main() -> int:
     ap.add_argument("--keep", action="store_true", help="do not delete the namespaces at the end")
     a = ap.parse_args()
 
-    from kavach.adapters.k8s_sources import (KubernetesEventSource, KubernetesPodSource, KubernetesResourceSource,
-                                             KubernetesStorageSource)
+    from kavach.adapters.k8s_sources import (
+        KubernetesEventSource,
+        KubernetesPodSource,
+        KubernetesResourceSource,
+        KubernetesStorageSource,
+    )
     from kavach.adapters.kubernetes import KubernetesCluster
     from kavach.adapters.memory import MemoryAuditLog, StaticApproval
     from kavach.bootstrap import Settings, build_controller
@@ -167,7 +171,7 @@ def main() -> int:
         n = len(audit.entries())
         try:
             c.tick()
-        except Exception as e:  # noqa: BLE001 - a failed tick is recorded, the test goes on
+        except Exception as e:
             timeline.append({"t": round(t - t0), "tick_error": str(e)})
         for e in audit.entries()[n:]:
             if e["stage"] in STAGES:

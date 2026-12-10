@@ -63,7 +63,7 @@ class FakeIdP:
         claims = {k: v for k, v in claims.items() if v is not None}
         alg, key, kid = self.sign_with or ("RS256", self.key, "rsa-1")
         if alg == "HS256":  # by hand: PyJWT itself refuses a PEM public key as an HMAC secret
-            b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=")  # noqa: E731
+            b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=")
             signing_input = b64(json.dumps({"alg": "HS256", "typ": "JWT", "kid": kid}).encode()) + b"." + \
                 b64(json.dumps(claims).encode())
             return (signing_input + b"." + b64(hmac.new(key, signing_input, hashlib.sha256).digest())).decode()
@@ -173,8 +173,8 @@ def session(tmp_path):
 
 
 def make_config(idp, port=8765, **changes):
-    kw = dict(issuer=idp.base, client_id=CLIENT_ID, client_secret=SECRET,
-              redirect_uri=f"http://127.0.0.1:{port}/auth/callback", role_map=parse_role_map(ROLES))
+    kw = {"issuer": idp.base, "client_id": CLIENT_ID, "client_secret": SECRET,
+              "redirect_uri": f"http://127.0.0.1:{port}/auth/callback", "role_map": parse_role_map(ROLES)}
     kw.update(changes)
     return OidcConfig(**kw)
 
@@ -243,7 +243,7 @@ def test_full_flow_over_http_gives_the_same_session_as_a_password_login(session,
         q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
         assert url.startswith(idp.base + "/authorize?") and q["code_challenge_method"] == ["S256"]
         assert q["scope"] == ["openid profile email"] and q["client_id"] == [CLIENT_ID] and q["nonce"][0]
-        bind = [c for c in headers.get_all("Set-Cookie") if c.startswith(OIDC_COOKIE + "=")][0]
+        bind = next(c for c in headers.get_all("Set-Cookie") if c.startswith(OIDC_COOKIE + "="))
         assert "HttpOnly" in bind and "SameSite=Lax" in bind and "Path=/auth/" in bind and "Max-Age=300" in bind
         state = cookie_value(bind, OIDC_COOKIE)
         assert q["state"] == [state]
@@ -253,7 +253,7 @@ def test_full_flow_over_http_gives_the_same_session_as_a_password_login(session,
         status, headers, _ = fetch(back, cookies={OIDC_COOKIE: state})
         assert status == 302 and headers["Location"] == "/"
         cookies = headers.get_all("Set-Cookie")
-        sso_cookie = [c for c in cookies if c.startswith(COOKIE + "=")][0]
+        sso_cookie = next(c for c in cookies if c.startswith(COOKIE + "="))
         assert any(c.startswith(OIDC_COOKIE + "=;") and "Max-Age=0" in c for c in cookies)  # binding cleared
         form, auth = idp.token_requests[-1]
         assert auth.startswith("Basic ") and "client_secret" not in form and form["code_verifier"]
@@ -261,7 +261,7 @@ def test_full_flow_over_http_gives_the_same_session_as_a_password_login(session,
         status, headers, _ = fetch(base + "/api/login", body=json.dumps({"name": "adam", "password": PW}).encode(),
                                    headers={"Content-Type": "application/json"})
         pw_cookie = headers["Set-Cookie"]
-        strip = lambda c: [p for p in c.split("; ")[1:]]  # noqa: E731 - every attribute but the value
+        strip = lambda c: list(c.split("; ")[1:])
         assert strip(sso_cookie) == strip(pw_cookie) == ["Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=28800"]
 
         sid = cookie_value(sso_cookie, COOKIE)
@@ -425,8 +425,8 @@ def test_sso_session_ends_when_the_console_restarts(app, idp, session, tmp_path)
     ({"client_id": ""}, "client id"),
 ])
 def test_config_rules(changes, why):
-    kw = dict(issuer="https://idp.example.org", client_id=CLIENT_ID,
-              redirect_uri="https://console.example.org/auth/callback", role_map={"g": Role.VIEWER})
+    kw = {"issuer": "https://idp.example.org", "client_id": CLIENT_ID,
+              "redirect_uri": "https://console.example.org/auth/callback", "role_map": {"g": Role.VIEWER}}
     kw.update(changes)
     with pytest.raises(ValueError, match=why):
         OidcConfig(**kw)

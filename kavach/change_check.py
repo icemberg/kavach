@@ -9,16 +9,16 @@ NetworkPolicies, the replay of recent real traffic (`kavach whatif`), and exits 
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
 
 from kavach import diagnostics as dg
 
 
-def _containers(dep: Dict[str, Any]) -> List[Dict[str, Any]]:
+def _containers(dep: dict[str, Any]) -> list[dict[str, Any]]:
     return (((dep.get("spec") or {}).get("template") or {}).get("spec") or {}).get("containers") or []
 
 
-def _template_labels(dep: Dict[str, Any]) -> Dict[str, str]:
+def _template_labels(dep: dict[str, Any]) -> dict[str, str]:
     return dict((((dep.get("spec") or {}).get("template") or {}).get("metadata") or {}).get("labels") or {})
 
 
@@ -34,7 +34,7 @@ def _cores(q) -> float:
     return cpu_cores(q) if q else 0.0
 
 
-def _pods_after(change: List[Dict[str, Any]], live: Dict[str, Any], ns: str) -> List[Dict[str, Any]]:
+def _pods_after(change: list[dict[str, Any]], live: dict[str, Any], ns: str) -> list[dict[str, Any]]:
     """The pods the namespace will have: live pods, with those of a changed Deployment replaced by its new template."""
     changed = {o["metadata"]["name"]: o for o in change if o.get("kind") == "Deployment"
                and o["metadata"].get("namespace", ns) == ns}
@@ -45,8 +45,8 @@ def _pods_after(change: List[Dict[str, Any]], live: Dict[str, Any], ns: str) -> 
     return pods
 
 
-def check(change: List[Dict[str, Any]], live: Dict[str, Any]) -> Dict[str, Any]:
-    findings: List[Dict[str, str]] = []
+def check(change: list[dict[str, Any]], live: dict[str, Any]) -> dict[str, Any]:
+    findings: list[dict[str, str]] = []
 
     def add(level, obj, text):
         findings.append({"level": level, "object": obj, "finding": text})
@@ -70,7 +70,7 @@ def check(change: List[Dict[str, Any]], live: Dict[str, Any]) -> Dict[str, Any]:
                     pr = c.get(probe) or {}
                     port = (pr.get("httpGet") or pr.get("tcpSocket") or pr.get("grpc") or {}).get("port")
                     if port is not None and ports:
-                        ok = any(port == n or port == num for n, num in ports)
+                        ok = any(port in (n, num) for n, num in ports)
                         if not ok:
                             add("FAIL", ref, f"{c.get('name')}: {probe} uses port {port}, which the container does not declare "
                                              f"({sorted(str(num) for _, num in ports)})")
@@ -106,7 +106,7 @@ def check(change: List[Dict[str, Any]], live: Dict[str, Any]) -> Dict[str, Any]:
     return {"verdict": verdict, "findings": findings}
 
 
-def report(result: Dict[str, Any]) -> str:
+def report(result: dict[str, Any]) -> str:
     lines = [f"kavach check-change: {result['verdict']}"]
     for f in result["findings"]:
         lines.append(f"  {f['level']:4}  {f['object']}: {f['finding']}")

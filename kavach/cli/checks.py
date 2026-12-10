@@ -1,21 +1,13 @@
 """Change checks: check a manifest before it ships, what changed recently, NetworkPolicy what-if, Ingress to Gateway API migration."""
 from __future__ import annotations
 
-import argparse
-import collections
-
-import pandas as pd
 import json
+import logging
 import re
 import subprocess
-import logging
-import os
-import sys
-import socket
-import time
 from pathlib import Path
 
-from kavach.bootstrap import DATA, ROOT, Settings, build_approval_policy, build_controller, build_registry
+log = logging.getLogger(__name__)
 
 
 def cmd_check_change(args) -> int:
@@ -23,7 +15,6 @@ def cmd_check_change(args) -> int:
     import yaml
 
     from kavach.adapters.k8s_sources import cpu_cores, memory_mib
-    from kavach.adapters.kubernetes import KubernetesCluster
     from kavach.change_check import check, report
 
     docs = [d for d in yaml.safe_load_all(Path(args.file).read_text(encoding="utf-8")) if d]
@@ -34,7 +25,7 @@ def cmd_check_change(args) -> int:
     from kubernetes import client, config
 
     config.load_kube_config(context=args.context)
-    core, cluster = client.CoreV1Api(), KubernetesCluster()
+    core = client.CoreV1Api()
     pods = []
     for p in core.list_namespaced_pod(ns).items:
         owner = (p.metadata.labels or {}).get("app") or ""
@@ -52,8 +43,8 @@ def cmd_check_change(args) -> int:
         for item in client.CustomObjectsApi().list_namespaced_custom_object("metrics.k8s.io", "v1beta1", ns, "pods")["items"]:
             owner = next((p["owner"] for p in pods if p["name"] == item["metadata"]["name"]), "")
             used[owner] = max(used.get(owner, 0.0), sum(memory_mib(c["usage"]["memory"]) for c in item["containers"]))
-    except Exception:  # noqa: BLE001 - no metrics-server: no memory check
-        pass
+    except Exception:
+        log.debug("ignored a failed best-effort step", exc_info=True)
     nodes = core.list_node().items
     alloc = {"cpu": max((cpu_cores(n.status.allocatable.get("cpu")) for n in nodes), default=0),
              "memory_mib": max((memory_mib(n.status.allocatable.get("memory")) for n in nodes), default=0)}

@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 import re
 import time
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Sequence, Tuple
 
 from kavach.adapters._http import HttpSourceError, JsonHttpClient
 from kavach.domain.models import ResourceSample
@@ -47,7 +47,7 @@ class PrometheusError(HttpSourceError):
     """Prometheus answered, but with status "error" or a result that is not an instant vector."""
 
 
-def _finite(v: Any) -> Optional[float]:
+def _finite(v: Any) -> float | None:
     try:
         f = float(v)
     except (TypeError, ValueError):
@@ -64,10 +64,10 @@ def _owner_workload(kind: str, name: str, pod: str) -> str:
 
 class PrometheusResourceSource(ResourceSource):
     def __init__(self, namespaces: Sequence[str], base_url: str, *, rate_window: str = "2m",
-                 timeout: float = 10.0, bearer_token: Optional[str] = None, bearer_token_file: Optional[str] = None,
-                 ca_file: Optional[str] = None, insecure_skip_verify: bool = False,
-                 headers: Optional[Dict[str, str]] = None, in_cluster: bool = False, kube=None,
-                 client: Optional[JsonHttpClient] = None):
+                 timeout: float = 10.0, bearer_token: str | None = None, bearer_token_file: str | None = None,
+                 ca_file: str | None = None, insecure_skip_verify: bool = False,
+                 headers: dict[str, str] | None = None, in_cluster: bool = False, kube=None,
+                 client: JsonHttpClient | None = None):
         """`base_url`: e.g. http://prometheus-server.monitoring.svc:80 or https://thanos-query:9090/prefix.
         `rate_window`: the CPU rate range; at least 4 scrape intervals. `kube`: an object with
         `pods(namespace)` (k8s_sources._KubeReader); created lazily, only when kube-state-metrics is absent."""
@@ -84,7 +84,7 @@ class PrometheusResourceSource(ResourceSource):
                                              bearer_token_file=bearer_token_file, ca_file=ca_file,
                                              insecure_skip_verify=insecure_skip_verify, headers=headers)
         self.last_mode = ""  # "kube-state-metrics" | "kubernetes-api": where requests/limits came from
-        self.last_warnings: List[str] = []  # optional queries that failed this poll
+        self.last_warnings: list[str] = []  # optional queries that failed this poll
 
     # ------------------------------------------------------------ queries
     def _sel(self, extra: str = "") -> str:
@@ -94,7 +94,7 @@ class PrometheusResourceSource(ResourceSource):
     def _container_sum(self, expr: str) -> str:
         return f"sum by (namespace, pod) (max by (namespace, pod, container) ({expr}))"
 
-    def queries(self) -> Dict[str, str]:
+    def queries(self) -> dict[str, str]:
         c = self._sel('container!="",container!="POD"')
         res = self._sel('resource=~"cpu|memory"')
         return {
@@ -110,7 +110,7 @@ class PrometheusResourceSource(ResourceSource):
             "owners": f"max by (namespace, pod, owner_kind, owner_name) (kube_pod_owner{self._sel()})",
         }
 
-    def _query(self, promql: str, at: float) -> List[Dict[str, Any]]:
+    def _query(self, promql: str, at: float) -> list[dict[str, Any]]:
         doc = self.http.post_form("/api/v1/query", {"query": promql, "time": f"{at:.3f}"})
         if doc.get("status") != "success":
             raise PrometheusError(f"prometheus: {doc.get('errorType', '')} {str(doc.get('error', ''))[:200]}".strip())
@@ -119,9 +119,9 @@ class PrometheusResourceSource(ResourceSource):
             raise PrometheusError(f"prometheus: expected an instant vector, got {data.get('resultType')!r}")
         return [r for r in data.get("result") or [] if isinstance(r, dict)]
 
-    def _vector(self, promql: str, at: float, *labels: str) -> Dict[Tuple[str, ...], float]:
+    def _vector(self, promql: str, at: float, *labels: str) -> dict[tuple[str, ...], float]:
         """-> {(namespace, pod, *labels): value}; NaN/Inf samples and series without the labels are left out."""
-        out: Dict[Tuple[str, ...], float] = {}
+        out: dict[tuple[str, ...], float] = {}
         for r in self._query(promql, at):
             m, value = r.get("metric") or {}, r.get("value") or [None, None]
             v = _finite(value[1] if len(value) > 1 else None)
@@ -131,7 +131,7 @@ class PrometheusResourceSource(ResourceSource):
             out[key] = v
         return out
 
-    def _optional(self, name: str, promql: str, at: float, *labels: str) -> Optional[Dict[Tuple[str, ...], float]]:
+    def _optional(self, name: str, promql: str, at: float, *labels: str) -> dict[tuple[str, ...], float] | None:
         try:
             return self._vector(promql, at, *labels)
         except HttpSourceError as e:
@@ -139,7 +139,7 @@ class PrometheusResourceSource(ResourceSource):
             return None
 
     # --------------------------------------------------------------- poll
-    def poll(self) -> List[ResourceSample]:
+    def poll(self) -> list[ResourceSample]:
         if not self.namespaces:
             return []
         now = time.time()
@@ -158,11 +158,11 @@ class PrometheusResourceSource(ResourceSource):
             out = self._from_api(now, usage, rss)
         return sorted(out, key=lambda s: (s.namespace, s.pod))
 
-    def _from_ksm(self, q: Dict[str, str], now: float, usage, rss, known) -> List[ResourceSample]:
+    def _from_ksm(self, q: dict[str, str], now: float, usage, rss, known) -> list[ResourceSample]:
         lim = self._optional("limits", q["limits"], now, "resource") or {}
         req = self._optional("requests", q["requests"], now, "resource") or {}
         restarts = self._optional("restarts", q["restarts"], now) or {}
-        owners: Dict[PodKey, Tuple[str, str]] = {}
+        owners: dict[PodKey, tuple[str, str]] = {}
         for ns, pod, kind, name in sorted(self._optional("owners", q["owners"], now, "owner_kind", "owner_name") or {}):
             owners.setdefault((ns, pod), (kind, name))  # first owner, like k8s_sources._workload
         out = []
@@ -188,7 +188,7 @@ class PrometheusResourceSource(ResourceSource):
             self._kube = _KubeReader(self.namespaces, self.in_cluster)
         return self._kube
 
-    def _from_api(self, now: float, usage, rss) -> List[ResourceSample]:
+    def _from_api(self, now: float, usage, rss) -> list[ResourceSample]:
         from kavach.adapters.k8s_sources import _status_and_termination, _workload, cpu_cores, memory_mib
 
         kube = self._kube_reader()

@@ -25,7 +25,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable
 
 from kavach.ports import ApprovalPort
 
@@ -48,7 +48,7 @@ class Scene:
     title: str
     what: str  # what happens on the cluster
     expect: str  # what the agent should do
-    expect_approvals: Tuple[ExpectedApproval, ...] = ()  # the requests a careful person approves
+    expect_approvals: tuple[ExpectedApproval, ...] = ()  # the requests a careful person approves
 
 
 @dataclass(frozen=True)
@@ -57,10 +57,10 @@ class DemoConfig:
     context: str = "kavach"
     namespace: str = "shop"
     tick_seconds: float = 15.0
-    scenes: Tuple[Scene, ...] = ()
+    scenes: tuple[Scene, ...] = ()
 
     @classmethod
-    def load(cls, path: Optional[Path] = None, **overrides) -> "DemoConfig":
+    def load(cls, path: Path | None = None, **overrides) -> DemoConfig:
         raw = json.loads(Path(path or DEFAULT_CONFIG).read_text(encoding="utf-8"))
         raw.update({k: v for k, v in overrides.items() if v is not None})
         ns = raw["namespace"]
@@ -82,7 +82,7 @@ class DemoConfig:
 _NAME = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 
 
-def bad_policy(namespace: str) -> Dict[str, object]:
+def bad_policy(namespace: str) -> dict[str, object]:
     """Scene 5: a NetworkPolicy that cuts every client of redis."""
     return {"apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
             "metadata": {"name": "someone-elses-mistake", "namespace": namespace},
@@ -100,7 +100,7 @@ def print_emit(kind: str, text: str = "", **data) -> None:
         print(text, flush=True)
 
 
-def kubectl(context: str, *args: str, input_text: Optional[str] = None, timeout: float = 180) -> str:
+def kubectl(context: str, *args: str, input_text: str | None = None, timeout: float = 180) -> str:
     out = subprocess.run(["kubectl", "--context", context, *args], input=input_text, capture_output=True, text=True,
                          timeout=timeout)
     return (out.stdout + out.stderr).strip()
@@ -196,12 +196,17 @@ spec:
 
 
 class Demo:
-    def __init__(self, approval: ApprovalPort, emit: Emit = print_emit, sie: Optional[str] = None,
-                 config: Optional[DemoConfig] = None):
+    def __init__(self, approval: ApprovalPort, emit: Emit = print_emit, sie: str | None = None,
+                 config: DemoConfig | None = None):
         from kavach.adapters.hubble import HubbleFlowSource
         from kavach.adapters.k8s_sources import (
-            KubernetesEventSource, KubernetesLogSource, KubernetesNodeSource, KubernetesPodSource,
-            KubernetesResourceSource, KubernetesServiceSource, KubernetesStorageSource,
+            KubernetesEventSource,
+            KubernetesLogSource,
+            KubernetesNodeSource,
+            KubernetesPodSource,
+            KubernetesResourceSource,
+            KubernetesServiceSource,
+            KubernetesStorageSource,
         )
         from kavach.adapters.kubernetes import KubernetesCluster
         from kavach.adapters.memory import JsonlAuditLog
@@ -236,13 +241,13 @@ class Demo:
                           events=KubernetesEventSource(ns), services=KubernetesServiceSource(ns),
                           logs=KubernetesLogSource(ns))
         self.c = build_controller(settings, cluster=self.cluster, sources=sources, approval=approval, audit=self.audit)
-        self.results: List[Tuple[str, bool]] = []
+        self.results: list[tuple[str, bool]] = []
         self.scene_started = 0.0  # run_scene sets it
         if hasattr(self.c.diagnoser.sie, "warm_up"):
             self.c.diagnoser.sie.warm_up()
 
     # ------------------------------------------------------------ helpers
-    def kubectl(self, *args: str, input_text: Optional[str] = None) -> str:
+    def kubectl(self, *args: str, input_text: str | None = None) -> str:
         return kubectl(self.ctx, *args, input_text=input_text)
 
     def kavach_cli(self, *args: str) -> str:
@@ -264,7 +269,7 @@ class Demo:
             time.sleep(0.25)
 
     def run_until(self, done: Callable[[], bool], label: str, max_ticks: int = 16,
-                  before_tick: Optional[Callable[[int], None]] = None) -> bool:
+                  before_tick: Callable[[int], None] | None = None) -> bool:
         for i in range(max_ticks):
             if self.cancel.is_set():
                 self.line("  (stopped by the presenter)")
@@ -531,7 +536,7 @@ class Demo:
         self.scene_started = time.time()  # a scene looks only at its own incidents
         getattr(self, f"scene{number}")()
 
-    def sie_stats(self) -> Dict[str, object]:
+    def sie_stats(self) -> dict[str, object]:
         """SIE use so far: the adapter name, plus request counts when it is SIE Serverless."""
         sie = self.c.diagnoser.sie
         stats = getattr(sie, "stats", None)

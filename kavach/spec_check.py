@@ -22,7 +22,7 @@ Every check is read-only and deterministic: the same objects always give the sam
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Iterable, Sequence
 
 # host:port, also with a scheme ("http://cart:8080") or a cluster DNS name ("cart.shop.svc.cluster.local:8080")
 ADDR = re.compile(r"^(?:[a-z][a-z0-9+.-]*://)?([a-z0-9][a-z0-9-]*)(\.[a-z0-9.-]+)?:(\d{2,5})(?:/\S*)?$")
@@ -43,7 +43,7 @@ def _q(v: Any, memory: bool) -> float:
     return float(s[:-1]) / 1000 if s.endswith("m") else float(s)
 
 
-def _matches_expr(labels: Dict[str, str], e: Dict[str, Any]) -> bool:
+def _matches_expr(labels: dict[str, str], e: dict[str, Any]) -> bool:
     key, op, vals = e.get("key"), e.get("operator"), [str(v) for v in e.get("values") or []]
     have = key in labels
     if op == "In":
@@ -68,7 +68,7 @@ def _taint_parts(t: str):
     return key, value, effect
 
 
-def _tolerated(taint: str, tolerations: Sequence[Dict[str, Any]]) -> bool:
+def _tolerated(taint: str, tolerations: Sequence[dict[str, Any]]) -> bool:
     key, value, effect = _taint_parts(taint)
     for t in tolerations or []:
         if t.get("effect") and t["effect"] != effect:
@@ -80,7 +80,7 @@ def _tolerated(taint: str, tolerations: Sequence[Dict[str, Any]]) -> bool:
     return False
 
 
-def _ports(containers: Sequence[Dict[str, Any]]):
+def _ports(containers: Sequence[dict[str, Any]]):
     nums, names = set(), set()
     for c in containers:
         for p in c.get("ports") or []:
@@ -91,31 +91,31 @@ def _ports(containers: Sequence[Dict[str, Any]]):
     return nums, names
 
 
-def _probe_port(probe: Dict[str, Any]):
+def _probe_port(probe: dict[str, Any]):
     for kind in ("httpGet", "tcpSocket", "grpc"):
         if kind in probe:
             return kind, (probe[kind] or {}).get("port")
     return None, None
 
 
-def _template(w: Dict[str, Any]) -> Dict[str, Any]:
+def _template(w: dict[str, Any]) -> dict[str, Any]:
     return ((w.get("spec") or {}).get("template") or {})
 
 
-def _selector_ok(labels: Dict[str, str], sel: Dict[str, Any]) -> bool:
+def _selector_ok(labels: dict[str, str], sel: dict[str, Any]) -> bool:
     return all(labels.get(k) == str(v) for k, v in (sel or {}).items())
 
 
-def _label_selector_ok(labels: Dict[str, str], ls: Dict[str, Any]) -> bool:
+def _label_selector_ok(labels: dict[str, str], ls: dict[str, Any]) -> bool:
     return _selector_ok(labels, ls.get("matchLabels") or {}) and all(
         _matches_expr(labels, e) for e in ls.get("matchExpressions") or [])
 
 
-def _schedule_problems(name: str, spec: Dict[str, Any], nodes: List[Dict[str, Any]], pods: List[Dict[str, Any]],
-                       replicas: int = 1, own_labels: Optional[Dict[str, str]] = None) -> List[str]:
+def _schedule_problems(name: str, spec: dict[str, Any], nodes: list[dict[str, Any]], pods: list[dict[str, Any]],
+                       replicas: int = 1, own_labels: dict[str, str] | None = None) -> list[str]:
     """Where can this pod run? The node selector, the required node affinity and the taints are checked TOGETHER
     (found on the benchmark: a selector matched one node, and that node had a taint the pod did not tolerate)."""
-    out: List[str] = []
+    out: list[str] = []
     if not nodes:
         return out
     sel = spec.get("nodeSelector") or {}
@@ -168,23 +168,23 @@ def _schedule_problems(name: str, spec: Dict[str, Any], nodes: List[Dict[str, An
     return out
 
 
-def check_specs(workloads: Iterable[Dict[str, Any]], nodes: Optional[List[Dict[str, Any]]] = None,
-                services: Optional[Iterable[Dict[str, Any]]] = None, pods: Optional[List[Dict[str, Any]]] = None,
-                names: Optional[Dict[str, Iterable[str]]] = None,
-                quotas: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+def check_specs(workloads: Iterable[dict[str, Any]], nodes: list[dict[str, Any]] | None = None,
+                services: Iterable[dict[str, Any]] | None = None, pods: list[dict[str, Any]] | None = None,
+                names: dict[str, Iterable[str]] | None = None,
+                quotas: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     nodes, pods = nodes or [], pods or []
     services = [s for s in services or [] if s]
     names = {k: set(v) for k, v in (names or {}).items()}
     svc_ports = {s["metadata"]["name"]: {int(p["port"]) for p in (s.get("spec") or {}).get("ports") or [] if p.get("port")}
                  for s in services}
-    problems: List[str] = []
-    notes: List[str] = []
+    problems: list[str] = []
+    notes: list[str] = []
     rows = []
     for w in workloads:
         if not w or w.get("kind") not in ("Deployment", "StatefulSet", "DaemonSet"):
             continue
         name = w["metadata"]["name"]
-        found: List[str] = []
+        found: list[str] = []
         spec = _template(w).get("spec") or {}
         containers = spec.get("containers") or []
         if w["kind"] != "DaemonSet" and (w.get("spec") or {}).get("replicas") == 0:

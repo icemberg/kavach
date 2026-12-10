@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.detectors import host_behaviour as hb  # noqa: E402
+from kavach.detectors import host_behaviour as hb
 
 
 def _kubectl(ctx: str, *args: str) -> dict:
@@ -54,7 +54,7 @@ def collect(args) -> None:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     names, names_at = workload_map(args.context), time.time()
-    name = lambda ip: names.get(ip, f"ext:{ip}")  # noqa: E731
+    name = lambda ip: names.get(ip, f"ext:{ip}")
     mine = tuple(f"{n}/" for n in args.namespaces.split(","))
     end = time.time() + args.minutes * 60
     with out.open("a", encoding="utf-8") as fh:
@@ -64,7 +64,7 @@ def collect(args) -> None:
                 names, names_at = workload_map(args.context), t0
             try:
                 flows = src.poll()
-            except Exception as e:  # noqa: BLE001 - one failed poll is a gap, not the end of the recording
+            except Exception as e:
                 print("poll failed:", str(e)[:120], flush=True)
                 time.sleep(args.interval)
                 continue

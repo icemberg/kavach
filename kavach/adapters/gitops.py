@@ -46,7 +46,7 @@ import tempfile
 import threading
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Tuple
 
 import yaml
 
@@ -83,7 +83,7 @@ class GitOpsConfig:
     token_env: str = "GITHUB_TOKEN"
     # Written first under `resources:` of the folder's kustomization.yaml, so patch files find their
     # target (for example "../../../apps/shop"). Empty = the folder holds only Kavach's own objects.
-    kustomize_resources: List[str] = field(default_factory=list)
+    kustomize_resources: list[str] = field(default_factory=list)
     provider: str = "github"  # "github" or "gitlab" (merge requests)
     gitlab_project: str = ""  # "group/project" (nested groups allowed)
     gitlab_api: str = "https://gitlab.com/api/v4"
@@ -96,20 +96,20 @@ class GitOpsConfig:
 class GitRepo:
     """The few `git` commands Kavach needs (subprocess, never a shell)."""
 
-    def __init__(self, path: str, remote: str = "origin", author: Tuple[str, str] = ("Kavach", "kavach@localhost"),
+    def __init__(self, path: str, remote: str = "origin", author: tuple[str, str] = ("Kavach", "kavach@localhost"),
                  timeout: float = 60.0):
         self.path = str(path)
         self.remote = remote
         self.author = author
         self.timeout = timeout
 
-    def _git(self, args: List[str], data: Optional[bytes] = None, env: Optional[Dict[str, str]] = None) -> str:
+    def _git(self, args: list[str], data: bytes | None = None, env: dict[str, str] | None = None) -> str:
         full_env = dict(os.environ)
         full_env.update(env or {})
         full_env["GIT_TERMINAL_PROMPT"] = "0"  # never wait for a password on a terminal
         try:
-            p = subprocess.run(["git", "-C", self.path] + list(args), input=data, stdout=subprocess.PIPE,
-                               stderr=subprocess.PIPE, env=full_env, timeout=self.timeout)
+            p = subprocess.run(["git", "-C", self.path] + list(args), input=data, capture_output=True,
+                               env=full_env, timeout=self.timeout)
         except (OSError, subprocess.TimeoutExpired) as e:
             raise GitOpsError(f"git {args[0]} failed: {e}") from None
         if p.returncode != 0:
@@ -126,17 +126,17 @@ class GitRepo:
         self._git(["fetch", "--quiet", "--no-tags", self.remote, f"refs/heads/{branch}"])
         return self._git(["rev-parse", "--verify", "FETCH_HEAD^{commit}"]).strip()
 
-    def read(self, commit: str, path: str) -> Optional[str]:
+    def read(self, commit: str, path: str) -> str | None:
         if not self._git(["ls-tree", commit, "--", path]).strip():
             return None
         return self._git(["cat-file", "blob", f"{commit}:{path}"])
 
-    def list_names(self, commit: str, folder: str) -> List[str]:
+    def list_names(self, commit: str, folder: str) -> list[str]:
         """File names directly inside `folder` at `commit`."""
         out = self._git(["ls-tree", "--name-only", commit, "--", folder + "/"])
         return [posixpath.basename(p) for p in out.splitlines() if posixpath.dirname(p) == folder]
 
-    def commit(self, parent: str, files: Dict[str, Optional[str]], message: str) -> str:
+    def commit(self, parent: str, files: dict[str, str | None], message: str) -> str:
         """A commit on top of `parent` that writes (or, for None, deletes) `files`. Built in a private
         index: the working copy's files, index and branch are not touched."""
         name, email = self.author
@@ -186,7 +186,7 @@ class GitHubClient:
             raise GitOpsError(f"{self.token_env} is not set: Kavach cannot open a pull request")
         return token
 
-    def _call(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         headers = {"Authorization": f"Bearer {self.token()}", "Accept": "application/vnd.github+json",
                    "X-GitHub-Api-Version": "2022-11-28"}
         try:
@@ -194,16 +194,16 @@ class GitHubClient:
         except HttpError as e:
             raise GitOpsError(f"GitHub {method} {path}: {e}") from None
 
-    def open_pull(self, title: str, head: str, base: str, body: str) -> Dict[str, Any]:
+    def open_pull(self, title: str, head: str, base: str, body: str) -> dict[str, Any]:
         return self._call("POST", "/pulls", {"title": title, "head": head, "base": base, "body": body})
 
-    def pull(self, number: int) -> Dict[str, Any]:
+    def pull(self, number: int) -> dict[str, Any]:
         return self._call("GET", f"/pulls/{int(number)}")
 
-    def close_pull(self, number: int) -> Dict[str, Any]:
+    def close_pull(self, number: int) -> dict[str, Any]:
         return self._call("PATCH", f"/pulls/{int(number)}", {"state": "closed"})
 
-    def comment(self, number: int, text: str) -> Dict[str, Any]:
+    def comment(self, number: int, text: str) -> dict[str, Any]:
         return self._call("POST", f"/issues/{int(number)}/comments", {"body": text})
 
 
@@ -229,7 +229,7 @@ class GitLabClient:
             raise GitOpsError(f"{self.token_env} is not set: Kavach cannot open a merge request")
         return token
 
-    def _call(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         try:
             return request_json(method, f"{self.api}/projects/{self._id}{path}", body,
                                 {"PRIVATE-TOKEN": self.token()}, timeout=self.timeout)
@@ -237,29 +237,29 @@ class GitLabClient:
             raise GitOpsError(f"GitLab {method} {path}: {e}") from None
 
     @staticmethod
-    def _as_pull(mr: Dict[str, Any]) -> Dict[str, Any]:
+    def _as_pull(mr: dict[str, Any]) -> dict[str, Any]:
         state = mr.get("state", "")
         return {"number": mr.get("iid"), "html_url": mr.get("web_url", ""), "merged": state == "merged",
                 "merged_at": mr.get("merged_at"), "state": "open" if state == "opened" else state}
 
-    def open_pull(self, title: str, head: str, base: str, body: str) -> Dict[str, Any]:
+    def open_pull(self, title: str, head: str, base: str, body: str) -> dict[str, Any]:
         return self._as_pull(self._call("POST", "/merge_requests", {"source_branch": head, "target_branch": base,
                                                                      "title": title, "description": body}))
 
-    def pull(self, number: int) -> Dict[str, Any]:
+    def pull(self, number: int) -> dict[str, Any]:
         return self._as_pull(self._call("GET", f"/merge_requests/{int(number)}"))
 
-    def close_pull(self, number: int) -> Dict[str, Any]:
+    def close_pull(self, number: int) -> dict[str, Any]:
         return self._as_pull(self._call("PUT", f"/merge_requests/{int(number)}", {"state_event": "close"}))
 
-    def comment(self, number: int, text: str) -> Dict[str, Any]:
+    def comment(self, number: int, text: str) -> dict[str, Any]:
         return self._call("POST", f"/merge_requests/{int(number)}/notes", {"body": text})
 
 
 # ---------------------------------------------------------------- cluster
 class GitOpsCluster(ClusterPort):
-    def __init__(self, live: ClusterPort, config: GitOpsConfig, git: Optional[GitRepo] = None,
-                 github: Optional[GitHubClient] = None):
+    def __init__(self, live: ClusterPort, config: GitOpsConfig, git: GitRepo | None = None,
+                 github: GitHubClient | None = None):
         self.live = live
         self.config = config
         self.folder = _check_folder(config.folder)
@@ -272,9 +272,9 @@ class GitOpsCluster(ClusterPort):
                                   config.token_env if config.token_env != "GITHUB_TOKEN" else "GITLAB_TOKEN",
                                   config.timeout_s)
         self.github = github or GitHubClient(config.github_repo, config.github_api, config.token_env, config.timeout_s)
-        self.proposals: List[Dict[str, Any]] = []  # every pull request opened or closed, oldest first
+        self.proposals: list[dict[str, Any]] = []  # every pull request opened or closed, oldest first
         self.proposes_changes = True  # the controller: a real change is a proposal until a person merges it
-        self._open: Dict[Key, Dict[str, Any]] = {}  # object -> last Kavach change to it that is not undone
+        self._open: dict[Key, dict[str, Any]] = {}  # object -> last Kavach change to it that is not undone
         self._incident = ""
         self._lock = threading.Lock()
 
@@ -287,13 +287,13 @@ class GitOpsCluster(ClusterPort):
         return bool(getattr(self.live, "in_cluster", False))
 
     # ------------------------------------------------------- reads: live cluster
-    def resolve_ip(self, ip: str) -> Optional[PodInfo]:
+    def resolve_ip(self, ip: str) -> PodInfo | None:
         return self.live.resolve_ip(ip)
 
-    def pods(self, namespace: Optional[str] = None) -> List[PodInfo]:
+    def pods(self, namespace: str | None = None) -> list[PodInfo]:
         return self.live.pods(namespace)
 
-    def get(self, kind: str, name: str, namespace: str) -> Optional[Dict[str, Any]]:
+    def get(self, kind: str, name: str, namespace: str) -> dict[str, Any] | None:
         return self.live.get(kind, name, namespace)
 
     def resolve_service_ip(self, ip: str):
@@ -302,23 +302,23 @@ class GitOpsCluster(ClusterPort):
     def serves_traffic(self, pod: str, namespace: str) -> bool:
         return self.live.serves_traffic(pod, namespace)
 
-    def list_network_policies(self, namespace: Optional[str] = None) -> List[Dict[str, Any]]:
+    def list_network_policies(self, namespace: str | None = None) -> list[dict[str, Any]]:
         return self.live.list_network_policies(namespace)
 
-    def nodes(self) -> List[Dict[str, Any]]:
+    def nodes(self) -> list[dict[str, Any]]:
         return self.live.nodes()
 
-    def replica_sets(self, deployment: str, namespace: str) -> List[Dict[str, Any]]:
+    def replica_sets(self, deployment: str, namespace: str) -> list[dict[str, Any]]:
         return self.live.replica_sets(deployment, namespace)
 
-    def ingresses_for_service(self, service: str, namespace: str) -> List[str]:
+    def ingresses_for_service(self, service: str, namespace: str) -> list[str]:
         return self.live.ingresses_for_service(service, namespace)
 
-    def services_for_pod(self, pod: str, namespace: str) -> List[str]:
+    def services_for_pod(self, pod: str, namespace: str) -> list[str]:
         return self.live.services_for_pod(pod, namespace)
 
     # ------------------------------------------------------- writes: pull requests
-    def apply(self, obj: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
+    def apply(self, obj: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
         if dry_run:
             return self.live.apply(obj, dry_run=True)
         kind, meta = obj.get("kind", ""), obj.get("metadata") or {}
@@ -346,7 +346,7 @@ class GitOpsCluster(ClusterPort):
             self._open[key] = rec
             return _public(rec)
 
-    def patch(self, kind: str, name: str, namespace: str, patch: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
+    def patch(self, kind: str, name: str, namespace: str, patch: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
         if dry_run:
             return self.live.patch(kind, name, namespace, patch, dry_run=True)
         ns = namespace or ""
@@ -384,14 +384,14 @@ class GitOpsCluster(ClusterPort):
             rec = self._open.get(key)
             if rec and rec["action"] == "create":
                 self._undo(rec)
-                return None
+                return
             # Not proposed by this process (for example after a restart): remove the file if Kavach wrote it.
             base = self._start()
             current = self.git.read(base, path)
             if current is None:
                 log.warning("remove %s %s: no file %s in %s; nothing to remove in git",
                             kind, _where(ns, name), path, self.config.base_branch)
-                return None
+                return
             labels = ((yaml.safe_load(current) or {}).get("metadata") or {}).get("labels") or {}
             k, v = self.MANAGED_LABEL
             if labels.get(k) != v:
@@ -399,7 +399,7 @@ class GitOpsCluster(ClusterPort):
             self._propose(base, key=key, action="remove", path=path, incident=self._incident, content=None,
                           verb="remove", what=f"remove {kind} {_where(ns, name)}", undo_step=None,
                           note="\n\nKavach removes an object it created earlier.")
-            return None
+            return
 
     # ------------------------------------------------------------- internals
     def _path(self, kind: str, ns: str, name: str, suffix: str) -> str:
@@ -420,7 +420,7 @@ class GitOpsCluster(ClusterPort):
         self.github.token()  # fail before a branch is pushed
         return self.git.fetch(self.config.base_branch)
 
-    def _kustomization(self, base: str, files: Dict[str, Optional[str]]) -> Optional[str]:
+    def _kustomization(self, base: str, files: dict[str, str | None]) -> str | None:
         names = set(self.git.list_names(base, self.folder))
         for path, content in files.items():
             (names.add if content is not None else names.discard)(posixpath.basename(path))
@@ -429,7 +429,7 @@ class GitOpsCluster(ClusterPort):
         patches = sorted(n for n in names if n.endswith(".patch.yaml"))
         if not objects and not patches:
             return None
-        doc: Dict[str, Any] = {"apiVersion": "kustomize.config.k8s.io/v1beta1", "kind": "Kustomization",
+        doc: dict[str, Any] = {"apiVersion": "kustomize.config.k8s.io/v1beta1", "kind": "Kustomization",
                                "resources": list(self.config.kustomize_resources) + objects}
         if patches:
             doc["patches"] = [{"path": n} for n in patches]
@@ -443,11 +443,11 @@ class GitOpsCluster(ClusterPort):
                 return branch
         raise GitOpsError("could not find a free branch name")
 
-    def _propose(self, base: str, *, key: Key, action: str, path: str, incident: str, content: Optional[str],
-                 verb: str, what: str, undo_step: Optional[Dict[str, Any]], note: str = "",
-                 revert_of: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def _propose(self, base: str, *, key: Key, action: str, path: str, incident: str, content: str | None,
+                 verb: str, what: str, undo_step: dict[str, Any] | None, note: str = "",
+                 revert_of: dict[str, Any] | None = None) -> dict[str, Any]:
         previous = self.git.read(base, path)
-        files: Dict[str, Optional[str]] = {path: content}
+        files: dict[str, str | None] = {path: content}
         files[posixpath.join(self.folder, KUSTOMIZATION)] = self._kustomization(base, files)
         branch = self._new_branch(incident)
         if branch == self.config.base_branch or not branch.startswith("kavach/"):
@@ -471,7 +471,7 @@ class GitOpsCluster(ClusterPort):
         log.info("opened pull request %s for %s (%s)", rec["url"] or rec["number"], what, branch)
         return rec
 
-    def _undo(self, rec: Dict[str, Any]) -> Dict[str, Any]:
+    def _undo(self, rec: dict[str, Any]) -> dict[str, Any]:
         number = rec["number"]
         pr = self.github.pull(number)
         if pr.get("merged") or pr.get("merged_at"):
@@ -490,7 +490,7 @@ class GitOpsCluster(ClusterPort):
         self._open.pop(rec["key"], None)
         return out
 
-    def _revert(self, rec: Dict[str, Any]) -> Dict[str, Any]:
+    def _revert(self, rec: dict[str, Any]) -> dict[str, Any]:
         base = self._start()
         current = self.git.read(base, rec["path"])
         if current == rec["content"]:
@@ -523,7 +523,7 @@ def _where(ns: str, name: str) -> str:
     return f"{ns}/{name}" if ns else name
 
 
-def _clean(obj: Dict[str, Any]) -> Dict[str, Any]:
+def _clean(obj: dict[str, Any]) -> dict[str, Any]:
     """The object as a manifest: no status and no fields the API server fills in."""
     out = copy.deepcopy(obj or {})
     out.pop("status", None)
@@ -541,7 +541,7 @@ def _clean(obj: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def _compose(first: Dict[str, Any], then: Dict[str, Any]) -> Dict[str, Any]:
+def _compose(first: dict[str, Any], then: dict[str, Any]) -> dict[str, Any]:
     """Two merge patches as one. Unlike applying a patch, a null stays (it still deletes the key)."""
     out = copy.deepcopy(first) if isinstance(first, dict) else {}
     for k, v in then.items():
@@ -549,14 +549,14 @@ def _compose(first: Dict[str, Any], then: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def _patch_doc(api_version: str, kind: str, name: str, ns: str, body: Dict[str, Any]) -> Dict[str, Any]:
-    meta: Dict[str, Any] = {"name": name}
+def _patch_doc(api_version: str, kind: str, name: str, ns: str, body: dict[str, Any]) -> dict[str, Any]:
+    meta: dict[str, Any] = {"name": name}
     if ns:
         meta["namespace"] = ns
     return _compose({"apiVersion": api_version, "kind": kind, "metadata": meta}, body)
 
 
-def _patch_body(text: str) -> Dict[str, Any]:
+def _patch_body(text: str) -> dict[str, Any]:
     """The patch part of a patch file (without the fields that name the target)."""
     doc = yaml.safe_load(text) or {}
     doc.pop("apiVersion", None)
@@ -569,9 +569,9 @@ def _patch_body(text: str) -> Dict[str, Any]:
     return doc
 
 
-def _incident_in(patch: Dict[str, Any]) -> str:
+def _incident_in(patch: dict[str, Any]) -> str:
     """An incident id written into the patch itself (rollout_restart stamps one)."""
-    found: List[str] = []
+    found: list[str] = []
 
     def walk(node: Any) -> None:
         if isinstance(node, dict):
@@ -593,8 +593,8 @@ def _header(incident: str, what: str) -> str:
             f"# Incident: {incident or 'not given'}. To undo, revert the pull request that added this file.\n")
 
 
-def _pr_body(what: str, path: str, incident: str, undo_step: Optional[Dict[str, Any]], note: str,
-             revert_of: Optional[Dict[str, Any]]) -> str:
+def _pr_body(what: str, path: str, incident: str, undo_step: dict[str, Any] | None, note: str,
+             revert_of: dict[str, Any] | None) -> str:
     lines = []
     if revert_of is not None:
         lines += [f"Reverts #{revert_of['number']} ({revert_of['url'] or revert_of['branch']}).",
@@ -617,7 +617,7 @@ def _pr_body(what: str, path: str, incident: str, undo_step: Optional[Dict[str, 
     return body + "\n"
 
 
-def _public(rec: Dict[str, Any]) -> Dict[str, Any]:
+def _public(rec: dict[str, Any]) -> dict[str, Any]:
     kind, ns, name = rec["key"]
     return {"action": rec["action"], "url": rec["url"], "number": rec["number"], "branch": rec["branch"],
             "path": rec["path"], "incident": rec["incident"], "kind": kind, "namespace": ns, "name": name}
@@ -631,7 +631,7 @@ class OwnerRoutingCluster:
     Reads and server dry runs always go to the live cluster. `proposes_changes` tells the controller whether the LAST
     fix became a pull request (then there is nothing on the cluster to verify yet)."""
 
-    def __init__(self, live: ClusterPort, gitops: "GitOpsCluster"):
+    def __init__(self, live: ClusterPort, gitops: GitOpsCluster):
         self.live, self.gitops = live, gitops
         self.proposes_changes = False
         self._routed: set = set()  # (kind, namespace, name) changed through git
@@ -640,7 +640,7 @@ class OwnerRoutingCluster:
         return getattr(self.live, name)
 
     @property
-    def proposals(self) -> List[Dict[str, Any]]:
+    def proposals(self) -> list[dict[str, Any]]:
         return self.gitops.proposals
 
     def set_incident(self, incident_id: str) -> None:
@@ -652,7 +652,7 @@ class OwnerRoutingCluster:
 
         return owner(self.live.get(kind, name, namespace)) is not None
 
-    def apply(self, obj: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
+    def apply(self, obj: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
         meta = obj.get("metadata") or {}
         key = (obj.get("kind", ""), meta.get("namespace", "") or "", meta.get("name", ""))
         if not dry_run and self._owned(key[0], key[2], key[1]):
@@ -661,7 +661,7 @@ class OwnerRoutingCluster:
             return self.gitops.apply(obj)
         return self.live.apply(obj, dry_run=dry_run)
 
-    def patch(self, kind: str, name: str, namespace: str, patch: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
+    def patch(self, kind: str, name: str, namespace: str, patch: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
         if not dry_run and self._owned(kind, name, namespace):
             self.proposes_changes = True
             self._routed.add((kind, namespace or "", name))

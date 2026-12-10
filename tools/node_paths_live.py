@@ -119,7 +119,7 @@ def main() -> int:
         after = after or view()
     finally:
         print("delay removed:", netem(False) or "ok", flush=True)
-    names = {ip: name for ip, name in ((p.status.pod_ip, p.metadata.name) for p in reader.core.list_namespaced_pod(NS).items)}
+    names = {p.status.pod_ip: p.metadata.name for p in reader.core.list_namespaced_pod(NS).items}
     report = {"fault_in": list(SLOW), "before": before["problems"], "after": after["problems"], "seconds": round(time.time() - t0),
               "servers": {names.get(ip, ip): v for ip, v in hs.latency_now().items() if ip in names},
               "pairs": {f"{names.get(a, a)}->{names.get(b, b)}": ms for (a, b), ms in hs.pairs_now().items()

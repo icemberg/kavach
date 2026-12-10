@@ -69,7 +69,7 @@ class FakeLeaseClient(LeaseApi):
             return rec
 
 
-FAST = dict(lease_duration_s=0.6, renew_deadline_s=0.4, renew_period_s=0.1, retry_period_s=0.05)
+FAST = {"lease_duration_s": 0.6, "renew_deadline_s": 0.4, "renew_period_s": 0.1, "retry_period_s": 0.05}
 
 
 def elector(server, ident, **kw):

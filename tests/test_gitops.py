@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-
 from _fake_http import FakeHttp
+
 from kavach.adapters.gitops import GitOpsCluster, GitOpsConfig, GitOpsError
 from kavach.adapters.memory import InMemoryCluster
 from kavach.domain.models import RemedyPlan, Subject, SubjectKind
@@ -21,8 +21,7 @@ CATALOG = RemedyCatalog.default()
 
 
 def git(*args: str, cwd=None) -> str:
-    return subprocess.run(["git", *args], cwd=cwd, check=True, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE).stdout.decode("utf-8")
+    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True).stdout.decode("utf-8")
 
 
 def remote_git(remote: Path, *args: str) -> str:

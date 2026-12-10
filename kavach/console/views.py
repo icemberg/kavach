@@ -7,7 +7,7 @@ happened, and a receipt and the rail can never disagree.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from kavach.reporting import outcome
 
@@ -22,11 +22,11 @@ STEPS = (
 DONE, FAILED, SKIPPED, ACTIVE, WAITING = "done", "failed", "skipped", "active", "waiting"
 
 
-def _first(events: List[Dict[str, Any]], stage: str) -> Optional[Dict[str, Any]]:
+def _first(events: list[dict[str, Any]], stage: str) -> dict[str, Any] | None:
     return next((e for e in events if e["stage"] == stage), None)
 
 
-def incident_rail(events: List[Dict[str, Any]], waiting_for_approval: bool = False) -> List[Dict[str, Any]]:
+def incident_rail(events: list[dict[str, Any]], waiting_for_approval: bool = False) -> list[dict[str, Any]]:
     inc = _first(events, "incident") or {}
     d = inc.get("diagnosis", {})
     guards = _first(events, "guards")
@@ -37,7 +37,7 @@ def incident_rail(events: List[Dict[str, Any]], waiting_for_approval: bool = Fal
     rejected_plan = _first(events, "plan_rejected")
     handed_off = escalate is not None and execute is None
 
-    def step(key: str, state: str, ts: Optional[float] = None, detail: str = "") -> Dict[str, Any]:
+    def step(key: str, state: str, ts: float | None = None, detail: str = "") -> dict[str, Any]:
         return {"key": key, "label": dict(STEPS)[key], "state": state, "ts": ts, "detail": detail}
 
     rail = [step("detected", DONE if inc else WAITING, inc.get("ts"),
@@ -97,7 +97,7 @@ def incident_rail(events: List[Dict[str, Any]], waiting_for_approval: bool = Fal
     return rail
 
 
-def incident_row(iid: str, events: List[Dict[str, Any]], waiting_for: Optional[str] = None) -> Dict[str, Any]:
+def incident_row(iid: str, events: list[dict[str, Any]], waiting_for: str | None = None) -> dict[str, Any]:
     inc = _first(events, "incident") or {}
     d = inc.get("diagnosis", {})
     esc = _first(events, "escalate")

@@ -62,7 +62,7 @@ def metrics(y_true, y_pred, y_score=None) -> dict:
     y_true = np.asarray(y_true).astype(int)
     y_pred = np.asarray(y_pred).astype(int)
     out = {
-        "n": int(len(y_true)),
+        "n": len(y_true),
         "positives": int(y_true.sum()),
         "accuracy": round(float(accuracy_score(y_true, y_pred)), 4),
         "precision": round(float(precision_score(y_true, y_pred, zero_division=0)), 4),
@@ -214,7 +214,7 @@ def audit_rule_classifier() -> dict:
     out = AnomalyClassifier(df).classify_anomalies()
     counts = out["anomaly_type"].value_counts(dropna=False).to_dict()
     return {
-        "malicious_flows": int(len(df)),
+        "malicious_flows": len(df),
         "type_counts": {str(k): int(v) for k, v in counts.items()},
         "note": "protocol column is a string ('tcp'/'udp'/'icmp') but the rule compares to integer 1, so ICMPFlood can never fire.",
         "protocol_values": df["protocol"].astype(str).value_counts().head(5).to_dict(),
@@ -304,7 +304,7 @@ def audit_hybrid_gnn_lstm() -> dict:
                 probs = np.array(probs)
                 r.setdefault("_probs", {})[name] = (probs, y)
                 r[name] = metrics(y, probs > 0.5, probs)
-                r[name]["windows"] = int(len(y))
+                r[name]["windows"] = len(y)
                 r[name]["predicts_all_one_class"] = bool(len(set((probs > 0.5).astype(int))) == 1)
         except Exception as e:  # keep auditing other variants
             r["error"] = f"{type(e).__name__}: {e}"

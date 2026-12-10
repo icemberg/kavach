@@ -1,21 +1,17 @@
 """Run commands: the live loop, the offline replay, model checks and calibration."""
 from __future__ import annotations
 
-import argparse
 import collections
-
-import pandas as pd
 import json
-import re
-import subprocess
-import logging
 import os
-import sys
 import socket
+import subprocess
 import time
 from pathlib import Path
 
-from kavach.bootstrap import DATA, ROOT, Settings, build_approval_policy, build_controller, build_registry
+import pandas as pd
+
+from kavach.bootstrap import DATA, ROOT, Settings, build_controller, build_registry
 
 
 def cmd_models(args) -> int:
@@ -79,15 +75,19 @@ def cmd_replay(args) -> int:
 
 def cmd_live(args) -> int:
     """Run the loop against the live cluster (current kubectl context must be --context)."""
-    import subprocess
 
     from kavach.adapters.hubble import HubbleFlowSource
     from kavach.adapters.k8s_sources import (
-        KubernetesEventSource, KubernetesLogSource, KubernetesNodeSource, KubernetesPodSource, KubernetesResourceSource,
-        KubernetesServiceSource, KubernetesStorageSource,
+        KubernetesEventSource,
+        KubernetesLogSource,
+        KubernetesNodeSource,
+        KubernetesPodSource,
+        KubernetesResourceSource,
+        KubernetesServiceSource,
+        KubernetesStorageSource,
     )
     from kavach.adapters.kubernetes import KubernetesCluster
-    from kavach.adapters.memory import ConsoleApproval, JsonlAuditLog, StaticApproval
+    from kavach.adapters.memory import ConsoleApproval, StaticApproval
     from kavach.controller import Sources
 
     inside = bool(getattr(args, "in_cluster", False))
@@ -259,7 +259,7 @@ def _scheduled_redteam(settings, audit) -> None:
     baselines = _json.loads(base_path.read_text(encoding="utf-8")) if base_path.exists() else {}
     try:
         report = production_redteam(sie_mode=settings.sie, baselines=baselines).run()
-    except Exception as e:  # noqa: BLE001 - a failed red-team run leaves the gate closed (no fresh proof)
+    except Exception as e:
         audit.record("guard_health", {"error": str(e)[:200]})
         return
     GuardHealth(DATA / "guard_health.json").save(report, hard_examples=DATA / "redteam_hard_examples.jsonl")

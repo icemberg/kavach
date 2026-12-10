@@ -29,10 +29,10 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.adapters.hubble import HubbleFlowSource  # noqa: E402
-from kavach.adapters.kubernetes import KubernetesCluster  # noqa: E402
-from kavach.bootstrap import Settings, build_registry, wire_registry  # noqa: E402
-from kavach.detectors.base import FlowBatch  # noqa: E402
+from kavach.adapters.hubble import HubbleFlowSource
+from kavach.adapters.kubernetes import KubernetesCluster
+from kavach.bootstrap import Settings, build_registry, wire_registry
+from kavach.detectors.base import FlowBatch
 
 CTX, NS, TICK = "kavach", "shop", 15.0
 ATTACK_TICKS, GAP_TICKS, BENIGN_TICKS = 6, 4, 12

@@ -16,9 +16,7 @@ import json
 import shutil
 import subprocess
 import sys
-import wave
 from pathlib import Path
-from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 VID = ROOT / "docs" / "video"
@@ -245,7 +243,7 @@ def _seconds(path: Path) -> float:
                                 capture_output=True, text=True).stdout.strip())
 
 
-def _loudness(path: Path, start: float = 0.0, length: Optional[float] = None) -> float:
+def _loudness(path: Path, start: float = 0.0, length: float | None = None) -> float:
     cmd = ["ffmpeg", "-hide_banner", "-ss", f"{start:.2f}"] + (["-t", f"{length:.2f}"] if length else []) + \
           ["-i", str(path), "-vn", "-af", "ebur128=framelog=quiet", "-f", "null", "-"]
     err = subprocess.run(cmd, capture_output=True, text=True).stderr
@@ -312,7 +310,7 @@ def build() -> int:
         else:
             missing_voice.append(sid)
             src = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono"]
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *src, "-af", f"apad,atrim=end_sample={int(round(dur * 48000))}",
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *src, "-af", f"apad,atrim=end_sample={round(dur * 48000)}",
                         "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(scene_audio)], check=True)
         clips.append((video, scene_audio))
         starts.append((sid, t + VOICE_LEAD_S, dur - 0.6 - VOICE_LEAD_S))
@@ -320,7 +318,8 @@ def build() -> int:
         for w in words:  # captions of about 9 words
             line.append(w)
             if len(line) >= 9:
-                cues.append(" ".join(line)); line = []
+                cues.append(" ".join(line))
+                line = []
         if line:
             cues.append(" ".join(line))
         step = (dur - 0.6 - VOICE_LEAD_S) / max(1, len(cues))

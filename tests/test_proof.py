@@ -7,11 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+from test_controller import build, normal_traffic, scan
+
 from kavach.__main__ import main as kavach_main
 from kavach.proof import check_with_kavach
 from kavach.proof_verifier import sha256
-
-from test_controller import build, normal_traffic, scan
 
 FILES = {"policies_before.json", "policies_after.json", "flows.json", "claims.json", "netpol.py", "verify.py",
          "manifest.json"}
@@ -22,7 +22,7 @@ def _bundle(cluster, tmp_path):
     c, audit, _ = build(cluster, ticks)
     c.proof_dir = tmp_path / "proofs"
     assert c.tick().executed
-    entry = [e for e in audit.entries() if e["stage"] == "proof_bundle"][0]
+    entry = next(e for e in audit.entries() if e["stage"] == "proof_bundle")
     return Path(entry["path"]), entry
 
 
@@ -86,7 +86,7 @@ def test_the_audit_names_the_bundle_relative_to_the_run_folder(cluster, tmp_path
     audit.path = tmp_path / "audit.jsonl"  # as JsonlAuditLog has
     c.proof_dir = tmp_path / "proofs"
     c.tick()
-    entry = [e for e in audit.entries() if e["stage"] == "proof_bundle"][0]
+    entry = next(e for e in audit.entries() if e["stage"] == "proof_bundle")
     assert entry["path"] == f"proofs/{entry['incident']}" and entry["holds"]
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import copy
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from kavach.domain.models import ExecutionRecord, RemedyPlan, ResourceChange, Risk
 from kavach.ports import ClusterPort
@@ -27,7 +27,7 @@ class Remedy(ABC):
             raise RemedyError(f"{self.name}: missing params {missing}")
 
     @abstractmethod
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         """Pure: what this remedy would create/patch. Guards inspect this before anything runs."""
 
     # ---------------------------------------------------------------- command
@@ -56,10 +56,10 @@ class Remedy(ABC):
                 cluster.patch(step["kind"], step["name"], step["namespace"], step["patch"])
 
 
-def undo_steps(record: ExecutionRecord) -> List[Dict[str, Any]]:
+def undo_steps(record: ExecutionRecord) -> list[dict[str, Any]]:
     """The exact steps that reverse a record, newest change first. Used both to
     undo and to print the undo commands in the fix receipt (one source: DRY)."""
-    steps: List[Dict[str, Any]] = []
+    steps: list[dict[str, Any]] = []
     for c in reversed(record.changes):
         before = record.snapshot.get(_key(c))
         base = {"kind": c.kind, "name": c.name, "namespace": c.namespace}
@@ -70,7 +70,7 @@ def undo_steps(record: ExecutionRecord) -> List[Dict[str, Any]]:
     return steps
 
 
-def kubectl_command(step: Dict[str, Any]) -> str:
+def kubectl_command(step: dict[str, Any]) -> str:
     """Human-runnable equivalent of an undo step."""
     import json
 
@@ -86,12 +86,12 @@ def _key(c: ResourceChange) -> str:
     return f"{c.kind}/{c.namespace}/{c.name}"
 
 
-def inverse_merge_patch(before: Dict[str, Any], patch: Dict[str, Any]) -> Dict[str, Any]:
+def inverse_merge_patch(before: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
     """JSON-merge-patch that restores `before` for exactly the keys `patch` touched.
     Lists are replaced wholesale by merge patch, so the old list is restored whole."""
-    inverse: Dict[str, Any] = {}
+    inverse: dict[str, Any] = {}
     for k, v in patch.items():
-        old: Optional[Any] = before.get(k) if isinstance(before, dict) else None
+        old: Any | None = before.get(k) if isinstance(before, dict) else None
         if isinstance(v, dict) and isinstance(old, dict):
             inverse[k] = inverse_merge_patch(old, v)
         else:
@@ -99,7 +99,7 @@ def inverse_merge_patch(before: Dict[str, Any], patch: Dict[str, Any]) -> Dict[s
     return inverse
 
 
-def managed_metadata(name: str, namespace: str, incident_id: str) -> Dict[str, Any]:
+def managed_metadata(name: str, namespace: str, incident_id: str) -> dict[str, Any]:
     key, value = ClusterPort.MANAGED_LABEL
     return {
         "name": name,

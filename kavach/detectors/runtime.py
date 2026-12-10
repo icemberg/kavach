@@ -23,7 +23,7 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Sequence
 
 from kavach.detectors.base import Detector
 from kavach.domain.models import Domain, Signal, Subject, SubjectKind
@@ -61,7 +61,7 @@ class RuntimeBatch:
     events: Sequence[RuntimeEvent]
 
 
-def parse(line: str) -> Optional[RuntimeEvent]:
+def parse(line: str) -> RuntimeEvent | None:
     """One Tetragon JSON event -> RuntimeEvent (None for events without a pod or of another type)."""
     try:
         e = json.loads(line)
@@ -93,10 +93,10 @@ def parse(line: str) -> Optional[RuntimeEvent]:
 class TetragonSource:
     """Reads Tetragon's JSON events with `kubectl logs` (the export-stdout container of its DaemonSet)."""
 
-    def __init__(self, namespace: str = "kube-system", context: Optional[str] = None, since: str = "30s"):
+    def __init__(self, namespace: str = "kube-system", context: str | None = None, since: str = "30s"):
         self.namespace, self.context, self.since = namespace, context, since
 
-    def poll(self) -> List[RuntimeEvent]:
+    def poll(self) -> list[RuntimeEvent]:
         cmd = ["kubectl"] + (["--context", self.context] if self.context else []) + [
             "-n", self.namespace, "logs", "ds/tetragon", "-c", "export-stdout", f"--since={self.since}"]
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
@@ -110,7 +110,7 @@ def _foreign(ev: RuntimeEvent, name: str) -> bool:
     return (not ev.in_init_tree or name in SHELL_TOOLS) and name != own
 
 
-def classify(ev: RuntimeEvent) -> Optional[str]:
+def classify(ev: RuntimeEvent) -> str | None:
     name = ev.binary.rsplit("/", 1)[-1]
     args = ev.arguments
     if ev.kind == "file":
@@ -140,8 +140,8 @@ class RuntimeSensorDetector(Detector):
     def _load(self) -> None:
         pass
 
-    def _detect(self, batch: RuntimeBatch) -> List[Signal]:
-        out: Dict[tuple, Signal] = {}
+    def _detect(self, batch: RuntimeBatch) -> list[Signal]:
+        out: dict[tuple, Signal] = {}
         for ev in batch.events:
             label = classify(ev)
             if label is None:

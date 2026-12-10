@@ -3,7 +3,6 @@ Used for offline demos and for measuring the agent end to end on real data."""
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List, Optional
 
 import pandas as pd
 
@@ -16,8 +15,8 @@ class CsvFlowReplay(FlowSource):
     """AssureMOSS/Packetbeat CSV, replayed in timestamp order; each poll returns
     the next `seconds_per_tick` seconds of recorded traffic."""
 
-    def __init__(self, path: Path, seconds_per_tick: float = 60.0, limit_rows: Optional[int] = None,
-                 start_at: Optional[str] = None, end_at: Optional[str] = None):
+    def __init__(self, path: Path, seconds_per_tick: float = 60.0, limit_rows: int | None = None,
+                 start_at: str | None = None, end_at: str | None = None):
         """Reads in chunks and keeps only rows in [start_at, end_at), so a short
         window of a large capture needs little memory."""
         with open(path, encoding="utf-8", errors="ignore") as fh:
@@ -39,7 +38,7 @@ class CsvFlowReplay(FlowSource):
         self._step = seconds_per_tick
         self._cursor = self._df["_ts"].iloc[0] if len(self._df) else None
 
-    def poll(self) -> List[FlowRecord]:
+    def poll(self) -> list[FlowRecord]:
         if self._cursor is None:
             return []
         end = self._cursor + pd.Timedelta(seconds=self._step)
@@ -73,7 +72,7 @@ class CsvPodReplay(PodSource):
     def frame(self) -> pd.DataFrame:
         return self._df
 
-    def poll(self) -> List[PodSample]:
+    def poll(self) -> list[PodSample]:
         chunk = self._df.iloc[self._i:self._i + self._n]
         self._i += self._n
         return [
@@ -91,7 +90,7 @@ class CsvResourceReplay(ResourceSource):
         self._df = pd.read_csv(path)
         self._i, self._n = 0, rows_per_tick
 
-    def poll(self) -> List[ResourceSample]:
+    def poll(self) -> list[ResourceSample]:
         chunk = self._df.iloc[self._i:self._i + self._n]
         start = self._i
         self._i += self._n

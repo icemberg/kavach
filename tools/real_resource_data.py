@@ -30,9 +30,9 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import pandas as pd  # noqa: E402
+import pandas as pd
 
-from kavach.detectors import features as F  # noqa: E402
+from kavach.detectors import features as F
 
 NS, CTX, TICK = "realdata", "kavach", 15.0
 STRESS, BUSYBOX = "polinux/stress:1.0.4", "busybox:1.36"

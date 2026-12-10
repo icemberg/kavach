@@ -25,14 +25,14 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import joblib  # noqa: E402
-import numpy as np  # noqa: E402
-from sklearn.feature_extraction.text import TfidfVectorizer  # noqa: E402
-from sklearn.linear_model import LogisticRegression  # noqa: E402
-from sklearn.pipeline import FeatureUnion  # noqa: E402
+import joblib
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import FeatureUnion
 
-from kavach.safety.conformance import mask  # noqa: E402
-from kavach.safety.normalize import normalize  # noqa: E402
+from kavach.safety.conformance import mask
+from kavach.safety.normalize import normalize
 
 BENCH = ROOT / "data" / "benchmarks"
 MODELS = ROOT / "models"
@@ -125,7 +125,7 @@ def select() -> int:
     nopub = [i for i, r in enumerate(corpus) if r["source"] != "public"]
     # round-1 model as the baseline
     from kavach.safety.injection import InjectionScreen
-    r1 = InjectionScreen.load(MODELS, embed=lambda ts: client.encode_many(ts))
+    r1 = InjectionScreen.load(MODELS, embed=client.encode_many)
     p1 = np.array([r1.probability(t) for t in vx])
     (bt, bc, bf), (wt, wc, wf) = thresholds(p1, vy)
     rows.append({"name": "previous model (baseline)", "block": [bt, bc, bf], "warn": [wt, wc, wf], "baseline": True})
@@ -167,7 +167,7 @@ def test() -> int:
     from kavach.safety.injection import InjectionScreen
 
     client = sie()
-    scr = InjectionScreen.load(MODELS, embed=lambda ts: client.encode_many(ts))
+    scr = InjectionScreen.load(MODELS, embed=client.encode_many)
     test = load(TEST)
     y = np.array([r["label"] == "injection" for r in test], dtype=int)
     levels = [scr.assess(r["text"])[0] for r in test]

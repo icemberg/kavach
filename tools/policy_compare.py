@@ -17,9 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.__main__ import _twin_from_flows  # noqa: E402
-from kavach.adapters.replay import CsvFlowReplay  # noqa: E402
-from kavach.detectors.features import FLOW_COLUMNS as C  # noqa: E402
+from kavach.__main__ import _twin_from_flows
+from kavach.adapters.replay import CsvFlowReplay
+from kavach.detectors.features import FLOW_COLUMNS as C
 
 ML = {"flow_ann", "flow_random_forest", "flow_isolation_forest", "traffic_gnn_lstm"}
 POLICIES = {

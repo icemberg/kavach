@@ -9,7 +9,7 @@ against a kind cluster before enabling `enforce` mode.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from kavach.ports import ClusterPort, PodInfo
 
@@ -40,14 +40,14 @@ class KubernetesCluster(ClusterPort):
             raise ValueError(f"Kavach does not manage kind {kind}")
         return self._dyn.resources.get(api_version=_API_VERSION[kind], kind=kind)
 
-    def resolve_ip(self, ip: str) -> Optional[PodInfo]:
+    def resolve_ip(self, ip: str) -> PodInfo | None:
         items = self._api("Pod").get(field_selector=f"status.podIP={ip}").items
         return _pod_info(items[0]) if items else None
 
-    def pods(self, namespace: Optional[str] = None) -> List[PodInfo]:
+    def pods(self, namespace: str | None = None) -> list[PodInfo]:
         return [_pod_info(p) for p in self._api("Pod").get(namespace=namespace).items]
 
-    def get(self, kind: str, name: str, namespace: str) -> Optional[Dict[str, Any]]:
+    def get(self, kind: str, name: str, namespace: str) -> dict[str, Any] | None:
         from kubernetes.dynamic.exceptions import NotFoundError
 
         try:
@@ -55,14 +55,14 @@ class KubernetesCluster(ClusterPort):
         except NotFoundError:
             return None
 
-    def apply(self, obj: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
+    def apply(self, obj: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
         k, v = self.MANAGED_LABEL
         obj = {**obj, "metadata": {**obj["metadata"], "labels": {**obj["metadata"].get("labels", {}), k: v}}}
         return self._api(obj["kind"]).server_side_apply(
             body=obj, namespace=obj["metadata"]["namespace"], field_manager=self._fm,
             dry_run="All" if dry_run else None).to_dict()
 
-    def patch(self, kind: str, name: str, namespace: str, patch: Dict[str, Any], dry_run: bool = False) -> Dict[str, Any]:
+    def patch(self, kind: str, name: str, namespace: str, patch: dict[str, Any], dry_run: bool = False) -> dict[str, Any]:
         return self._api(kind).patch(
             name=name, namespace=namespace or None, body=patch, content_type="application/merge-patch+json",
             dry_run="All" if dry_run else None).to_dict()
@@ -88,17 +88,17 @@ class KubernetesCluster(ClusterPort):
                 return True
         return False
 
-    def list_network_policies(self, namespace: Optional[str] = None) -> List[Dict[str, Any]]:
+    def list_network_policies(self, namespace: str | None = None) -> list[dict[str, Any]]:
         return [p.to_dict() for p in self._api("NetworkPolicy").get(namespace=namespace).items]
 
-    def nodes(self) -> List[Dict[str, Any]]:
+    def nodes(self) -> list[dict[str, Any]]:
         return [n.to_dict() for n in self._api("Node").get().items]
 
-    def replica_sets(self, deployment: str, namespace: str) -> List[Dict[str, Any]]:
+    def replica_sets(self, deployment: str, namespace: str) -> list[dict[str, Any]]:
         return [r.to_dict() for r in self._api("ReplicaSet").get(namespace=namespace).items
                 if any(o.kind == "Deployment" and o.name == deployment for o in (r.metadata.ownerReferences or []))]
 
-    def services_for_pod(self, pod: str, namespace: str) -> List[str]:
+    def services_for_pod(self, pod: str, namespace: str) -> list[str]:
         p = self.get("Pod", pod, namespace)
         if p is None:
             return []
@@ -106,7 +106,7 @@ class KubernetesCluster(ClusterPort):
         return sorted(svc.metadata.name for svc in self._api("Service").get(namespace=namespace).items
                       if dict(svc.spec.selector or {}) and all(labels.get(k) == v for k, v in dict(svc.spec.selector).items()))
 
-    def ingresses_for_service(self, service: str, namespace: str) -> List[str]:
+    def ingresses_for_service(self, service: str, namespace: str) -> list[str]:
         from kavach.adapters.memory import _ingress_services
 
         return sorted(i.metadata.name for i in self._api("Ingress").get(namespace=namespace).items

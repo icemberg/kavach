@@ -14,7 +14,6 @@ connectivity_baseline BASELINE   learns which (client, destination port) connect
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from typing import Deque, Dict, List, Tuple
 
 from kavach.detectors.base import ConnectivityBatch, Detector, NodeBatch, StorageBatch
 from kavach.domain.models import Domain, Signal, StorageSample, Subject, SubjectKind
@@ -34,7 +33,7 @@ class NodeConditionDetector(Detector):
     def _load(self) -> None:
         pass
 
-    def _detect(self, batch: NodeBatch) -> List[Signal]:
+    def _detect(self, batch: NodeBatch) -> list[Signal]:
         out = []
         for n in batch.nodes:
             problems = [c for c in PRESSURE if n.conditions.get(c) == "True"]
@@ -56,8 +55,8 @@ class DiskForecastDetector(Detector):
     def __init__(self, repo, full_at: float = 0.9, horizon_s: float = 900.0, history: int = 8, min_points: int = 3):
         super().__init__(repo)
         self.full_at, self.horizon_s, self.min_points = full_at, horizon_s, min_points
-        self._hist: Dict[str, Deque[Tuple[float, float]]] = defaultdict(lambda: deque(maxlen=history))
-        self._first_limit: Dict[Tuple[str, str], float] = {}  # (namespace, workload) -> first limit seen
+        self._hist: dict[str, deque[tuple[float, float]]] = defaultdict(lambda: deque(maxlen=history))
+        self._first_limit: dict[tuple[str, str], float] = {}  # (namespace, workload) -> first limit seen
 
     def _load(self) -> None:
         pass
@@ -71,7 +70,7 @@ class DiskForecastDetector(Detector):
         den = sum((t - mt) ** 2 for t, _ in points)
         return sum((t - mt) * (u - mu) for t, u in points) / den if den else 0.0
 
-    def _detect(self, batch: StorageBatch) -> List[Signal]:
+    def _detect(self, batch: StorageBatch) -> list[Signal]:
         out = []
         for s in batch.samples:
             if s.limit_bytes <= 0:
@@ -116,17 +115,17 @@ class ConnectivityDetector(Detector):
         super().__init__(repo)
         self.memory_ticks, self.min_drops = memory_ticks, min_drops
         self._tick = 0
-        self._last_ok: Dict[Tuple[str, int], int] = {}  # (client ip, dst port) -> tick it last worked
+        self._last_ok: dict[tuple[str, int], int] = {}  # (client ip, dst port) -> tick it last worked
 
     def _load(self) -> None:
         pass
 
-    def _detect(self, batch: ConnectivityBatch) -> List[Signal]:
+    def _detect(self, batch: ConnectivityBatch) -> list[Signal]:
         self._tick += 1
         for f in batch.flows:
             self._last_ok[(f.src_ip, int(f.dst_port))] = self._tick
-        drops: Dict[Tuple[str, int], int] = defaultdict(int)
-        targets: Dict[Tuple[str, int], set] = defaultdict(set)
+        drops: dict[tuple[str, int], int] = defaultdict(int)
+        targets: dict[tuple[str, int], set] = defaultdict(set)
         for (src, _sp, dst, dport, _proto), n in batch.dropped.items():
             drops[(src, int(dport))] += n
             targets[(src, int(dport))].add(dst)

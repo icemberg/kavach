@@ -9,20 +9,30 @@ Both read the API once per tick per namespace (no per-pod calls).
 """
 from __future__ import annotations
 
+import logging
 import re
-
 import time
 from collections import defaultdict
 from datetime import timezone
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Sequence
 
-from kavach.domain.models import EventSample, LogSample, NodeSample, PodSample, ResourceSample, ServiceSample, StorageSample
+from kavach.domain.models import (
+    EventSample,
+    LogSample,
+    NodeSample,
+    PodSample,
+    ResourceSample,
+    ServiceSample,
+    StorageSample,
+)
 from kavach.ports import EventSource, LogSource, NodeSource, PodSource, ResourceSource, ServiceSource, StorageSource
+
+log = logging.getLogger(__name__)
 
 _MEM = {"Ki": 1 / 1024, "Mi": 1.0, "Gi": 1024.0, "Ti": 1024.0 ** 2, "K": 1e3 / 2**20, "M": 1e6 / 2**20, "G": 1e9 / 2**20}
 
 
-def cpu_cores(q: Optional[str]) -> float:
+def cpu_cores(q: str | None) -> float:
     if not q:
         return 0.0
     q = str(q)
@@ -35,7 +45,7 @@ def cpu_cores(q: Optional[str]) -> float:
     return float(q)
 
 
-def memory_mib(q: Optional[str]) -> float:
+def memory_mib(q: str | None) -> float:
     if not q:
         return 0.0
     q = str(q)
@@ -45,11 +55,11 @@ def memory_mib(q: Optional[str]) -> float:
     return float(q) / 2**20  # plain bytes
 
 
-def pod_usage(custom, ns: str) -> Dict[str, Tuple[float, float]]:
+def pod_usage(custom, ns: str) -> dict[str, tuple[float, float]]:
     """pod -> (cpu cores, memory MiB) summed over containers; {} if metrics-server is absent."""
     try:
         items = custom.list_namespaced_custom_object("metrics.k8s.io", "v1beta1", ns, "pods")["items"]
-    except Exception:  # noqa: BLE001 - metrics-server not installed / not ready yet
+    except Exception:
         return {}
     return {
         it["metadata"]["name"]: (
@@ -60,9 +70,9 @@ def pod_usage(custom, ns: str) -> Dict[str, Tuple[float, float]]:
     }
 
 
-def warning_event_texts(events, cutoff: float) -> Dict[str, List[str]]:
+def warning_event_texts(events, cutoff: float) -> dict[str, list[str]]:
     """pod -> Warning event texts newer than `cutoff` (free text: SIE extract reads these)."""
-    out: Dict[str, List[str]] = defaultdict(list)
+    out: dict[str, list[str]] = defaultdict(list)
     for ev in events:
         if ev.type != "Warning" or ev.involved_object.kind != "Pod":
             continue
@@ -91,11 +101,11 @@ class _KubeReader:
     def events(self, ns: str):
         return self.core.list_namespaced_event(ns).items
 
-    def usage(self, ns: str) -> Dict[str, Tuple[float, float]]:
+    def usage(self, ns: str) -> dict[str, tuple[float, float]]:
         """pod -> (cpu cores, memory MiB) summed over containers; {} if metrics-server is absent."""
         return pod_usage(self.custom, ns)
 
-    def warning_events(self, ns: str) -> Dict[str, List[str]]:
+    def warning_events(self, ns: str) -> dict[str, list[str]]:
         """pod -> recent Warning event texts (free text: SIE extract reads these)."""
         cutoff = time.time() - self.event_window_s
         return warning_event_texts(self.events(ns), cutoff)
@@ -117,7 +127,7 @@ def _workload(pod) -> str:
     return owners[0].name if owners else pod.metadata.name
 
 
-def _status_and_termination(pod) -> Tuple[str, int, List[str]]:
+def _status_and_termination(pod) -> tuple[str, int, list[str]]:
     statuses = pod.status.container_statuses or []
     restarts = sum(s.restart_count for s in statuses)
     status, texts = pod.status.phase or "Unknown", []
@@ -131,10 +141,10 @@ def _status_and_termination(pod) -> Tuple[str, int, List[str]]:
     return status, restarts, texts
 
 
-def pod_samples(ns: str, pods, usage: Dict[str, Tuple[float, float]], events: Dict[str, List[str]],
-                now: float) -> List[PodSample]:
+def pod_samples(ns: str, pods, usage: dict[str, tuple[float, float]], events: dict[str, list[str]],
+                now: float) -> list[PodSample]:
     """PodSamples of one namespace from pod objects, metrics and Warning texts (shared with the watch cache)."""
-    out: List[PodSample] = []
+    out: list[PodSample] = []
     for pod in pods:
         name = pod.metadata.name
         status, restarts, termination = _status_and_termination(pod)
@@ -153,9 +163,9 @@ class KubernetesPodSource(PodSource):
     def __init__(self, namespaces: Sequence[str], in_cluster: bool = False):
         self.k = _KubeReader(namespaces, in_cluster)
 
-    def poll(self) -> List[PodSample]:
+    def poll(self) -> list[PodSample]:
         now = time.time()
-        out: List[PodSample] = []
+        out: list[PodSample] = []
         for ns in self.k.namespaces:
             usage, events = self.k.usage(ns), self.k.warning_events(ns)
             out += pod_samples(ns, self.k.pods(ns), usage, events, now)
@@ -166,13 +176,13 @@ class KubernetesResourceSource(ResourceSource):
     def __init__(self, namespaces: Sequence[str], in_cluster: bool = False):
         self.k = _KubeReader(namespaces, in_cluster)
 
-    def _rss(self) -> Tuple[Dict[Tuple[str, str], float], Dict[Tuple[str, str], float]]:
+    def _rss(self) -> tuple[dict[tuple[str, str], float], dict[tuple[str, str], float]]:
         """(namespace, pod) -> anonymous memory in MiB, and -> the kubelet's pod working set in MiB (-2: no stats
         yet), from the kubelet summary; empty if it cannot be read."""
         import json as _json
 
-        out: Dict[Tuple[str, str], float] = {}
-        ws: Dict[Tuple[str, str], float] = {}
+        out: dict[tuple[str, str], float] = {}
+        ws: dict[tuple[str, str], float] = {}
         try:
             for node in self.k.core.list_node().items:
                 resp = self.k.core.connect_get_node_proxy_with_path(node.metadata.name, "stats/summary",
@@ -188,13 +198,13 @@ class KubernetesResourceSource(ResourceSource):
                     mem = p.get("memory") or {}
                     ws[key] = mem["workingSetBytes"] / 2**20 if mem.get("usageBytes") and \
                         mem.get("workingSetBytes") is not None else -2.0
-        except Exception:  # noqa: BLE001 - without it, the working set is used, as before
+        except Exception:
             return {}, {}
         return out, ws
 
-    def poll(self) -> List[ResourceSample]:
+    def poll(self) -> list[ResourceSample]:
         now = time.time()
-        out: List[ResourceSample] = []
+        out: list[ResourceSample] = []
         rss, kws = self._rss()
         for ns in self.k.namespaces:
             usage = self.k.usage(ns)
@@ -224,7 +234,7 @@ class KubernetesNodeSource(NodeSource):
         (config.load_incluster_config if in_cluster else config.load_kube_config)()
         self.core = client.CoreV1Api()
 
-    def poll(self) -> List[NodeSample]:
+    def poll(self) -> list[NodeSample]:
         now = time.time()
         out = []
         for n in self.core.list_node().items:
@@ -251,7 +261,7 @@ class KubernetesStorageSource(StorageSource):
     def __init__(self, namespaces: Sequence[str], in_cluster: bool = False):
         self.k = _KubeReader(namespaces, in_cluster)
 
-    def poll(self) -> List[StorageSample]:
+    def poll(self) -> list[StorageSample]:
         import json as _json
 
         now = time.time()
@@ -261,7 +271,7 @@ class KubernetesStorageSource(StorageSource):
                 lim = sum(memory_mib((c.resources.limits or {}).get("ephemeral-storage")) for c in pod.spec.containers)
                 limits[(ns, pod.metadata.name)] = lim * 2**20
                 workloads[(ns, pod.metadata.name)] = _workload(pod)
-        out: List[StorageSample] = []
+        out: list[StorageSample] = []
         for node in self.k.core.list_node().items:
             # _preload_content=False: the client otherwise returns str(dict) (single quotes), not JSON
             resp = self.k.core.connect_get_node_proxy_with_path(node.metadata.name, "stats/summary",
@@ -288,9 +298,9 @@ def _event_ts(ev) -> float:
     return ts.timestamp() if ts is not None else 0.0
 
 
-def event_samples(ns: str, pods, events) -> List[EventSample]:
+def event_samples(ns: str, pods, events) -> list[EventSample]:
     """EventSamples of one namespace from pod and event objects (shared with the watch cache)."""
-    out: List[EventSample] = []
+    out: list[EventSample] = []
     pod_workload = {p.metadata.name: _workload(p) for p in pods}
     for ev in events:
         obj = ev.involved_object
@@ -312,8 +322,8 @@ class KubernetesEventSource(EventSource):
     def __init__(self, namespaces: Sequence[str], in_cluster: bool = False):
         self.k = _KubeReader(namespaces, in_cluster)
 
-    def poll(self) -> List[EventSample]:
-        out: List[EventSample] = []
+    def poll(self) -> list[EventSample]:
+        out: list[EventSample] = []
         for ns in self.k.namespaces:
             pods = self.k.pods(ns)
             out += event_samples(ns, pods, self.k.events(ns))
@@ -325,12 +335,12 @@ class KubernetesServiceSource(ServiceSource):
     always watched too: without a ready DNS pod every Service lookup in the cluster fails."""
 
     def __init__(self, namespaces: Sequence[str], in_cluster: bool = False,
-                 always: Sequence[Tuple[str, str]] = (("kube-system", "kube-dns"),)):
+                 always: Sequence[tuple[str, str]] = (("kube-system", "kube-dns"),)):
         self.k = _KubeReader(namespaces, in_cluster)
         self.always = list(always)
 
-    def poll(self) -> List[ServiceSample]:
-        out: List[ServiceSample] = []
+    def poll(self) -> list[ServiceSample]:
+        out: list[ServiceSample] = []
         extra = {ns for ns, _ in self.always if ns not in self.k.namespaces}
         for ns in list(self.k.namespaces) + sorted(extra):
             only = {name for n, name in self.always if n == ns} if ns in extra else None
@@ -356,23 +366,24 @@ class KubernetesLogSource(LogSource):
         self.limit_bytes, self.first_window_s = limit_bytes, first_window_s
         self._last = 0.0
 
-    def poll(self) -> List[LogSample]:
+    def poll(self) -> list[LogSample]:
         from kavach.detectors.service import count_errors
 
         now = time.time()
         since = self.first_window_s if not self._last else max(1, int(now - self._last) + 1)
         self._last = now
-        out: List[LogSample] = []
+        out: list[LogSample] = []
         for ns in self.k.namespaces:
             for pod in self.k.pods(ns):
                 if (pod.status.phase or "") != "Running":
                     continue
-                lines: List[str] = []
+                lines: list[str] = []
                 for c in pod.spec.containers:
                     try:
                         text = self.k.core.read_namespaced_pod_log(pod.metadata.name, ns, container=c.name,
                                                                    since_seconds=since, limit_bytes=self.limit_bytes)
-                    except Exception:  # noqa: BLE001 - a container that just restarted has no log yet
+                    except Exception:
+                        log.debug("ignored a failed best-effort step", exc_info=True)
                         continue
                     lines += [l for l in (text or "").splitlines() if l.strip()]
                 errors, fatal, examples = count_errors(lines)

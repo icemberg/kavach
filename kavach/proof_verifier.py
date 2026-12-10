@@ -92,7 +92,7 @@ def report(out: Dict[str, Any], bundle: Path) -> str:
 def main() -> int:
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))  # the bundle's own netpol.py, next to this file
-    import netpol  # noqa: E402
+    import netpol
 
     bundle = Path(sys.argv[1]) if len(sys.argv) > 1 else here
     out = check(bundle, netpol)

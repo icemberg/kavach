@@ -18,14 +18,17 @@ Packetbeat training captures.
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
 import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Sequence, Tuple
 
 from kavach.domain.models import FlowRecord, HandshakeStat, PacketSample
 from kavach.ports import FlowSource
+
+log = logging.getLogger(__name__)
 
 Key = Tuple[str, int, str, int, str]
 
@@ -39,10 +42,10 @@ def _parse_time(t: str) -> float:
     return datetime.fromisoformat(t).replace(tzinfo=timezone.utc).timestamp()
 
 
-def parse_events(lines: Sequence[str], own: Optional[set] = None):
+def parse_events(lines: Sequence[str], own: set | None = None):
     """-> (forwarded {key: (count, last_ts)}, dropped Counter{key}). If `own` is given, the keys of
     drops that a kavach-* policy caused are added to it (only when Hubble names the policy)."""
-    fwd: Dict[Key, List[float]] = {}
+    fwd: dict[Key, list[float]] = {}
     dropped: Counter = Counter()
     for line in lines:
         if not line.startswith("{"):
@@ -68,7 +71,7 @@ def parse_events(lines: Sequence[str], own: Optional[set] = None):
     return fwd, dropped
 
 
-def parse_handshakes(lines: Sequence[str], settle_s: float = 1.0) -> List[HandshakeStat]:
+def parse_handshakes(lines: Sequence[str], settle_s: float = 1.0) -> list[HandshakeStat]:
     """TCP connection attempts per (client, server, port) from Hubble TCP flags.
 
     One packet can appear at several observation points, so attempts are DISTINCT client ports:
@@ -76,8 +79,8 @@ def parse_handshakes(lines: Sequence[str], settle_s: float = 1.0) -> List[Handsh
     server refuses it. Attempts dropped by policy are left out (the connectivity detector counts
     drops). Attempts younger than `settle_s` before the newest event are left out: their answer may
     come in the next poll. RTT = first SYN+ACK time - first SYN time of the same attempt."""
-    syn: Dict[Tuple[str, int, str, int], float] = {}
-    synack: Dict[Tuple[str, int, str, int], float] = {}
+    syn: dict[tuple[str, int, str, int], float] = {}
+    synack: dict[tuple[str, int, str, int], float] = {}
     rst: set = set()
     dropped: set = set()
     newest = 0.0
@@ -103,7 +106,7 @@ def parse_handshakes(lines: Sequence[str], settle_s: float = 1.0) -> List[Handsh
             synack[key] = min(synack.get(key, ts), ts)
         elif flags.get("RST"):
             rst.add((dst, dp, src, sp))  # from the server to the client
-    agg: Dict[Tuple[str, str, int], List] = {}
+    agg: dict[tuple[str, str, int], list] = {}
     for key, t0 in syn.items():
         if key in dropped or (newest and t0 > newest - settle_s and key not in synack and key not in rst):
             continue
@@ -119,7 +122,7 @@ def parse_handshakes(lines: Sequence[str], settle_s: float = 1.0) -> List[Handsh
     return [HandshakeStat(c, srv, dport, n, ok, refused, tuple(rtts)) for (c, srv, dport), (n, ok, refused, rtts) in agg.items()]
 
 
-def _denied_by_kavach(flow: Dict) -> bool:
+def _denied_by_kavach(flow: dict) -> bool:
     """Cilium versions that report which policy denied a flow (ingress_denied_by / egress_denied_by)
     let Kavach recognise drops caused by its own quarantine exactly. Cilium 1.16.5 (measured on the
     demo cluster) does not report these fields; then the controller's grace period applies."""
@@ -137,7 +140,7 @@ LXC_COUNTERS = ("for d in /sys/class/net/lxc*; do n=${d##*/}; [ \"$n\" = lxc_hea
                 "$d/statistics/tx_bytes); done")
 
 
-def parse_lxc_counters(text: str, endpoints: Dict[str, Tuple[str, str, str]], ts: float) -> List[PacketSample]:
+def parse_lxc_counters(text: str, endpoints: dict[str, tuple[str, str, str]], ts: float) -> list[PacketSample]:
     """`endpoints`: interface -> (pod ip, namespace, pod). The host side of a veth receives what the pod
     sends, so host rx = pod sent and host tx = pod received."""
     out = []
@@ -154,7 +157,7 @@ def parse_lxc_counters(text: str, endpoints: Dict[str, Tuple[str, str, str]], ts
     return out
 
 
-def parse_endpoints(doc: str) -> Dict[str, Tuple[str, str, str]]:
+def parse_endpoints(doc: str) -> dict[str, tuple[str, str, str]]:
     """`cilium-dbg endpoint list -o json` -> interface -> (ip, namespace, pod)."""
     out = {}
     for e in json.loads(doc or "[]"):
@@ -171,35 +174,35 @@ def parse_endpoints(doc: str) -> Dict[str, Tuple[str, str, str]]:
 
 
 class HubbleFlowSource(FlowSource):
-    def __init__(self, namespaces: Sequence[str], context: Optional[str] = None, max_events: int = 20000,
-                 since: Optional[str] = None, max_window_s: Optional[float] = 60.0):
+    def __init__(self, namespaces: Sequence[str], context: str | None = None, max_events: int = 20000,
+                 since: str | None = None, max_window_s: float | None = 60.0):
         """`since`: how far back the FIRST poll reads, e.g. "10m" (Hubble duration).
         `max_window_s`: no poll reads further back than this (default 4 polls of 15 s). After a stall (a slow API
         call, a new leader, a pause) the batch would otherwise hold minutes of normal traffic, and every detector
         that counts per poll would see a surge on every pod (found live, 2026-12-06). None: no limit."""
         self.max_window_s = max_window_s
-        self._last_poll: Optional[datetime] = None
-        self.last_window_s: Optional[float] = None  # seconds of traffic the last batch covers (None: not known)
+        self._last_poll: datetime | None = None
+        self.last_window_s: float | None = None  # seconds of traffic the last batch covers (None: not known)
         self.namespaces = list(namespaces)
         self.context = context
         self.max_events = max_events
-        self._since: Optional[str] = since
+        self._since: str | None = since
         self.dropped: Counter = Counter()  # cumulative, by tuple
         self.last_dropped: Counter = Counter()  # this poll only (connectivity detection)
         self.last_own_drops: set = set()  # of those, the ones a kavach-* policy caused (when Hubble says so)
-        self.last_agent_failures: List[str] = []
-        self.last_handshakes: List[HandshakeStat] = []  # TCP attempts of this poll (connection health)
-        self.last_packets: List[PacketSample] = []  # per-pod kernel packet counters (packet floods)
-        self.last_initiators: List[Tuple[str, str, str]] = []  # (src, dst, protocol) of flows seen this poll
-        self._endpoints: Dict[str, Dict[str, Tuple[str, str, str]]] = {}
+        self.last_agent_failures: list[str] = []
+        self.last_handshakes: list[HandshakeStat] = []  # TCP attempts of this poll (connection health)
+        self.last_packets: list[PacketSample] = []  # per-pod kernel packet counters (packet floods)
+        self.last_initiators: list[tuple[str, str, str]] = []  # (src, dst, protocol) of flows seen this poll
+        self._endpoints: dict[str, dict[str, tuple[str, str, str]]] = {}
         self._endpoints_at = 0.0
-        self._agents: List[str] = []
+        self._agents: list[str] = []
         self._agents_at = 0.0
 
-    def _kubectl(self) -> List[str]:
+    def _kubectl(self) -> list[str]:
         return ["kubectl"] + (["--context", self.context] if self.context else [])
 
-    def agents(self) -> List[str]:
+    def agents(self) -> list[str]:
         """Every Cilium agent pod. Each agent sees only the flows of its own node, so on a cluster
         with more than one node all of them must be asked (found while preparing the multi-node test)."""
         now = time.time()
@@ -211,13 +214,13 @@ class HubbleFlowSource(FlowSource):
             self._agents, self._agents_at = (names or ["ds/cilium"]), now
         return self._agents
 
-    def _observe(self) -> List[str]:
+    def _observe(self) -> list[str]:
         args = ["hubble", "observe", "-o", "json", "--last", str(self.max_events)]
         for ns in self.namespaces:
             args += ["--namespace", ns]
         if self._since:
             args += ["--since", self._since]
-        lines: List[str] = []
+        lines: list[str] = []
         failures = []
         for agent in self.agents():
             target = agent if agent.startswith("ds/") else f"pod/{agent}"
@@ -232,7 +235,7 @@ class HubbleFlowSource(FlowSource):
         self.last_agent_failures = failures
         return lines
 
-    def _window_start(self, now: datetime) -> Optional[datetime]:
+    def _window_start(self, now: datetime) -> datetime | None:
         """Where this poll starts reading: the last poll, but never more than max_window_s back. The first poll
         keeps an explicit `since`; without one it reads max_window_s back."""
         floor = now - timedelta(seconds=self.max_window_s) if self.max_window_s else None
@@ -246,9 +249,9 @@ class HubbleFlowSource(FlowSource):
                              capture_output=True, text=True, timeout=60)
         return out.stdout if out.returncode == 0 else ""
 
-    def _packet_counters(self) -> List[PacketSample]:
+    def _packet_counters(self) -> list[PacketSample]:
         """Never breaks the flow poll: on any failure the packet detector just gets no data this time."""
-        samples: List[PacketSample] = []
+        samples: list[PacketSample] = []
         now = time.time()
         for agent in self.agents():
             try:
@@ -256,12 +259,13 @@ class HubbleFlowSource(FlowSource):
                     self._endpoints[agent] = parse_endpoints(self._exec(agent, "cilium-dbg", "endpoint", "list", "-o", "json"))
                 eps = {k: v for k, v in self._endpoints[agent].items() if not self.namespaces or v[1] in self.namespaces}
                 samples += parse_lxc_counters(self._exec(agent, "sh", "-c", LXC_COUNTERS), eps, time.time())
-            except Exception:  # noqa: BLE001 - counters are extra evidence, never a reason to fail
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
                 continue
         self._endpoints_at = now if now - self._endpoints_at > 60 else self._endpoints_at
         return samples
 
-    def poll(self) -> List[FlowRecord]:
+    def poll(self) -> list[FlowRecord]:
         now = datetime.now(timezone.utc)
         self.last_handshakes = []  # never reuse the previous poll's attempts if this one fails
         start = self._window_start(now)

@@ -6,8 +6,7 @@ import json
 from kavach.adapters.hubble import parse_handshakes
 from kavach.detectors.base import EventBatch, HandshakeBatch, LogBatch, ServiceBatch
 from kavach.detectors.connection import ConnectionHealthDetector
-from kavach.detectors.service import (EventStormDetector, LogErrorBurstDetector, ServiceEndpointsDetector,
-                                      count_errors)
+from kavach.detectors.service import EventStormDetector, LogErrorBurstDetector, ServiceEndpointsDetector, count_errors
 from kavach.domain.models import Domain, EventSample, HandshakeStat, LogSample, ServiceSample
 
 

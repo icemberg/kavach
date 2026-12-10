@@ -5,7 +5,7 @@ import enum
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 
 class Domain(str, enum.Enum):
@@ -61,7 +61,7 @@ class FlowRecord:
     duration: float
     timestamp: float  # unix seconds
     packets: float = 0.0
-    label: Optional[str] = None  # only present in labelled replays
+    label: str | None = None  # only present in labelled replays
 
 
 @dataclass(frozen=True)
@@ -79,7 +79,7 @@ class PodSample:
     memory_mb: float
     timestamp: float
     workload: str = ""
-    events: Tuple[str, ...] = ()  # free text: Warning events, last termination reason
+    events: tuple[str, ...] = ()  # free text: Warning events, last termination reason
 
 
 @dataclass(frozen=True)
@@ -119,7 +119,7 @@ class LogSample:
     lines: int
     errors: int
     fatal: int
-    examples: Tuple[str, ...] = ()  # a few error lines (free text an attacker may write: screened)
+    examples: tuple[str, ...] = ()  # a few error lines (free text an attacker may write: screened)
 
 
 @dataclass(frozen=True)
@@ -147,7 +147,7 @@ class HandshakeStat:
     syn: int  # connection attempts (SYN without ACK)
     synack: int  # accepted (SYN+ACK reply)
     rst: int  # refused (RST reply to the client)
-    rtt_ms: Tuple[float, ...] = ()  # SYN -> SYN+ACK time per accepted attempt (same observation point)
+    rtt_ms: tuple[float, ...] = ()  # SYN -> SYN+ACK time per accepted attempt (same observation point)
 
 
 @dataclass(frozen=True)
@@ -179,7 +179,7 @@ class NodeSample:
     """A node's conditions, e.g. {"Ready": "True", "DiskPressure": "False"}."""
 
     node: str
-    conditions: Dict[str, str]
+    conditions: dict[str, str]
     unschedulable: bool
     timestamp: float
     not_ready_since: float = 0.0  # unix time the Ready condition last changed away from True (0 = ready)
@@ -208,25 +208,25 @@ class Signal:
     subject: Subject
     score: float  # 0..1, higher = more anomalous
     is_anomaly: bool
-    label: Optional[str] = None  # e.g. "PortScan", "CrashLoopRisk", "cpu_anomaly"
-    evidence: Dict[str, Any] = field(default_factory=dict)
+    label: str | None = None  # e.g. "PortScan", "CrashLoopRisk", "cpu_anomaly"
+    evidence: dict[str, Any] = field(default_factory=dict)
     at: float = field(default_factory=time.time)
 
 
 @dataclass
 class Incident:
     subject: Subject
-    signals: List[Signal]
+    signals: list[Signal]
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     opened_at: float = field(default_factory=time.time)
-    symptoms: List[str] = field(default_factory=list)  # subjects whose alarms this incident explains
+    symptoms: list[str] = field(default_factory=list)  # subjects whose alarms this incident explains
 
     @property
-    def domains(self) -> Tuple[Domain, ...]:
+    def domains(self) -> tuple[Domain, ...]:
         return tuple(sorted({s.domain for s in self.signals}, key=lambda d: d.value))
 
     @property
-    def labels(self) -> Tuple[str, ...]:
+    def labels(self) -> tuple[str, ...]:
         return tuple(sorted({s.label for s in self.signals if s.label}))
 
     @property
@@ -240,7 +240,7 @@ class Incident:
         return len({s.detector for s in anomalous}) / max(1, len(peers))
 
     @property
-    def anomalous_labels(self) -> Tuple[str, ...]:
+    def anomalous_labels(self) -> tuple[str, ...]:
         return tuple(sorted({s.label for s in self.signals if s.is_anomaly and s.label}))
 
 
@@ -248,18 +248,18 @@ class Incident:
 class Diagnosis:
     incident_id: str
     category: str  # e.g. "network_attack", "pod_failure", "resource_pressure"
-    attack_type: Optional[str]
+    attack_type: str | None
     confidence: float
     rationale: str
-    runbook: Optional[str] = None
-    facts: Dict[str, Any] = field(default_factory=dict)  # fields SIE extracted from event text
+    runbook: str | None = None
+    facts: dict[str, Any] = field(default_factory=dict)  # fields SIE extracted from event text
 
 
 @dataclass(frozen=True)
 class RemedyPlan:
     remedy: str
     subject: Subject
-    params: Dict[str, Any]
+    params: dict[str, Any]
     rationale: str
 
 
@@ -271,7 +271,7 @@ class ResourceChange:
     name: str
     namespace: str
     action: str  # "create" | "patch"
-    spec: Dict[str, Any] = field(default_factory=dict)
+    spec: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -284,8 +284,8 @@ class GuardVerdict:
 @dataclass
 class ExecutionRecord:
     plan: RemedyPlan
-    changes: List[ResourceChange]
-    snapshot: Dict[str, Any]
+    changes: list[ResourceChange]
+    snapshot: dict[str, Any]
     dry_run: bool
     applied_at: float = field(default_factory=time.time)
 
@@ -293,5 +293,5 @@ class ExecutionRecord:
 @dataclass(frozen=True)
 class VerificationReport:
     passed: bool
-    checks: Dict[str, bool]
-    details: Dict[str, Any] = field(default_factory=dict)
+    checks: dict[str, bool]
+    details: dict[str, Any] = field(default_factory=dict)

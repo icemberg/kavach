@@ -6,9 +6,8 @@ and checks the remedy Kavach proposes. The cluster: frontend -> cart -> redis in
 """
 from __future__ import annotations
 
-from typing import Dict, List
-
 import pytest
+from conftest import normal_traffic
 
 from kavach.adapters.memory import InMemoryCluster, MemoryAuditLog, StaticApproval
 from kavach.bootstrap import Settings, build_controller
@@ -16,8 +15,6 @@ from kavach.controller import Sources
 from kavach.detectors.base import Detector, DetectorRegistry, FlowBatch
 from kavach.domain.models import Domain, Signal, Subject, SubjectKind
 from kavach.ports import FlowSource
-
-from conftest import normal_traffic
 
 N = Domain.NETWORK
 IP, POD, WL, NODE = SubjectKind.IP, SubjectKind.POD, SubjectKind.WORKLOAD, SubjectKind.NODE
@@ -32,7 +29,7 @@ def shop(cluster) -> InMemoryCluster:
     return cluster
 
 
-def run(cluster, det: str, dom: Domain, subject: Subject, label: str, ev: Dict) -> Dict[str, List]:
+def run(cluster, det: str, dom: Domain, subject: Subject, label: str, ev: dict) -> dict[str, list]:
     class Flows(FlowSource):
         def poll(self):
             return normal_traffic()

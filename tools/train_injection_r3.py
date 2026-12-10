@@ -33,13 +33,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-import joblib  # noqa: E402
-import numpy as np  # noqa: E402
-from sklearn.linear_model import LogisticRegression  # noqa: E402
-from sklearn.model_selection import StratifiedKFold  # noqa: E402
-
-from injection_audit import wilson  # noqa: E402
-from train_injection_r2 import MODELS, frozen, load, prep, sie, tfidf_fit, thresholds  # noqa: E402
+import joblib
+import numpy as np
+from injection_audit import wilson
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold
+from train_injection_r2 import MODELS, frozen, load, prep, sie, tfidf_fit, thresholds
 
 VAL, TEST = "injection_val_r3.jsonl", "injection_test_r3.jsonl"
 
@@ -146,7 +145,7 @@ def test() -> int:
     from kavach.safety.injection import InjectionScreen, ScreenConfig, screen
 
     client = sie()
-    scr = InjectionScreen.load(MODELS, embed=lambda ts: client.encode_many(ts))
+    scr = InjectionScreen.load(MODELS, embed=client.encode_many)
     rows = load(TEST)
     y = np.array([r["label"] == "injection" for r in rows], dtype=bool)
     levels = [scr.assess(r["text"])[0] for r in rows]

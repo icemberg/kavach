@@ -1,46 +1,35 @@
 """What happens around a fix: offline proof bundles, temporary fixes as debt, proof in a copy before approval, and learning new fixes from what people do."""
 from __future__ import annotations
 
-import enum
 import logging
-import time
-from collections import deque
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Deque, Dict, List, Optional, Set
+from typing import Any
 
-from kavach import telemetry
-from kavach.correlation import Correlator, Diagnoser
-from kavach.detectors.base import (
-    ConnectivityBatch, DetectorRegistry, EventBatch, FlowBatch, HandshakeBatch, PacketBatch, LogBatch, NodeBatch, PodBatch,
-    ResourceBatch, ServiceBatch, StorageBatch,
-)
-from kavach.detectors.health import ModelHealthMonitor
-from kavach.incident_memory import ESCALATED, FAILED, VERIFIED, IncidentMemory, summarize
-from kavach.domain.models import (Domain, FlowRecord, GuardVerdict, Incident, RemedyPlan, Signal, Subject,
-                                  SubjectKind)
-from kavach.ports import (
-    ApprovalPort, AuditLog, ClusterPort, EventSource, FlowSource, LogSource, NodeSource, PlannerPort, PodSource,
-    ResourceSource, ServiceSource, StorageSource,
-)
-from kavach.remedies.catalog import QUARANTINE_LABEL, QUARANTINE_POLICY
-from kavach.rootcause import RootCauseLocalizer
+from kavach.domain.models import Incident, RemedyPlan, Subject, SubjectKind
+from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa: F401
 from kavach.proof import write_bundle
-from kavach.remedies.base import RemedyError, _key as _change_key, undo_steps
-from kavach.remedies.catalog import RemedyCatalog
-from kavach.safety.autonomy import ApprovalPolicy
-from kavach.learning import PREFIX as LEARNED
-from kavach.safety.guards import ActionBudgetGuard, GuardChain, GuardContext, to_netpol_flows
-from kavach.verification import PolicySimulationVerifier, RescoreTracker
+from kavach.remedies.base import _key as _change_key
+from kavach.safety.guards import to_netpol_flows
 
 log = logging.getLogger("kavach.controller")
 
-
-from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa: F401
+log = logging.getLogger(__name__)
 
 
 class FollowUpMixin:
-    def _write_proof(self, incident: Incident, plan: RemedyPlan, record, attacker_ips: Set[str]) -> None:
+    # Set by Controller.__init__ (kavach/controller.py); declared here so the mixin's contract is explicit.
+    _run_plan: Any
+    audit: Any
+    catalog: Any
+    cluster: Any
+    debts: Any
+    flow_window: Any
+    learner: Any
+    mode: Any
+    proof_dir: Any
+    shadow: Any
+
+    def _write_proof(self, incident: Incident, plan: RemedyPlan, record, attacker_ips: set[str]) -> None:
         """The offline proof bundle of a network fix that passed its immediate check (kavach/proof.py).
         A failure here never stops the loop: the fix is already proved on the cluster."""
         try:
@@ -67,7 +56,7 @@ class FollowUpMixin:
                 "attack_denied": r["attack_denied"], "attack_total": r["attack_total"],
                 "benign_cut": len(r["benign_cut"]), "benign_total": r["benign_total"], "problems": out["problems"],
                 "signed_by": out.get("signed_by"), "key_id": out.get("key_id")})
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.warning("proof bundle for %s failed: %s", incident.id, e)
             self.audit.record("proof_bundle", {"incident": incident.id, "error": f"{type(e).__name__}: {str(e)[:200]}"})
 
@@ -83,7 +72,7 @@ class FollowUpMixin:
         if d is not None:
             self.audit.record("fix_debt", {"incident": iid, "debt": d.id, "what": d.history[-1], "review_at": d.review_at})
 
-    def _shadow_proof(self, incident: Incident, plan: RemedyPlan, changes) -> Optional[Dict[str, Any]]:
+    def _shadow_proof(self, incident: Incident, plan: RemedyPlan, changes) -> dict[str, Any] | None:
         """Try the fix on a copy of the workload first (kavach/shadow.py). Only for a patch of one Deployment's pod
         template; any error leaves the normal path (guards, approval, verification) unchanged."""
         if self.shadow is None:
@@ -95,7 +84,7 @@ class FollowUpMixin:
         c = changes[0]
         try:
             proof = self.shadow.run(c.namespace, c.name, c.spec)
-        except Exception as e:  # noqa: BLE001 - the proof is extra evidence, never a reason to crash the loop
+        except Exception as e:
             proof = {"verdict": f"NOT RUN: {type(e).__name__}: {str(e)[:160]}"}
         self.audit.record("shadow_proof", {"incident": incident.id, "remedy": plan.remedy, "deployment":
                                            f"{c.namespace}/{c.name}", "verdict": proof.get("verdict"),
@@ -129,7 +118,7 @@ class FollowUpMixin:
     def _workload(self, incident: Incident) -> str:
         return next((str(s.evidence["workload"]) for s in incident.signals if s.evidence.get("workload")), "")
 
-    def _learn_targets(self, incident: Incident, inv) -> List[tuple]:
+    def _learn_targets(self, incident: Incident, inv) -> list[tuple]:
         """Objects a person may change to fix this incident: the culprit the investigator named, the workload's
         Deployment and the Services that select its pods. Trusted API state only: names come from the API or
         from the investigator's grounded culprit, never from log text."""
@@ -154,11 +143,11 @@ class FollowUpMixin:
         if services and incident.subject.kind is SubjectKind.POD:
             try:
                 out += [("Service", n, ns) for n in services(incident.subject.name, ns)]
-            except Exception:  # noqa: BLE001 - optional context
-                pass
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
         return list(dict.fromkeys(out))
 
-    def _learn_context(self, namespace: str, workload: str) -> Dict:
+    def _learn_context(self, namespace: str, workload: str) -> dict:
         """Fields of the workload that a learned rule may copy (labels and container ports), from the API."""
         dep = self.cluster.get("Deployment", workload, namespace) if workload else None
         tmpl = ((dep or {}).get("spec") or {}).get("template") or {}
@@ -173,7 +162,7 @@ class FollowUpMixin:
                                _watch_key(incident.subject, incident.signals), targets,
                                self._learn_context(incident.subject.namespace, self._workload(incident)))
 
-    def _learned_plan(self, incident: Incident, inv) -> Optional[RemedyPlan]:
+    def _learned_plan(self, incident: Incident, inv) -> RemedyPlan | None:
         from kavach.learning import LearnedRemedy
 
         sig = self._signature(incident)

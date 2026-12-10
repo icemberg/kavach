@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from kavach.detectors.host_behaviour import read_jsonl  # noqa: E402
+from kavach.detectors.host_behaviour import read_jsonl
 
 
 def main() -> None:
@@ -80,7 +80,7 @@ def main() -> None:
             if fired:
                 per_poll.append({"t": r["t"], "src": s, "fired": fired})
     report = {"attacks": [], "false_alarm_polls": 0}
-    in_attack = lambda p, at: p["src"] == at["src"] and at["start"] <= p["t"] <= at["end"] + 60  # noqa: E731
+    in_attack = lambda p, at: p["src"] == at["src"] and at["start"] <= p["t"] <= at["end"] + 60
     for at in attacks:
         hits = [p for p in per_poll if in_attack(p, at)]
         rules = sorted({f for p in hits for f in p["fired"]})

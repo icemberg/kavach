@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 from collections import OrderedDict
-from typing import Any, Dict, Iterable, List
+from typing import Any, Iterable
 
 from kavach.remedies.base import kubectl_command
 
@@ -22,8 +22,8 @@ _OUTCOMES = (
 )
 
 
-def group_by_incident(entries: Iterable[Dict[str, Any]]) -> "OrderedDict[str, List[Dict[str, Any]]]":
-    out: "OrderedDict[str, List[Dict[str, Any]]]" = OrderedDict()
+def group_by_incident(entries: Iterable[dict[str, Any]]) -> OrderedDict[str, list[dict[str, Any]]]:
+    out: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
     for e in entries:
         iid = e.get("incident")
         if iid:
@@ -31,7 +31,7 @@ def group_by_incident(entries: Iterable[Dict[str, Any]]) -> "OrderedDict[str, Li
     return out
 
 
-def outcome(events: List[Dict[str, Any]]) -> str:
+def outcome(events: list[dict[str, Any]]) -> str:
     stages = {e["stage"] for e in events}
     for stage, label in _OUTCOMES:
         if stage in stages:
@@ -51,7 +51,7 @@ def _when(ts: float) -> str:
     return dt.datetime.fromtimestamp(ts).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def receipt(incident_id: str, events: List[Dict[str, Any]]) -> str:
+def receipt(incident_id: str, events: list[dict[str, Any]]) -> str:
     first = {}
     for e in events:
         first.setdefault(e["stage"], e)
@@ -148,7 +148,7 @@ def receipt(incident_id: str, events: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def index(groups: "OrderedDict[str, List[Dict[str, Any]]]") -> str:
+def index(groups: OrderedDict[str, list[dict[str, Any]]]) -> str:
     rows = ["# Kavach incidents", "", "| Incident | Subject | Outcome |", "|---|---|---|"]
     for iid, events in groups.items():
         inc = next((e for e in events if e["stage"] == "incident"), {})

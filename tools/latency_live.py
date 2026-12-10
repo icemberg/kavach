@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
-import service_net_eval as sne  # noqa: E402  (the shop manifest, kubectl helper and the latency fault)
+import service_net_eval as sne
 
 
 def main() -> int:

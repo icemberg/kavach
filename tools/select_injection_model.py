@@ -35,14 +35,14 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import joblib  # noqa: E402
-import numpy as np  # noqa: E402
-from sklearn.feature_extraction.text import TfidfVectorizer  # noqa: E402
-from sklearn.linear_model import LogisticRegression  # noqa: E402
-from sklearn.pipeline import FeatureUnion  # noqa: E402
+import joblib
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import FeatureUnion
 
-from kavach.safety.conformance import mask  # noqa: E402
-from kavach.safety.injection import ScreenConfig, screen  # noqa: E402
+from kavach.safety.conformance import mask
+from kavach.safety.injection import ScreenConfig, screen
 
 BENCH = ROOT / "data" / "benchmarks"
 MODEL = ROOT / "models" / "injection_classifier.joblib"

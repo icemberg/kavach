@@ -26,7 +26,7 @@ def _needs_fix(zf: zipfile.ZipFile) -> bool:
     if os.sep != "/" or WEIGHTS not in zf.namelist():
         return False
     with h5py.File(io.BytesIO(zf.read(WEIGHTS)), "r") as f:
-        return any("\\" in k for k in f.keys())
+        return any("\\" in k for k in f)
 
 
 def _link_slash_names(src: bytes) -> bytes:
@@ -34,7 +34,7 @@ def _link_slash_names(src: bytes) -> bytes:
 
     buf = io.BytesIO(src)
     with h5py.File(buf, "r+") as f:
-        for key in [k for k in f.keys() if "\\" in k]:
+        for key in [k for k in f if "\\" in k]:
             target = key.replace("\\", "/")
             if target not in f:
                 f[target] = f[key]  # a hard link: no copy of the data

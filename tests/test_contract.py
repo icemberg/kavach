@@ -70,7 +70,7 @@ def test_a_scan_is_caught_both_ways():
 
 
 def test_contract_is_saved_and_loaded(tmp_path):
-    d = learned(contract_path=tmp_path / "c.json")
+    learned(contract_path=tmp_path / "c.json")  # learns and saves the contract
     assert (tmp_path / "c.json").exists()
     e = ServiceContractDetector(None, contract_path=tmp_path / "c.json", resolve=WL.get)
     s = by_ip(e.detect(FlowBatch(normal() + [f("10.0.0.4", "10.0.0.1", 22), f("10.0.0.4", "10.0.0.1", 23)])))

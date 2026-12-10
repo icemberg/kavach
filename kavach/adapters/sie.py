@@ -24,7 +24,7 @@ import urllib.error
 import urllib.request
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Any, Callable, Deque, Dict, List, Sequence, Tuple
+from typing import Any, Callable, Dict, Sequence
 
 from kavach.ports import GuardResult, SiePort
 
@@ -73,18 +73,22 @@ Transport = Callable[[str, Dict[str, Any], float], Dict[str, Any]]
 
 
 def http_transport(base_url: str, api_key: str) -> Transport:
-    def post(path: str, body: Dict[str, Any], wait_budget_s: float) -> Dict[str, Any]:
+    from kavach.adapters.httpjson import check_url
+
+    check_url(base_url, secret=True)  # the API key is never sent over plain http to another host
+
+    def post(path: str, body: dict[str, Any], wait_budget_s: float) -> dict[str, Any]:
         deadline = time.time() + wait_budget_s
         data = json.dumps(body).encode()
         while True:
-            req = urllib.request.Request(base_url + path, data=data, method="POST", headers={
+            req = urllib.request.Request(base_url + path, data=data, method="POST", headers={  # noqa: S310  (checked above)
                 "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
                 "Accept": "application/json",
             })
             try:
                 # LLM answers (sie_llm.py) can take longer than the small models: follow the caller's budget
-                with urllib.request.urlopen(req, timeout=max(60.0, wait_budget_s)) as r:
+                with urllib.request.urlopen(req, timeout=max(60.0, wait_budget_s)) as r:  # noqa: S310  (checked above)
                     return json.loads(r.read())
             except urllib.error.HTTPError as e:
                 code = e.headers.get("X-SIE-Error-Code", "")
@@ -94,7 +98,7 @@ def http_transport(base_url: str, api_key: str) -> Transport:
                     continue
                 try:  # the reason, e.g. a request longer than the model's context window (found 2026-12-09)
                     detail = e.read().decode("utf-8", "replace")[:200]
-                except Exception:  # noqa: BLE001
+                except Exception:
                     detail = ""
                 raise SieUnavailable(f"HTTP {e.code} {code} {detail}".strip()) from None
             except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError) as e:
@@ -110,7 +114,7 @@ class SieStats:
     cache_hits: int = 0
     fallbacks: int = 0
     budget_refusals: int = 0
-    errors: List[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
 
 
 class SieServerless(SiePort):
@@ -119,17 +123,17 @@ class SieServerless(SiePort):
                  clock: Callable[[], float] = time.time):
         self.transport, self.fallback, self.models = transport, fallback, models
         self.max_requests_per_hour, self.wait_budget_s, self.clock = max_requests_per_hour, wait_budget_s, clock
-        self._recent: Deque[float] = deque()
-        self._cache: Dict[Tuple, Any] = {}
+        self._recent: deque[float] = deque()
+        self._cache: dict[tuple, Any] = {}
         self.stats = SieStats()
 
     @classmethod
-    def from_env(cls, fallback: SiePort, **kw) -> "SieServerless":
+    def from_env(cls, fallback: SiePort, **kw) -> SieServerless:
         base = os.environ.get("SIE_BASE_URL", BASE_URL)
         return cls(http_transport(base, api_key_from_env()), fallback, **kw)
 
     # ----------------------------------------------------------- plumbing
-    def _request(self, key: Tuple, path: str, body: Dict[str, Any]) -> Any:
+    def _request(self, key: tuple, path: str, body: dict[str, Any]) -> Any:
         if key in self._cache:
             self.stats.cache_hits += 1
             return self._cache[key]
@@ -155,8 +159,8 @@ class SieServerless(SiePort):
             return fallback()
 
     # --------------------------------------------------------------- port
-    def classify(self, text: str, labels: Sequence[str]) -> Dict[str, float]:
-        def remote() -> Dict[str, float]:
+    def classify(self, text: str, labels: Sequence[str]) -> dict[str, float]:
+        def remote() -> dict[str, float]:
             m = self.models.classify
             res = self._request(("classify", m, text, tuple(labels)), f"/v1/extract/{m}",
                                 {"items": [{"text": text}], "params": {"labels": list(labels)}})
@@ -164,20 +168,20 @@ class SieServerless(SiePort):
             return {l: scores.get(l, 0.0) for l in labels}
         return self._or_fallback(remote, lambda: self.fallback.classify(text, labels))
 
-    def extract(self, text: str, fields: Sequence[str]) -> Dict[str, Any]:
-        def remote() -> Dict[str, Any]:
+    def extract(self, text: str, fields: Sequence[str]) -> dict[str, Any]:
+        def remote() -> dict[str, Any]:
             m = self.models.extract
             res = self._request(("extract", m, text, tuple(fields)), f"/v1/extract/{m}",
                                 {"items": [{"text": text}], "params": {"labels": list(fields)}})
-            out: Dict[str, Any] = {f: None for f in fields}
+            out: dict[str, Any] = dict.fromkeys(fields)
             for ent in sorted(res["items"][0].get("entities", []), key=lambda e: -float(e.get("score", 0))):
                 if out.get(ent["label"]) is None:
                     out[ent["label"]] = ent["text"]
             return out
         return self._or_fallback(remote, lambda: self.fallback.extract(text, fields))
 
-    def rerank(self, query: str, documents: Sequence[str]) -> List[float]:
-        def remote() -> List[float]:
+    def rerank(self, query: str, documents: Sequence[str]) -> list[float]:
+        def remote() -> list[float]:
             m = self.models.rerank
             res = self._request(("rerank", m, query, tuple(documents)), f"/v1/score/{m}",
                                 {"query": {"text": query}, "items": [{"text": d} for d in documents],
@@ -205,8 +209,8 @@ class SieServerless(SiePort):
             return self.fallback.guard(text)
         return self._or_fallback(remote, local)
 
-    def encode(self, text: str) -> List[float]:
-        def remote() -> List[float]:
+    def encode(self, text: str) -> list[float]:
+        def remote() -> list[float]:
             import math
 
             m = self.models.encode
@@ -218,7 +222,7 @@ class SieServerless(SiePort):
             return [v / norm for v in vals]
         return self._or_fallback(remote, lambda: self.fallback.encode(text))
 
-    def encode_many(self, texts: Sequence[str], batch: int = 32) -> List[List[float]]:
+    def encode_many(self, texts: Sequence[str], batch: int = 32) -> list[list[float]]:
         """Embeddings for many texts, up to `batch` per request (fewer requests than encode() one by one).
         Each text is cached on its own, so later single encode() calls reuse the result."""
         import math
@@ -236,8 +240,8 @@ class SieServerless(SiePort):
                 self._cache[("encode", m, t)] = {"items": [{"dense": [v / norm for v in vals]}]}
         return [self.encode(t) for t in texts]
 
-    def decide(self, text: str, question: str, choices: Sequence[str]) -> Dict[str, float]:
-        def remote() -> Dict[str, float]:
+    def decide(self, text: str, question: str, choices: Sequence[str]) -> dict[str, float]:
+        def remote() -> dict[str, float]:
             m = self.models.decide
             res = self._request(("decide", m, text, question, tuple(choices)), "/v1/decisions",
                                 {"model": m, "input": text,

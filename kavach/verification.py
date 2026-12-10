@@ -12,7 +12,6 @@ Two kinds of proof, composed:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Set
 
 from kavach.domain.models import ExecutionRecord, FlowRecord, Signal, VerificationReport
 from kavach.ports import ClusterPort
@@ -24,9 +23,9 @@ class PolicySimulationVerifier:
     def __init__(self, cluster: ClusterPort):
         self.cluster = cluster
 
-    def verify(self, record: ExecutionRecord, attack_flows: List[FlowRecord]) -> VerificationReport:
-        checks: Dict[str, bool] = {}
-        details: Dict[str, object] = {}
+    def verify(self, record: ExecutionRecord, attack_flows: list[FlowRecord]) -> VerificationReport:
+        checks: dict[str, bool] = {}
+        details: dict[str, object] = {}
         for c in record.changes:
             live = self.cluster.get(c.kind, c.name, c.namespace)
             checks[f"applied:{c.kind}/{c.name}"] = live is not None
@@ -42,8 +41,8 @@ class PolicySimulationVerifier:
 
 @dataclass
 class _Pending:
-    records: List[ExecutionRecord]
-    detectors: Set[str]
+    records: list[ExecutionRecord]
+    detectors: set[str]
     subject_key: str
     deadline_ticks: int
     quiet_needed: int
@@ -55,16 +54,16 @@ class _Pending:
 class RescoreTracker:
     quiet_ticks: int = 2
     deadline_ticks: int = 5
-    pending: Dict[str, _Pending] = field(default_factory=dict)
+    pending: dict[str, _Pending] = field(default_factory=dict)
 
-    def watch(self, incident_id: str, record: ExecutionRecord, detectors: Set[str], subject_key: str) -> None:
+    def watch(self, incident_id: str, record: ExecutionRecord, detectors: set[str], subject_key: str) -> None:
         """Multi-step plans add each executed step to the same incident."""
         if incident_id in self.pending:
             self.pending[incident_id].records.append(record)
             return
         self.pending[incident_id] = _Pending([record], detectors, subject_key, self.deadline_ticks, self.quiet_ticks)
 
-    def tick(self, signals_by_subject: Dict[str, List[Signal]]):
+    def tick(self, signals_by_subject: dict[str, list[Signal]]):
         """Returns (verified, failed) lists of (incident_id, [records in execution order])."""
         verified, failed = [], []
         for iid, p in list(self.pending.items()):

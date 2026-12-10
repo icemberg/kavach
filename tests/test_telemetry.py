@@ -95,9 +95,8 @@ def test_closed_label_sets_cannot_grow(metrics_on):
 
 
 def test_a_tick_that_raises_is_still_counted_and_the_error_propagates(metrics_on):
-    with pytest.raises(ZeroDivisionError):
-        with metrics_on.tick():
-            1 / 0
+    with pytest.raises(ZeroDivisionError), metrics_on.tick():
+        1 / 0
     assert metrics_on.registry.get_sample_value("kavach_ticks_total") == 1
 
 
@@ -211,9 +210,8 @@ def test_spans_are_recorded_with_an_in_memory_exporter():
             pass
         with t.span("kavach.handle", incident="inc-1", confidence=0.9, subject=SimpleNamespace(k=1)):
             pass
-    with pytest.raises(ValueError):
-        with t.span("kavach.execute", remedy="isolate_pod"):
-            raise ValueError("api server said no")
+    with pytest.raises(ValueError), t.span("kavach.execute", remedy="isolate_pod"):
+        raise ValueError("api server said no")
     t.shutdown()
 
     spans = {s.name: s for s in exporter.get_finished_spans()}

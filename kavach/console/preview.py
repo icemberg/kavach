@@ -45,7 +45,7 @@ def run(port: int = 8766, host: str = "127.0.0.1", step: float = 0.3, approval_t
     app = ConsoleApp(session, GuardServer().call, users, ConsoleAudit(tmp / "console_audit.jsonl"))
     # In a container the console must listen on all interfaces; Docker then publishes the port on the host's
     # 127.0.0.1 only (see the README). Throw-away accounts, so plain HTTP is acceptable here.
-    inside_container = host in ("0.0.0.0", "::")
+    inside_container = host in ("0.0.0.0", "::")  # noqa: S104  (a comparison, not a bind)
     public_host = public_host.strip().lower()
     httpd = make_server(app, port, host, insecure_http=inside_container,
                         allowed_hosts=[public_host] if public_host else ())

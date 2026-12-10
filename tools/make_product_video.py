@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import make_video as mv  # noqa: E402  (same look, voice cleaning and recording helpers)
+import make_video as mv
 
 sys.path.insert(0, str(mv.ROOT))  # kavach (the proof checker)
 
@@ -407,7 +407,7 @@ def build() -> int:
             dur = mv._seconds(video)  # the beat lasts exactly as long as its video
             audio = work / f"{bid}_a.wav"
             src = ["-i", str(voice)] if voice else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono"]
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *src, "-af", f"apad,atrim=end_sample={int(round(dur * 48000))}",
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *src, "-af", f"apad,atrim=end_sample={round(dur * 48000)}",
                             "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(audio)], check=True)
             parts.append(video)
             audios.append(audio)

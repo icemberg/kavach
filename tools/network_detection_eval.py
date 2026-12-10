@@ -28,13 +28,13 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.adapters.memory import InMemoryCluster  # noqa: E402
-from kavach.adapters.replay import CsvFlowReplay  # noqa: E402
-from kavach.bootstrap import Settings, build_registry  # noqa: E402
-from kavach.correlation import Correlator  # noqa: E402
-from kavach.detectors.base import FlowBatch  # noqa: E402
-from kavach.detectors.features import FLOW_COLUMNS as C  # noqa: E402
-from kavach.domain.models import SubjectKind  # noqa: E402
+from kavach.adapters.memory import InMemoryCluster
+from kavach.adapters.replay import CsvFlowReplay
+from kavach.bootstrap import Settings, build_registry
+from kavach.correlation import Correlator
+from kavach.detectors.base import FlowBatch
+from kavach.detectors.features import FLOW_COLUMNS as C
+from kavach.domain.models import SubjectKind
 
 NETWORK = ["flow_ann", "flow_random_forest", "flow_isolation_forest", "attack_type_rules", "traffic_gnn_lstm"]
 POLICY = "AGREEMENT POLICY (opens incidents)"
@@ -116,7 +116,7 @@ def main() -> int:
     print(f"\n{'detector':38s} {'caught':>7s} {'min to detect':>16s} {'att-min recall':>14s} {'false hosts':>11s} {'false/h':>8s}")
     for r in rows:
         if "attackers_caught" in r:
-            print(f"{r['detector']:38s} {r['attackers_caught']:>7s} {str(r['minutes_to_detect']):>16s} "
+            print(f"{r['detector']:38s} {r['attackers_caught']:>7s} {r['minutes_to_detect']!s:>16s} "
                   f"{r['attack_minute_recall']!s:>14s} {r['false_hosts']:>11d} {r['false_host_minutes_per_hour']:>8}")
         else:
             print(f"{r['detector']:38s} minute recall {r['minute_recall']}, precision {r['minute_precision']} "

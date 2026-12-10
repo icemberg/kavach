@@ -21,9 +21,10 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.adapters.k8s_sources import KubernetesPodSource, KubernetesResourceSource  # noqa: E402
-from kavach.bootstrap import Settings, build_registry  # noqa: E402
-from kavach.detectors.base import PodBatch, ResourceBatch  # noqa: E402
+
+from kavach.adapters.k8s_sources import KubernetesPodSource, KubernetesResourceSource
+from kavach.bootstrap import Settings, build_registry
+from kavach.detectors.base import PodBatch, ResourceBatch
 
 NS = "faults"
 BUSYBOX = "busybox:1.36"
@@ -51,7 +52,7 @@ FAULTS = {
 }
 
 
-def kubectl(*args: str, input_text: str = None) -> str:
+def kubectl(*args: str, input_text: str | None = None) -> str:
     out = subprocess.run(["kubectl", "--context", "kavach", *args], input=input_text, capture_output=True, text=True, timeout=120)
     return (out.stdout + out.stderr).strip()
 

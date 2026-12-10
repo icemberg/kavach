@@ -14,7 +14,7 @@ import dataclasses
 import json
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, Iterable, List
+from typing import Iterable
 
 from kavach.domain.models import Signal
 
@@ -46,14 +46,14 @@ class SiteThreshold:
 
 
 class SiteCalibration:
-    def __init__(self, thresholds: Dict[str, SiteThreshold]):
+    def __init__(self, thresholds: dict[str, SiteThreshold]):
         self.thresholds = thresholds
 
     # ------------------------------------------------------------- build
     @classmethod
-    def from_baseline(cls, signals: Iterable[Signal]) -> "SiteCalibration":
-        scores: Dict[str, List[float]] = defaultdict(list)
-        top: Dict[str, str] = {}
+    def from_baseline(cls, signals: Iterable[Signal]) -> SiteCalibration:
+        scores: dict[str, list[float]] = defaultdict(list)
+        top: dict[str, str] = {}
         for s in signals:
             if s.detector not in NOT_CALIBRATED:
                 if not scores[s.detector] or s.score > max(scores[s.detector]):
@@ -61,12 +61,12 @@ class SiteCalibration:
                 scores[s.detector].append(float(s.score))
         return cls({det: _entry(max(vals), len(vals), top.get(det, "")) for det, vals in scores.items()})
 
-    def recomputed(self) -> "SiteCalibration":
+    def recomputed(self) -> SiteCalibration:
         """Re-derive thresholds from the stored baseline maxima (no new recording)."""
         return SiteCalibration({d: _entry(t.baseline_max, t.samples, t.max_subject) for d, t in self.thresholds.items()})
 
     # --------------------------------------------------------------- use
-    def apply(self, signals: List[Signal]) -> List[Signal]:
+    def apply(self, signals: list[Signal]) -> list[Signal]:
         out = []
         for s in signals:
             t = self.thresholds.get(s.detector)
@@ -81,7 +81,7 @@ class SiteCalibration:
         Path(path).write_text(json.dumps({k: dataclasses.asdict(v) for k, v in self.thresholds.items()}, indent=2))
 
     @classmethod
-    def load(cls, path: Path) -> "SiteCalibration":
+    def load(cls, path: Path) -> SiteCalibration:
         raw = json.loads(Path(path).read_text())
         return cls({k: SiteThreshold(**v) for k, v in raw.items()})
 

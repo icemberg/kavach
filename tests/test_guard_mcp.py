@@ -33,8 +33,8 @@ def test_action_rules(command, decision):
 
 
 def test_networkpolicy_apply_uses_traffic_replay():
-    warn = lambda y: "WARNING: shop/x would cut 1 of 3 distinct flows\n  cart->redis:6379"  # noqa: E731
-    safe = lambda y: "SAFE: shop/x cuts none of the 3 distinct flows"  # noqa: E731
+    warn = lambda y: "WARNING: shop/x would cut 1 of 3 distinct flows\n  cart->redis:6379"
+    safe = lambda y: "SAFE: shop/x cuts none of the 3 distinct flows"
     m = "kind: NetworkPolicy\nmetadata: {name: x, namespace: shop}"
     assert check_kubectl("kubectl apply -f p.yaml", PROTECTED, None, warn, m).decision == "deny"
     assert check_kubectl("kubectl apply -f p.yaml", PROTECTED, None, safe, m).decision == "allow"

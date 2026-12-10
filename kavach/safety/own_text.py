@@ -18,7 +18,6 @@ import ast
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import List
 
 PKG = Path(__file__).resolve().parents[1]
 # Modules that write the messages the screen reads: diagnoses, plans, escalations, detector meanings.
@@ -41,7 +40,7 @@ def _docstrings(tree: ast.AST) -> set:
     return ids
 
 
-def _candidates(path: Path) -> List[str]:
+def _candidates(path: Path) -> list[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     skip = _docstrings(tree)
     out = []

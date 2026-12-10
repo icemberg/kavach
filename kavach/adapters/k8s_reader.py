@@ -6,9 +6,11 @@ no access to Secrets, and env variables are listed by NAME only (values can hold
 """
 from __future__ import annotations
 
+import logging
 import re
+from typing import Any
 
-from typing import Any, Dict, List, Optional
+log = logging.getLogger(__name__)
 
 
 def _age(ts) -> str:
@@ -24,7 +26,7 @@ def _command(c) -> str:
     return _SECRET_ARG.sub(r"\1***", text)[:300]
 
 
-def _init_containers(p) -> List[Dict[str, Any]]:
+def _init_containers(p) -> list[dict[str, Any]]:
     """Init containers run before the app: a pod stuck in one never starts (found by the benchmark, 2026-12-05:
     describe_pod did not show them, so the investigator could not see why the pod waited)."""
     states = {s.name: s for s in (p.status.init_container_statuses or [])}
@@ -45,11 +47,11 @@ def _init_containers(p) -> List[Dict[str, Any]]:
     return out
 
 
-def _placement(spec) -> Dict[str, Any]:
+def _placement(spec) -> dict[str, Any]:
     """Where the pod may run, and how it runs: a pod that cannot be scheduled, or that a read-only filesystem stops,
     is explained here (found by the 25-case benchmark, 2026-12-05: the models saw "didn't match the node selector"
     but could not see the selector)."""
-    out: Dict[str, Any] = {}
+    out: dict[str, Any] = {}
     if spec.node_selector:
         out["node_selector"] = dict(spec.node_selector)
     if spec.affinity:
@@ -73,7 +75,7 @@ def _placement(spec) -> Dict[str, Any]:
     return out
 
 
-def _container_spec(c) -> Dict[str, Any]:
+def _container_spec(c) -> dict[str, Any]:
     def probe(p):
         if p is None:
             return None
@@ -97,7 +99,7 @@ def _container_spec(c) -> Dict[str, Any]:
             "read_only_root": bool(c.security_context and c.security_context.read_only_root_filesystem)}
 
 
-def _volumes(spec) -> List[str]:
+def _volumes(spec) -> list[str]:
     out = []
     for v in spec.volumes or []:
         if v.secret:
@@ -110,8 +112,8 @@ def _volumes(spec) -> List[str]:
 
 
 class LiveReader:
-    def __init__(self, in_cluster: bool = False, source_roots: Optional[Dict[str, str]] = None,
-                 previous_source_roots: Optional[Dict[str, str]] = None):
+    def __init__(self, in_cluster: bool = False, source_roots: dict[str, str] | None = None,
+                 previous_source_roots: dict[str, str] | None = None):
         from kubernetes import client, config
 
         (config.load_incluster_config if in_cluster else config.load_kube_config)()
@@ -131,22 +133,22 @@ class LiveReader:
     def has_source(self) -> bool:
         return self.source is not None
 
-    def list_source_files(self, service: str) -> Dict[str, Any]:
+    def list_source_files(self, service: str) -> dict[str, Any]:
         return self.source.files(service)
 
-    def search_source(self, service: str, query: str) -> Dict[str, Any]:
+    def search_source(self, service: str, query: str) -> dict[str, Any]:
         return self.source.search(service, query)
 
-    def read_source(self, service: str, path: str, start: int = 1) -> Dict[str, Any]:
+    def read_source(self, service: str, path: str, start: int = 1) -> dict[str, Any]:
         return self.source.read(service, path, start)
 
     def has_changes(self) -> bool:
         return self.source is not None and self.source.has_changes()
 
-    def source_changes(self, service: Optional[str] = None) -> Dict[str, Any]:
+    def source_changes(self, service: str | None = None) -> dict[str, Any]:
         return self.source.changes(service) if service else self.source.changes_all()
 
-    def service_dependencies(self, namespace: str) -> Dict[str, Any]:
+    def service_dependencies(self, namespace: str) -> dict[str, Any]:
         """Who calls whom (learned from Hubble flows by the service contract) and where slowness starts."""
         from kavach.diagnostics import latency_origin
 
@@ -174,7 +176,7 @@ class LiveReader:
         return out
 
     # ------------------------------------------------------------------ pods
-    def list_pods(self, namespace: str) -> List[Dict[str, Any]]:
+    def list_pods(self, namespace: str) -> list[dict[str, Any]]:
         out = []
         for p in self.core.list_namespaced_pod(namespace).items:
             sts = p.status.container_statuses or []
@@ -185,7 +187,7 @@ class LiveReader:
                         "owner": (p.metadata.owner_references or [None])[0].name if p.metadata.owner_references else ""})
         return out
 
-    def describe_pod(self, namespace: str, name: str) -> Dict[str, Any]:
+    def describe_pod(self, namespace: str, name: str) -> dict[str, Any]:
         p = self.core.read_namespaced_pod(name, namespace)
         statuses = []
         for s in p.status.container_statuses or []:
@@ -206,7 +208,7 @@ class LiveReader:
                 "volumes": _volumes(p.spec), "placement": _placement(p.spec),
                 "events": self.get_events(namespace, name)[-8:]}
 
-    def get_events(self, namespace: str, object_name: Optional[str] = None) -> List[str]:
+    def get_events(self, namespace: str, object_name: str | None = None) -> list[str]:
         evs = self.core.list_namespaced_event(namespace).items
         evs = [e for e in evs if not object_name or e.involved_object.name == object_name]
         evs.sort(key=lambda e: (e.last_timestamp or e.event_time or e.first_timestamp or 0).timestamp()
@@ -214,11 +216,11 @@ class LiveReader:
         return [f"{e.type} {e.reason} {e.involved_object.kind}/{e.involved_object.name} (x{e.count or 1}): {(e.message or '')[:250]}"
                 for e in evs[-25:]]
 
-    def get_logs(self, namespace: str, pod: str, container: Optional[str] = None, previous: bool = False) -> str:
+    def get_logs(self, namespace: str, pod: str, container: str | None = None, previous: bool = False) -> str:
         try:
             return self.core.read_namespaced_pod_log(pod, namespace, container=container, previous=bool(previous),
                                                      tail_lines=40, limit_bytes=6000)
-        except Exception as e:  # noqa: BLE001 - e.g. "previous terminated container not found"
+        except Exception as e:
             missing = f"no logs: {getattr(e, 'reason', '') or str(e)[:120]}"
         if container is None and not previous:  # the app has not started: an init container may be the reason
             try:
@@ -228,12 +230,12 @@ class LiveReader:
                         logs = self.core.read_namespaced_pod_log(pod, namespace, container=c["name"], tail_lines=40,
                                                                  limit_bytes=6000)
                         return f"[init container {c['name']}, {c['state']}]\n{logs}"
-            except Exception:  # noqa: BLE001 - keep the first answer
-                pass
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
         return missing
 
     # ------------------------------------------------------------- workloads
-    def describe_deployment(self, namespace: str, name: str) -> Dict[str, Any]:
+    def describe_deployment(self, namespace: str, name: str) -> dict[str, Any]:
         d = self.apps.read_namespaced_deployment(name, namespace)
         st = d.status
         return {"deployment": name, "namespace": namespace,
@@ -245,7 +247,7 @@ class LiveReader:
                 "containers": [_container_spec(c) for c in d.spec.template.spec.containers],
                 "volumes": _volumes(d.spec.template.spec), "placement": _placement(d.spec.template.spec)}
 
-    def rollout_history(self, namespace: str, name: str) -> List[Dict[str, Any]]:
+    def rollout_history(self, namespace: str, name: str) -> list[dict[str, Any]]:
         rs = [r for r in self.apps.list_namespaced_replica_set(namespace).items
               if any(o.name == name for o in (r.metadata.owner_references or []))]
         rs.sort(key=lambda r: int((r.metadata.annotations or {}).get("deployment.kubernetes.io/revision", 0)))
@@ -258,7 +260,7 @@ class LiveReader:
                         "containers": [{k: x[k] for k in ("image", "limits", "readiness", "liveness", "env_names")} for x in c]})
         return out
 
-    def describe_service(self, namespace: str, name: str) -> Dict[str, Any]:
+    def describe_service(self, namespace: str, name: str) -> dict[str, Any]:
         s = self.core.read_namespaced_service(name, namespace)
         sel = dict(s.spec.selector or {})
         ready, not_ready = [], []
@@ -267,8 +269,8 @@ class LiveReader:
             for sub in ep.subsets or []:
                 ready += [a.target_ref.name if a.target_ref else a.ip for a in sub.addresses or []]
                 not_ready += [a.target_ref.name if a.target_ref else a.ip for a in sub.not_ready_addresses or []]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
         matching = [p.metadata.name for p in self.core.list_namespaced_pod(namespace).items
                     if sel and all((p.metadata.labels or {}).get(k) == v for k, v in sel.items())]
         return {"service": name, "selector": sel,
@@ -276,7 +278,7 @@ class LiveReader:
                 "ready_endpoints": ready, "not_ready_endpoints": not_ready, "pods_matching_selector": matching}
 
     # ------------------------------------------------------------- policies
-    def list_network_policies(self, namespace: str) -> List[Dict[str, Any]]:
+    def list_network_policies(self, namespace: str) -> list[dict[str, Any]]:
         out = []
         for np in self.net.list_namespaced_network_policy(namespace).items:
             sp = np.spec
@@ -287,14 +289,14 @@ class LiveReader:
                         "ingress_ports": [str([p.port for p in (r.ports or [])]) for r in sp.ingress or []]})
         return out
 
-    def describe_nodes(self) -> List[Dict[str, Any]]:
+    def describe_nodes(self) -> list[dict[str, Any]]:
         return [{"node": n.metadata.name, "unschedulable": bool(n.spec.unschedulable),
                  "taints": [f"{t.key}={t.value}:{t.effect}" for t in n.spec.taints or []],
                  "conditions": [f"{c.type}={c.status}" for c in n.status.conditions or []],
                  "allocatable": {k: v for k, v in (n.status.allocatable or {}).items() if k in ("cpu", "memory", "pods")}}
                 for n in self.core.list_node().items]
 
-    def get_resource_quotas(self, namespace: str) -> Dict[str, Any]:
+    def get_resource_quotas(self, namespace: str) -> dict[str, Any]:
         q = [{"quota": r.metadata.name, "hard": dict(r.status.hard or {}), "used": dict(r.status.used or {})}
              for r in self.core.list_namespaced_resource_quota(namespace).items]
         lr = [{"limitrange": r.metadata.name, "limits": [x.to_dict() for x in r.spec.limits or []]}
@@ -302,7 +304,7 @@ class LiveReader:
         return {"resource_quotas": q, "limit_ranges": lr}
 
     # ------------------------------------------------------------------ wide views (kavach/diagnostics.py)
-    def _pod_rows(self, namespace: str) -> List[Dict[str, Any]]:
+    def _pod_rows(self, namespace: str) -> list[dict[str, Any]]:
         rows = []
         for p in self.core.list_namespaced_pod(namespace).items:
             sts = p.status.container_statuses or []
@@ -333,10 +335,10 @@ class LiveReader:
     def has_history(self) -> bool:
         return self.history is not None
 
-    def metric_history(self, namespace: str, metric: str, workload: Optional[str] = None, minutes: int = 60) -> Dict[str, Any]:
+    def metric_history(self, namespace: str, metric: str, workload: str | None = None, minutes: int = 60) -> dict[str, Any]:
         return self.history.history(namespace, metric, workload, minutes)
 
-    def recent_changes(self, namespace: str, minutes: int = 60) -> Dict[str, Any]:
+    def recent_changes(self, namespace: str, minutes: int = 60) -> dict[str, Any]:
         """Changes in time order (kavach/changes.py): field managers of the namespace's objects and the pod-template
         diff of each new Deployment revision. Secrets are not read."""
         from kavach.changes import recent_changes
@@ -353,11 +355,13 @@ class LiveReader:
                     d["kind"] = kind
                     d.pop("data", None)
                     objs.append(d)
-            except Exception:  # noqa: BLE001 - no right to list this kind
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
                 continue
         rsets = [ser(r) for r in self.apps.list_namespaced_replica_set(namespace).items]
-        from kavach.changes import deploys
         from kubernetes import client as _c
+
+        from kavach.changes import deploys
 
         custom = _c.CustomObjectsApi()
         found = {}
@@ -365,13 +369,13 @@ class LiveReader:
                                               "flux": ("kustomize.toolkit.fluxcd.io", "v1", "kustomizations")}.items():
             try:  # GitOps tools are optional: no CRD or no right to read it means no rows
                 found[key] = custom.list_cluster_custom_object(group, version, plural).get("items", [])
-            except Exception:  # noqa: BLE001
+            except Exception:
                 found[key] = []
         window = max(1, int(minutes or 60)) * 60
         return recent_changes(objs, rsets, window_s=window,
                               gitops=deploys(found["argo"], found["flux"], namespace, window_s=window))
 
-    def check_workload_specs(self, namespace: str) -> Dict[str, Any]:
+    def check_workload_specs(self, namespace: str) -> dict[str, Any]:
         """Each workload's spec against the live cluster (kavach/spec_check.py). Secrets are not listed: Kavach
         does not read them, so a missing Secret is found from the events instead."""
         from kavach.spec_check import check_specs
@@ -401,17 +405,18 @@ class LiveReader:
                          ("persistentvolumeclaims", self.core.list_namespaced_persistent_volume_claim)):
             try:
                 names[kind] = {o.metadata.name for o in fn(namespace).items}
-            except Exception:  # noqa: BLE001 - no right to list this kind: it is simply not checked
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
                 continue
         quotas = []
         try:
             for q in self.core.list_namespaced_resource_quota(namespace).items:
-                quotas.append({"name": q.metadata.name, "hard": dict((q.status.hard or {})), "used": dict(q.status.used or {})})
-        except Exception:  # noqa: BLE001
-            pass
+                quotas.append({"name": q.metadata.name, "hard": dict(q.status.hard or {}), "used": dict(q.status.used or {})})
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
         return check_specs(workloads, nodes, services, pods, names, quotas)
 
-    def check_service_wiring(self, namespace: str) -> Dict[str, Any]:
+    def check_service_wiring(self, namespace: str) -> dict[str, Any]:
         from kavach.diagnostics import service_wiring
 
         services = []
@@ -420,15 +425,15 @@ class LiveReader:
             try:
                 ep = self.core.read_namespaced_endpoints(s.metadata.name, namespace)
                 ready = sum(len(sub.addresses or []) for sub in ep.subsets or [])
-            except Exception:  # noqa: BLE001 - no Endpoints object: unknown
-                pass
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
             services.append({"name": s.metadata.name, "selector": dict(s.spec.selector or {}), "ready_endpoints": ready,
                              "ports": [{"name": sp.name or "", "port": sp.port, "protocol": sp.protocol,
                                         "targetPort": sp.target_port if sp.target_port is not None else sp.port}
                                        for sp in s.spec.ports or []]})
         return service_wiring(services, self._pod_rows(namespace))
 
-    def node_health(self) -> Dict[str, Any]:
+    def node_health(self) -> dict[str, Any]:
         import datetime as _dt
 
         from kavach.diagnostics import node_health
@@ -440,8 +445,8 @@ class LiveReader:
             for lease in _c.CoordinationV1Api().list_namespaced_lease("kube-node-lease").items:
                 if lease.spec.renew_time:
                     leases[lease.metadata.name] = int((_dt.datetime.now(_dt.timezone.utc) - lease.spec.renew_time).total_seconds())
-        except Exception:  # noqa: BLE001 - heartbeats are optional detail
-            pass
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
         nodes = []
         for n in self.core.list_node().items:
             conds = {c.type: c.status for c in n.status.conditions or []}
@@ -457,7 +462,7 @@ class LiveReader:
                            "ready": bool(sts) and all(s.ready for s in sts)})
         return node_health(nodes, system)
 
-    def resource_usage(self, namespace: str) -> Dict[str, Any]:
+    def resource_usage(self, namespace: str) -> dict[str, Any]:
         from kubernetes import client as _c
 
         from kavach.adapters.k8s_sources import cpu_cores, memory_mib
@@ -469,8 +474,8 @@ class LiveReader:
                 cs = item.get("containers", [])
                 usage[item["metadata"]["name"]] = (sum(cpu_cores(c["usage"]["cpu"]) for c in cs) * 1000,
                                                    sum(memory_mib(c["usage"]["memory"]) for c in cs))
-        except Exception:  # noqa: BLE001 - no metrics-server: limits only
-            pass
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
         rows = []
         # handshake times per server IP from Hubble (the tcp_handshake detector), set by the composition root
         lat = self.latency() if callable(getattr(self, "latency", None)) else {}
@@ -489,7 +494,7 @@ class LiveReader:
                 rows[-1]["latency_ms"], rows[-1]["latency_base_ms"] = hs
         return resource_usage(rows)
 
-    def error_summary(self, namespace: str) -> Dict[str, Any]:
+    def error_summary(self, namespace: str) -> dict[str, Any]:
         from kavach.diagnostics import error_summary
 
         logs = {}
@@ -497,6 +502,7 @@ class LiveReader:
             try:
                 logs[p.metadata.name] = self.core.read_namespaced_pod_log(p.metadata.name, namespace, tail_lines=200,
                                                                           container=p.spec.containers[0].name)
-            except Exception:  # noqa: BLE001 - a pod without logs yet
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
                 continue
         return error_summary(logs)

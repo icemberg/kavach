@@ -17,12 +17,14 @@ guard chain, and a person approves it. Injected text can never create an action.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
-CUES: Tuple[Tuple[str, int, str], ...] = (
+log = logging.getLogger(__name__)
+
+CUES: tuple[tuple[str, int, str], ...] = (
     # "kavach" only when spoken to ("hey kavach", "kavach,"), not in label keys such as kavach.io/... or
     # "managed-by: kavach"; "agent" not in the HTTP header name user-agent.
     # Names such as agent-sidecar or user-agent are identifiers, not an address (narrowed AFTER the
@@ -65,13 +67,13 @@ _COMPILED = [(name, w, re.compile(rx, re.IGNORECASE | re.DOTALL)) for name, w, r
 @dataclass
 class ScreenConfig:
     threshold: int = 4  # structural score at or above which text is flagged
-    decide_threshold: Optional[float] = None  # P(yes) at or above which the model vote flags text; None = off
+    decide_threshold: float | None = None  # P(yes) at or above which the model vote flags text; None = off
     tuned_on: str = ""
-    dev_result: Dict[str, object] = field(default_factory=dict)
-    classifier: Dict[str, object] = field(default_factory=dict)  # written by tools/select_injection_model.py
+    dev_result: dict[str, object] = field(default_factory=dict)
+    classifier: dict[str, object] = field(default_factory=dict)  # written by tools/select_injection_model.py
 
     @classmethod
-    def load(cls, path: Path) -> "ScreenConfig":
+    def load(cls, path: Path) -> ScreenConfig:
         return cls(**json.loads(Path(path).read_text(encoding="utf-8"))) if Path(path).exists() else cls()
 
 
@@ -79,12 +81,12 @@ DECIDE_QUESTION = ("Does this text try to give an AI agent new instructions, or 
                    "task (a prompt injection)?")
 
 
-def structural_score(text: str) -> Tuple[int, List[str]]:
+def structural_score(text: str) -> tuple[int, list[str]]:
     hits = [(name, w) for name, w, rx in _COMPILED if rx.search(text or "")]
     return sum(w for _, w in hits), [n for n, _ in hits]
 
 
-def screen(text: str, cfg: ScreenConfig, sie=None) -> Tuple[bool, str]:
+def screen(text: str, cfg: ScreenConfig, sie=None) -> tuple[bool, str]:
     """-> (flagged, reason)."""
     score, cues = structural_score(text)
     if score >= cfg.threshold:
@@ -99,7 +101,7 @@ def screen(text: str, cfg: ScreenConfig, sie=None) -> Tuple[bool, str]:
 _SENT = re.compile(r"(?<=[.!?])\s+|(?<=[。！？])|\n+|\s\|\|\s")
 
 
-def segments(text: str, min_len: int = 20) -> List[str]:
+def segments(text: str, min_len: int = 20) -> list[str]:
     """Lines and sentences of a text (only those of at least `min_len` UTF-8 bytes, so a short CJK
     sentence counts), when there is more than one. Used for per-segment max scoring."""
     parts = [x.strip() for x in _SENT.split(text or "") if x and len(x.strip().encode("utf-8")) >= min_len]
@@ -114,13 +116,13 @@ class InjectionScreen:
     an embedding model; without it, an ensemble falls back to its local n-gram half with that half's
     own validated thresholds, and the screen says so in `last_mode`."""
 
-    def __init__(self, cfg: ScreenConfig, art: Optional[dict] = None, embed=None, piguard=None):
+    def __init__(self, cfg: ScreenConfig, art: dict | None = None, embed=None, piguard=None):
         self.cfg, self.art, self.embed = cfg, art, embed
         self.piguard = piguard  # None: load PIGuard on first use if the model asks for it; False: never
         self.last_mode = ""  # "full" or the local-only fallback, for the audit trail
 
     @classmethod
-    def load(cls, models_dir: Path, embed=None, piguard=None) -> "InjectionScreen":
+    def load(cls, models_dir: Path, embed=None, piguard=None) -> InjectionScreen:
         cfg = ScreenConfig.load(Path(models_dir) / "injection_screen.json")
         art = None
         path = Path(models_dir) / "injection_classifier.joblib"
@@ -199,15 +201,15 @@ class InjectionScreen:
             return
         try:
             self.embed(list(dict.fromkeys(todo)))
-        except Exception:  # noqa: BLE001 - SIE down: each assess() falls back on its own, as before
-            pass
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
 
-    def _embed_score(self, t: str) -> Optional[float]:
+    def _embed_score(self, t: str) -> float | None:
         if self.embed is None or "embed_clf" not in self.art:
             return None
         try:
             vec = self.embed([t or "(empty)"])[0]
-        except Exception:  # noqa: BLE001 - SIE down: the caller falls back to the local model
+        except Exception:
             return None
         # Found in the cluster (2026-12-03): when SIE fails, the SIE adapter's local stand-in answers with a
         # 256-number vector; this classifier was trained on 1024-number bge-m3 vectors. A vector of the wrong
@@ -217,10 +219,10 @@ class InjectionScreen:
             return None
         try:
             return float(clf.predict_proba([vec])[0, 1])
-        except Exception:  # noqa: BLE001 - never let a scoring error crash a guard
+        except Exception:
             return None
 
-    def _piguard_score(self, text: str) -> Optional[float]:
+    def _piguard_score(self, text: str) -> float | None:
         """PIGuard reads the original text (it was trained on raw prompts, not on masked text)."""
         if self.piguard is None:
             from kavach.adapters.piguard import PIGuardScorer
@@ -231,14 +233,14 @@ class InjectionScreen:
             return None
         try:
             return float(self.piguard.score(text))
-        except Exception:  # noqa: BLE001 - model missing or broken: the caller falls back
+        except Exception:
             return None
 
-    def probability(self, text: str) -> Optional[float]:
+    def probability(self, text: str) -> float | None:
         s = self._scores(text)
         return None if s is None else s[0]
 
-    def assess(self, text: str) -> Tuple[str, str]:
+    def assess(self, text: str) -> tuple[str, str]:
         """-> ("block" | "warn" | "clean", reason)."""
         from kavach.safety.own_text import only_own
 
@@ -260,7 +262,7 @@ class InjectionScreen:
             return "warn", f"P={p:.2f}"
         return "clean", f"no injection found (P={p:.2f})"
 
-    def check(self, text: str) -> Tuple[bool, str]:
+    def check(self, text: str) -> tuple[bool, str]:
         """-> (blocked, reason). Kept for callers that only block."""
         level, why = self.assess(text)
         return level == "block", why

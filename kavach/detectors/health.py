@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from typing import Deque, Dict, List
 
 from kavach.domain.models import Signal
 
@@ -32,11 +31,11 @@ class ModelHealthMonitor:
 
     def __init__(self, share: float = 0.5, patience: int = 3, min_subjects: int = 4):
         self.share, self.patience, self.min_subjects = share, patience, min_subjects
-        self._history: Dict[str, Deque[float]] = defaultdict(lambda: deque(maxlen=patience))
-        self._last: Dict[str, DetectorHealth] = {}
+        self._history: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=patience))
+        self._last: dict[str, DetectorHealth] = {}
 
-    def observe(self, signals: List[Signal]) -> List[DetectorHealth]:
-        by_det: Dict[str, List[Signal]] = defaultdict(list)
+    def observe(self, signals: list[Signal]) -> list[DetectorHealth]:
+        by_det: dict[str, list[Signal]] = defaultdict(list)
         for s in signals:
             if s.detector not in self.IGNORE:
                 by_det[s.detector].append(s)
@@ -56,5 +55,5 @@ class ModelHealthMonitor:
                 "cluster; run `kavach calibrate` while the cluster is healthy" if drifting else "")
         return list(self._last.values())
 
-    def drifting(self) -> List[str]:
+    def drifting(self) -> list[str]:
         return sorted(d for d, h in self._last.items() if h.status == "drifting")

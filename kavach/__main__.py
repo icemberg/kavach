@@ -11,28 +11,34 @@ from __future__ import annotations
 
 import argparse
 import collections
-
-import pandas as pd
 import json
-import re
-import subprocess
 import logging
 import os
-import sys
+import re
 import socket
+import subprocess
+import sys
 import time
 from pathlib import Path
 
-from kavach.bootstrap import DATA, ROOT, Settings, build_approval_policy, build_controller, build_registry
+import pandas as pd
 
+from kavach.bootstrap import DATA, ROOT, Settings, build_approval_policy, build_controller, build_registry
 
 # The commands live in kavach/cli/ by topic; imported here so `python -m kavach` and older imports
 # (from kavach.__main__ import ...) keep working.
-from kavach.cli.checks import cmd_changes, cmd_check_change, cmd_migrate_ingress, cmd_whatif  # noqa: E402,F401
-from kavach.cli.console import DEFAULT_USERS, cmd_preview, cmd_ui, cmd_users  # noqa: E402,F401
-from kavach.cli.run import (_network_precision, _scheduled_redteam, _twin_from_flows, cmd_calibrate,  # noqa: E402,F401
-                            cmd_live, cmd_models, cmd_replay)
-from kavach.cli.safety import cmd_autonomy, cmd_proof, cmd_propose, cmd_receipt, cmd_redteam  # noqa: E402,F401
+from kavach.cli.checks import cmd_changes, cmd_check_change, cmd_migrate_ingress, cmd_whatif
+from kavach.cli.console import DEFAULT_USERS, cmd_preview, cmd_ui, cmd_users
+from kavach.cli.run import (
+    _network_precision,
+    _scheduled_redteam,
+    _twin_from_flows,
+    cmd_calibrate,
+    cmd_live,
+    cmd_models,
+    cmd_replay,
+)
+from kavach.cli.safety import cmd_autonomy, cmd_proof, cmd_propose, cmd_receipt, cmd_redteam
 
 
 def main(argv=None) -> int:

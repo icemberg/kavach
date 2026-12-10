@@ -17,7 +17,6 @@ A pod without a limit has no "full", so it is never forecast (the resource model
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from typing import Deque, Dict, List, Optional, Tuple
 
 from kavach.detectors.base import Detector, ResourceBatch
 from kavach.detectors.infra import DiskForecastDetector
@@ -33,9 +32,9 @@ class ExhaustionForecastDetector(Detector):
                  sustain: int = 2):
         super().__init__(repo)
         self.horizon_s, self.near, self.min_points, self.sustain = horizon_s, near, min_points, sustain
-        self._mem: Dict[str, Deque[Tuple[float, float]]] = defaultdict(lambda: deque(maxlen=history))
-        self._cpu: Dict[str, Deque[Tuple[float, float]]] = defaultdict(lambda: deque(maxlen=history))
-        self._first_limit: Dict[Tuple[str, str], float] = {}  # (namespace, workload) -> first memory limit seen
+        self._mem: dict[str, deque[tuple[float, float]]] = defaultdict(lambda: deque(maxlen=history))
+        self._cpu: dict[str, deque[tuple[float, float]]] = defaultdict(lambda: deque(maxlen=history))
+        self._first_limit: dict[tuple[str, str], float] = {}  # (namespace, workload) -> first memory limit seen
 
     def _load(self) -> None:
         pass
@@ -47,8 +46,8 @@ class ExhaustionForecastDetector(Detector):
         slope = DiskForecastDetector._slope(h)
         return (limit - h[-1][1]) / slope if slope > 0 else float("inf")
 
-    def _detect(self, batch: ResourceBatch) -> List[Signal]:
-        out: List[Signal] = []
+    def _detect(self, batch: ResourceBatch) -> list[Signal]:
+        out: list[Signal] = []
         for s in batch.samples:
             key = f"{s.namespace}/{s.pod}"
             mem_trend = self.held_memory(s)
@@ -83,7 +82,7 @@ class ExhaustionForecastDetector(Detector):
         return out
 
     @staticmethod
-    def held_memory(s: ResourceSample) -> Optional[float]:
+    def held_memory(s: ResourceSample) -> float | None:
         """The memory to trend, or None when this sample cannot be trusted.
 
         metrics-server's working set also holds the file cache, which the kernel frees before any OOM kill: a

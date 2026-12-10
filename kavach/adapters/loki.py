@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 import time
 from collections import defaultdict
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Sequence
 
 from kavach.adapters._http import HttpSourceError, JsonHttpClient
 from kavach.adapters.prometheus import NAMESPACE
@@ -52,7 +52,7 @@ def short_example(line: str, limit: int = 200) -> str:
     return _CONTROL.sub(" ", line).strip()[:limit]
 
 
-def _patterns() -> Tuple[str, str]:
+def _patterns() -> tuple[str, str]:
     """(error, fatal) LogQL regexes from the patterns KubernetesLogSource uses. count_errors counts a
     fatal line as an error too, so the error regex matches either."""
     from kavach.detectors.service import ERROR_LINE, FATAL_LINE
@@ -65,14 +65,14 @@ def _patterns() -> Tuple[str, str]:
 
 
 class LokiLogSource(LogSource):
-    def __init__(self, namespaces: Sequence[str], base_url: str, *, tenant: Optional[str] = None,
-                 timeout: float = 15.0, bearer_token: Optional[str] = None, bearer_token_file: Optional[str] = None,
-                 ca_file: Optional[str] = None, insecure_skip_verify: bool = False,
-                 headers: Optional[Dict[str, str]] = None, namespace_label: str = "namespace", pod_label: str = "pod",
+    def __init__(self, namespaces: Sequence[str], base_url: str, *, tenant: str | None = None,
+                 timeout: float = 15.0, bearer_token: str | None = None, bearer_token_file: str | None = None,
+                 ca_file: str | None = None, insecure_skip_verify: bool = False,
+                 headers: dict[str, str] | None = None, namespace_label: str = "namespace", pod_label: str = "pod",
                  workload_label: str = "", max_lines: int = 2000, first_window_s: float = 20.0, lag_s: float = 2.0,
                  max_window_s: float = 300.0, example_chars: int = 200, remember_s: float = 300.0,
                  use_kube_api: bool = False, in_cluster: bool = False, kube=None,
-                 client: Optional[JsonHttpClient] = None):
+                 client: JsonHttpClient | None = None):
         """`tenant`: sent as X-Scope-OrgID (multi-tenant Loki). `namespace_label` / `pod_label`: the stream
         labels your log collector sets (Promtail and Grafana Alloy defaults: namespace, pod).
         `workload_label`: optional stream label that names the workload (e.g. "app")."""
@@ -96,16 +96,16 @@ class LokiLogSource(LogSource):
                                              bearer_token_file=bearer_token_file, ca_file=ca_file,
                                              insecure_skip_verify=insecure_skip_verify, headers=hdrs)
         self.error_re, self.fatal_re = _patterns()
-        self._end: Optional[float] = None  # end of the last window that was read completely
-        self._seen: Dict[Tuple[str, str], Tuple[str, float]] = {}  # (ns, pod) -> (workload, last time seen)
-        self.last_window: Tuple[float, float] = (0.0, 0.0)
-        self.last_truncated: List[str] = []  # namespaces whose error lines hit max_lines this poll
+        self._end: float | None = None  # end of the last window that was read completely
+        self._seen: dict[tuple[str, str], tuple[str, float]] = {}  # (ns, pod) -> (workload, last time seen)
+        self.last_window: tuple[float, float] = (0.0, 0.0)
+        self.last_truncated: list[str] = []  # namespaces whose error lines hit max_lines this poll
 
     # ------------------------------------------------------------ queries
     def _stream(self, ns: str) -> str:
         return "{" + f'{self.ns_label}="{ns}"' + "}"
 
-    def _check(self, doc: Dict, kind: str) -> List[Dict]:
+    def _check(self, doc: dict, kind: str) -> list[dict]:
         if doc.get("status") != "success":
             raise LokiError(f"loki: {str(doc.get('error') or doc.get('message') or doc.get('status'))[:200]}")
         data = doc.get("data") or {}
@@ -113,11 +113,11 @@ class LokiLogSource(LogSource):
             raise LokiError(f"loki: expected {kind}, got {data.get('resultType')!r}")
         return [r for r in data.get("result") or [] if isinstance(r, dict)]
 
-    def _count(self, selector: str, start: float, end: float) -> Dict[str, int]:
+    def _count(self, selector: str, start: float, end: float) -> dict[str, int]:
         """pod -> number of lines matching `selector` in (start, end]."""
-        ms = max(1, int(round((end - start) * 1000)))
+        ms = max(1, round((end - start) * 1000))
         query = f"sum by ({self.pod_label}) (count_over_time({selector}[{ms}ms]))"
-        out: Dict[str, int] = {}
+        out: dict[str, int] = {}
         for r in self._check(self.http.get("/loki/api/v1/query", {"query": query, "time": str(int(end * 1e9))}),
                              "vector"):
             pod = (r.get("metric") or {}).get(self.pod_label, "")
@@ -130,13 +130,13 @@ class LokiLogSource(LogSource):
                 out[pod] = out.get(pod, 0) + n
         return out
 
-    def _error_lines(self, ns: str, start: float, end: float) -> Tuple[Dict[str, List[Tuple[int, str]]], Dict[str, str], int]:
+    def _error_lines(self, ns: str, start: float, end: float) -> tuple[dict[str, list[tuple[int, str]]], dict[str, str], int]:
         """-> (pod -> [(ns timestamp, line)], pod -> workload label value, lines returned)."""
         query = f"{self._stream(ns)} |~ `{self.error_re}`"
         params = {"query": query, "start": str(int(start * 1e9)), "end": str(int(end * 1e9)),
                   "limit": str(self.max_lines), "direction": "forward"}
-        lines: Dict[str, List[Tuple[int, str]]] = defaultdict(list)
-        workloads: Dict[str, str] = {}
+        lines: dict[str, list[tuple[int, str]]] = defaultdict(list)
+        workloads: dict[str, str] = {}
         n = 0
         for stream in self._check(self.http.get("/loki/api/v1/query_range", params), "streams"):
             labels = stream.get("stream") or {}
@@ -155,7 +155,7 @@ class LokiLogSource(LogSource):
         return lines, workloads, n
 
     # --------------------------------------------------------------- poll
-    def _window(self, now: float) -> Tuple[float, float]:
+    def _window(self, now: float) -> tuple[float, float]:
         end = now - self.lag_s
         start = end - self.first_window_s if self._end is None else max(self._end, end - self.max_window_s)
         return start, max(end, start + 0.001)
@@ -167,18 +167,18 @@ class LokiLogSource(LogSource):
             self._kube = _KubeReader(self.namespaces, self.in_cluster)
         return self._kube
 
-    def poll(self) -> List[LogSample]:
+    def poll(self) -> list[LogSample]:
         from kavach.adapters.k8s_sources import _deployment_of_pod_name, _workload
         from kavach.detectors.service import count_errors
 
         now = time.time()
         start, end = self._window(now)
         self.last_truncated = []
-        out: List[LogSample] = []
+        out: list[LogSample] = []
         for ns in self.namespaces:
             totals = self._count(self._stream(ns), start, end)
             errs, labelled, returned = self._error_lines(ns, start, end)
-            exact: Optional[Tuple[Dict[str, int], Dict[str, int]]] = None
+            exact: tuple[dict[str, int], dict[str, int]] | None = None
             if returned >= self.max_lines:  # more error lines than fetched: count them exactly in Loki
                 self.last_truncated.append(ns)
                 exact = (self._count(f"{self._stream(ns)} |~ `{self.error_re}`", start, end),

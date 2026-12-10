@@ -36,9 +36,8 @@ from __future__ import annotations
 import json
 import logging
 import threading
-import time
 from collections import Counter, deque
-from typing import Callable, Deque, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Callable, Sequence
 
 from kavach.adapters.hubble import parse_events, parse_handshakes
 from kavach.domain.models import FlowRecord, HandshakeStat, PacketSample
@@ -61,7 +60,7 @@ def namespace_filters(namespaces: Sequence[str]):
     return [flow_pb2.FlowFilter(source_pod=prefixes), flow_pb2.FlowFilter(destination_pod=prefixes)]
 
 
-def response_to_line(resp) -> Optional[str]:
+def response_to_line(resp) -> str | None:
     """A GetFlowsResponse with a flow -> the line `hubble observe -o json` prints for it; else None."""
     from google.protobuf import json_format
 
@@ -72,12 +71,12 @@ def response_to_line(resp) -> Optional[str]:
 
 class HubbleRelayFlowSource(FlowSource):
     def __init__(self, namespaces: Sequence[str], address: str = DEFAULT_ADDRESS, *,
-                 ca_file: Optional[str] = None, cert_file: Optional[str] = None, key_file: Optional[str] = None,
-                 server_name: Optional[str] = None, tls: bool = False, max_buffer: int = 100_000,
+                 ca_file: str | None = None, cert_file: str | None = None, key_file: str | None = None,
+                 server_name: str | None = None, tls: bool = False, max_buffer: int = 100_000,
                  connect_timeout: float = 10.0, backoff_initial: float = 0.5, backoff_max: float = 30.0,
-                 keepalive_s: Optional[float] = 300.0, use_field_mask: bool = True,
-                 packet_counters: Optional[Callable[[], List[PacketSample]]] = None,
-                 channel_factory: Optional[Callable[[], object]] = None, start: bool = True):
+                 keepalive_s: float | None = 300.0, use_field_mask: bool = True,
+                 packet_counters: Callable[[], list[PacketSample]] | None = None,
+                 channel_factory: Callable[[], object] | None = None, start: bool = True):
         """`address`: host:port of Hubble Relay (in the cluster: hubble-relay.kube-system.svc:80; from a
         laptop: `kubectl -n kube-system port-forward svc/hubble-relay 4245:80` and localhost:4245).
         TLS (`tls=True` or a `ca_file`): `cert_file`/`key_file` for mutual TLS, `server_name` to check the
@@ -95,9 +94,9 @@ class HubbleRelayFlowSource(FlowSource):
         self._channel_factory = channel_factory or self._new_channel
         # State shared with the reader thread (under _lock).
         self._lock = threading.Lock()
-        self._buf: Deque[str] = deque(maxlen=max_buffer)
+        self._buf: deque[str] = deque(maxlen=max_buffer)
         self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
         self._call = None
         self.connected = False
         self.ever_connected = False
@@ -106,18 +105,18 @@ class HubbleRelayFlowSource(FlowSource):
         self.overflowed = 0  # flows dropped because the buffer was full (cumulative)
         self.lost_events = 0  # events Hubble itself reported as lost (cumulative)
         self._resume = None  # google.protobuf.Timestamp of the newest flow seen
-        self._uuids: Set[str] = set()
-        self._uuid_order: Deque[str] = deque()
+        self._uuids: set[str] = set()
+        self._uuid_order: deque[str] = deque()
         self._uuid_cap = 20_000
-        self._nodes_down: Dict[str, str] = {}
+        self._nodes_down: dict[str, str] = {}
         # What HubbleFlowSource exposes.
         self.dropped: Counter = Counter()
         self.last_dropped: Counter = Counter()
         self.last_own_drops: set = set()
-        self.last_agent_failures: List[str] = []
-        self.last_handshakes: List[HandshakeStat] = []
-        self.last_packets: List[PacketSample] = []
-        self.last_initiators: List[Tuple[str, str, str]] = []
+        self.last_agent_failures: list[str] = []
+        self.last_handshakes: list[HandshakeStat] = []
+        self.last_packets: list[PacketSample] = []
+        self.last_initiators: list[tuple[str, str, str]] = []
         self.last_lost = 0  # lost + overflowed during the last poll window
         if start:
             self.start()
@@ -132,7 +131,7 @@ class HubbleRelayFlowSource(FlowSource):
         if not self.tls:
             return grpc.insecure_channel(self.address, options=options)
 
-        def read(path: Optional[str]) -> Optional[bytes]:
+        def read(path: str | None) -> bytes | None:
             if not path:
                 return None
             with open(path, "rb") as f:
@@ -172,8 +171,8 @@ class HubbleRelayFlowSource(FlowSource):
         if call is not None:
             try:
                 call.cancel()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
         if self._thread is not None:
             self._thread.join(timeout=5)
 
@@ -253,7 +252,7 @@ class HubbleRelayFlowSource(FlowSource):
                     backoff = 0.0
                 details = e.details() if hasattr(e, "details") else str(e)
                 error = f"{getattr(code, 'name', code)}: {str(details)[:200]}"
-            except Exception as e:  # noqa: BLE001 - the reader must never die
+            except Exception as e:
                 error = f"{type(e).__name__}: {str(e)[:200]}"
             finally:
                 with self._lock:
@@ -261,8 +260,8 @@ class HubbleRelayFlowSource(FlowSource):
                 if channel is not None:
                     try:
                         channel.close()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception:
+                        log.debug("ignored a failed best-effort step", exc_info=True)
             if self._stop.is_set():
                 break
             with self._lock:
@@ -273,13 +272,13 @@ class HubbleRelayFlowSource(FlowSource):
             backoff = min(max(backoff * 2, self.backoff_initial), self.backoff_max)
 
     # --------------------------------------------------------------- poll
-    def drain(self) -> List[str]:
+    def drain(self) -> list[str]:
         with self._lock:
             lines = list(self._buf)
             self._buf.clear()
         return lines
 
-    def poll(self) -> List[FlowRecord]:
+    def poll(self) -> list[FlowRecord]:
         self.last_handshakes = []  # never reuse the previous poll's attempts if this one fails
         if self._thread is None or not self._thread.is_alive():
             self.start()
@@ -307,10 +306,10 @@ class HubbleRelayFlowSource(FlowSource):
             for (s, sp, d, dp, p), (n, ts) in fwd.items()
         ]
 
-    def _packets(self) -> List[PacketSample]:
+    def _packets(self) -> list[PacketSample]:
         if self.packet_counters is None:
             return []
         try:
             return list(self.packet_counters())
-        except Exception:  # noqa: BLE001 - counters are extra evidence, never a reason to fail
+        except Exception:
             return []

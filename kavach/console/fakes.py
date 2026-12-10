@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from kavach.adapters.memory import JsonlAuditLog
 from kavach.controller import Mode
@@ -24,8 +24,8 @@ class FakeDemo:
         self.audit = JsonlAuditLog(self.run_dir / "audit.jsonl")
         self.c = SimpleNamespace(mode=Mode.ENFORCE, registry=SimpleNamespace(names=["fake_detector"]))
         self.cancel = threading.Event()
-        self.results: List[Tuple[str, bool]] = []
-        self.answers: List[bool] = []
+        self.results: list[tuple[str, bool]] = []
+        self.answers: list[bool] = []
 
     def run_scene(self, n: int) -> None:
         self.emit("say", f"SCENE {n} - fake", detail="a stand-in scene")
@@ -83,6 +83,6 @@ class FakeDemo:
         self.results.append(("2 fake approval", ok))
         self.emit("result", "", scene="2 fake approval", ok=ok)
 
-    def sie_stats(self) -> Optional[Dict[str, Any]]:
+    def sie_stats(self) -> dict[str, Any] | None:
         return {"adapter": "SieServerless", "requests": 3, "cache_hits": 1, "fallbacks": 0, "budget_refusals": 0,
                 "errors": []}

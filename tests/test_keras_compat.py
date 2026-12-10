@@ -18,7 +18,7 @@ def test_backslash_groups_get_slash_links_and_the_data_is_shared():
     z = zipfile.ZipFile(ROOT / "models" / "network" / "flow_ann.keras")
     fixed = keras_compat._link_slash_names(z.read(keras_compat.WEIGHTS))
     with h5py.File(io.BytesIO(fixed), "r") as f:
-        back = [k for k in f.keys() if "\\" in k]
+        back = [k for k in f if "\\" in k]
         assert back, "this model was saved on Windows"
         for k in back:
             slash = k.replace("\\", "/")

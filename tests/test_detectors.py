@@ -6,12 +6,11 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from conftest import flow
 
 from kavach.detectors import features as F
-from kavach.detectors.network import AttackTypeDetector
 from kavach.detectors.base import FlowBatch, PodBatch
-
-from conftest import flow
+from kavach.detectors.network import AttackTypeDetector
 
 LEGACY = Path(__file__).resolve().parents[1] / "legacy" / "prototype"
 
@@ -112,7 +111,7 @@ def test_ddos_rule_counts_packets_when_bytes_are_missing():
     many = [_hubble_flow(f"198.51.100.{i}", "10.0.0.10", 443, packets=80.0, sport=40000 + i) for i in range(40)]
     out = AttackTypeDetector(None).detect(FlowBatch(many))
     assert ("DDoS", "10.0.0.10") in labels(out)
-    assert [s for s in out if s.label == "DDoS"][0].evidence["role"] == "victim"
+    assert next(s for s in out if s.label == "DDoS").evidence["role"] == "victim"
 
 
 def test_packet_limits_follow_the_length_of_the_batch():

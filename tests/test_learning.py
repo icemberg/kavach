@@ -98,7 +98,7 @@ def test_diff_names_list_items_by_name():
 
 
 # ------------------------------------------------------------------ the whole loop, in the controller
-from kavach.controller import Mode, Sources  # noqa: E402
+from kavach.controller import Sources  # noqa: E402
 from kavach.detectors.base import Detector, DetectorRegistry, FlowBatch  # noqa: E402
 from kavach.domain.models import Domain, Signal  # noqa: E402
 from kavach.investigator import InvestigationReport  # noqa: E402

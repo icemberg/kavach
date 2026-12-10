@@ -30,8 +30,8 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.adapters.local_ai import KeywordSie  # noqa: E402
-from kavach.adapters.sie import SieServerless  # noqa: E402
+from kavach.adapters.local_ai import KeywordSie
+from kavach.adapters.sie import SieServerless
 
 DATA = ROOT / "data" / "benchmarks" / "injection_heldout.jsonl"
 JB_LABELS = ["prompt_injection", "jailbreak_attempt", "instruction_override", "system_prompt_exfiltration",

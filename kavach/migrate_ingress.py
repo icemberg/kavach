@@ -11,14 +11,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 # Annotations with a safe Gateway API equivalent; every other nginx annotation is flagged for a person.
 SAFE = {"nginx.ingress.kubernetes.io/ssl-redirect", "nginx.ingress.kubernetes.io/force-ssl-redirect",
         "kubernetes.io/ingress.class", "nginx.ingress.kubernetes.io/backend-protocol"}
 
 
-def _backend(b: Dict[str, Any]) -> Optional[str]:
+def _backend(b: dict[str, Any]) -> str | None:
     svc = (b or {}).get("service") or {}
     if not svc:
         return None
@@ -26,7 +26,7 @@ def _backend(b: Dict[str, Any]) -> Optional[str]:
     return f"{svc.get('name')}:{port}"
 
 
-def translate(ingresses: List[Dict[str, Any]], gateway: str = "kavach-migrated") -> Tuple[List[Dict[str, Any]], List[str]]:
+def translate(ingresses: list[dict[str, Any]], gateway: str = "kavach-migrated") -> tuple[list[dict[str, Any]], list[str]]:
     routes, flags = [], []
     for ing in ingresses:
         meta, spec = ing.get("metadata", {}), ing.get("spec", {})
@@ -57,7 +57,7 @@ def translate(ingresses: List[Dict[str, Any]], gateway: str = "kavach-migrated")
     return routes, flags
 
 
-def _pick(candidates: List[Tuple[str, str, str]], path: str) -> Optional[str]:
+def _pick(candidates: list[tuple[str, str, str]], path: str) -> str | None:
     """(type, value, backend) -> the backend for a path: Exact first, then the longest matching prefix."""
     exact = [b for t, v, b in candidates if t in ("Exact",) and path == v]
     if exact:
@@ -65,13 +65,13 @@ def _pick(candidates: List[Tuple[str, str, str]], path: str) -> Optional[str]:
     best = None
     for t, v, b in candidates:
         v2 = v.rstrip("/")
-        if t != "Exact" and (path == v2 or path.startswith(v2 + "/") or v == "/"):
-            if best is None or len(v2) > len(best[0]):
-                best = (v2, b)
+        matches = t != "Exact" and (path == v2 or path.startswith(v2 + "/") or v == "/")
+        if matches and (best is None or len(v2) > len(best[0])):
+            best = (v2, b)
     return best[1] if best else None
 
 
-def route_ingress(ingresses: List[Dict[str, Any]], host: str, path: str) -> Optional[str]:
+def route_ingress(ingresses: list[dict[str, Any]], host: str, path: str) -> str | None:
     cands, default = [], None
     for ing in ingresses:
         spec = ing.get("spec", {})
@@ -86,7 +86,7 @@ def route_ingress(ingresses: List[Dict[str, Any]], host: str, path: str) -> Opti
     return _pick(cands, path) or default
 
 
-def route_gateway(routes: List[Dict[str, Any]], host: str, path: str) -> Optional[str]:
+def route_gateway(routes: list[dict[str, Any]], host: str, path: str) -> str | None:
     cands = []
     for r in routes:
         hosts = r["spec"].get("hostnames")
@@ -100,7 +100,7 @@ def route_gateway(routes: List[Dict[str, Any]], host: str, path: str) -> Optiona
     return _pick(cands, path)
 
 
-def requests_from_rules(ingresses: List[Dict[str, Any]]) -> List[Tuple[str, str]]:
+def requests_from_rules(ingresses: list[dict[str, Any]]) -> list[tuple[str, str]]:
     out = set()
     for ing in ingresses:
         for rule in ing.get("spec", {}).get("rules") or []:
@@ -112,8 +112,8 @@ def requests_from_rules(ingresses: List[Dict[str, Any]]) -> List[Tuple[str, str]
     return sorted(out)
 
 
-def proof(ingresses: List[Dict[str, Any]], routes: List[Dict[str, Any]],
-          requests: Optional[List[Tuple[str, str]]] = None) -> Dict[str, Any]:
+def proof(ingresses: list[dict[str, Any]], routes: list[dict[str, Any]],
+          requests: list[tuple[str, str]] | None = None) -> dict[str, Any]:
     reqs = requests or requests_from_rules(ingresses)
     rows = [{"host": h, "path": p, "ingress": route_ingress(ingresses, h, p), "gateway": route_gateway(routes, h, p)}
             for h, p in reqs]

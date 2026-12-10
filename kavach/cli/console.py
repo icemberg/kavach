@@ -1,22 +1,8 @@
 """Console commands: the web console, its cluster-free preview, and its user accounts."""
 from __future__ import annotations
 
-import argparse
-import collections
-
-import pandas as pd
-import json
-import re
-import subprocess
-import logging
-import os
 import sys
-import socket
-import time
 from pathlib import Path
-
-from kavach.bootstrap import DATA, ROOT, Settings, build_approval_policy, build_controller, build_registry
-
 
 DEFAULT_USERS = Path.home() / ".kavach" / "console_users.json"
 

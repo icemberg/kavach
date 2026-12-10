@@ -14,18 +14,17 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Dict, Optional
 
 from kavach.domain.models import Risk
 
 _ORDER = {Risk.LOW: 0, Risk.MEDIUM: 1, Risk.HIGH: 2}
 
 
-def new_entry() -> Dict:
+def new_entry() -> dict:
     return {"verified": 0, "rolled_back": 0, "streak": 0, "events": []}
 
 
-def apply_outcome(e: Dict, verified: bool, incident: str = "") -> Dict:
+def apply_outcome(e: dict, verified: bool, incident: str = "") -> dict:
     """One verified fix or one rollback, applied to a ledger entry (shared by the file and Postgres ledgers)."""
     if verified:
         e["verified"] += 1
@@ -38,13 +37,13 @@ def apply_outcome(e: Dict, verified: bool, incident: str = "") -> Dict:
 
 
 class AutonomyLedger:
-    def __init__(self, path: Optional[Path] = None):
+    def __init__(self, path: Path | None = None):
         self.path = Path(path) if path else None
-        self.data: Dict[str, Dict] = {}
+        self.data: dict[str, dict] = {}
         if self.path and self.path.exists():
             self.data = json.loads(self.path.read_text(encoding="utf-8"))
 
-    def _entry(self, remedy: str) -> Dict:
+    def _entry(self, remedy: str) -> dict:
         return self.data.setdefault(remedy, new_entry())
 
     def record(self, remedy: str, verified: bool, incident: str = "") -> None:

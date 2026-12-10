@@ -13,16 +13,19 @@ approve anything (no answer in time = rejected).
 from __future__ import annotations
 
 import json
+import logging
 import re
 import subprocess
 import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable
 
-from kavach.demo import ROOT, DemoConfig
+from kavach.demo import DemoConfig
 from kavach.ports import ApprovalPort
+
+log = logging.getLogger(__name__)
 
 MAX_EVENTS = 5000
 RUN_NAME = re.compile(r"^[\w.-]+$")
@@ -33,29 +36,29 @@ class WebApproval(ApprovalPort):
     """Blocks the agent until a person answers in the browser.
     No answer in `timeout_s` = rejected: silence is never consent."""
 
-    def __init__(self, timeout_s: float = 300.0, context: Optional[Callable[[], Dict[str, Any]]] = None,
-                 on_change: Optional[Callable[[], None]] = None):
+    def __init__(self, timeout_s: float = 300.0, context: Callable[[], dict[str, Any]] | None = None,
+                 on_change: Callable[[], None] | None = None):
         if timeout_s <= 0:
             raise ValueError("timeout_s must be > 0")
         self.timeout_s = timeout_s
-        self.context = context or (lambda: {})
+        self.context = context or (dict)
         self.on_change = on_change or (lambda: None)
         self.who = "a person in the Kavach console"
         self.note = ""  # optional reason from the approver, recorded in the audit log
         self._lock = threading.Lock()
-        self._pending: Optional[Dict[str, Any]] = None
+        self._pending: dict[str, Any] | None = None
         self._event = threading.Event()
         self._answer = False
 
     @property
-    def pending(self) -> Optional[Dict[str, Any]]:
+    def pending(self) -> dict[str, Any] | None:
         with self._lock:
             return dict(self._pending) if self._pending else None
 
     def request(self, plan, summary: str) -> bool:
         first = summary.splitlines()[0] if summary else ""
         risk = re.search(r"\[(\w+)\]", first)
-        req: Dict[str, Any] = {
+        req: dict[str, Any] = {
             "id": uuid.uuid4().hex[:12], "remedy": plan.remedy, "subject": plan.subject.key(),
             "risk": risk.group(1) if risk else "", "why": plan.rationale,
             "params": json.loads(json.dumps(plan.params, default=str)), "summary": summary,
@@ -63,8 +66,8 @@ class WebApproval(ApprovalPort):
         }
         try:
             req.update(self.context())
-        except Exception:  # noqa: BLE001 - extra context is optional, the question is not
-            pass
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
         with self._lock:
             self._pending, self._answer = req, False
             self._event.clear()
@@ -103,7 +106,7 @@ class WebApproval(ApprovalPort):
             return True
 
 
-def kubectl_probe(context: str, namespace: str) -> Dict[str, Any]:
+def kubectl_probe(context: str, namespace: str) -> dict[str, Any]:
     """Is the demo cluster reachable, and is it kubectl's current context?
     (The agent's Kubernetes client follows the current context.)"""
     try:
@@ -124,7 +127,7 @@ def kubectl_probe(context: str, namespace: str) -> Dict[str, Any]:
             "pods": pods_from_json(json.loads(out.stdout))}
 
 
-def pods_from_json(doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+def pods_from_json(doc: dict[str, Any]) -> list[dict[str, Any]]:
     pods = []
     for p in doc.get("items", []):
         meta, status = p.get("metadata", {}), p.get("status", {})
@@ -143,22 +146,22 @@ class ClusterWatch:
     """Refreshes cluster reachability and the demo pods in the background,
     so a stopped cluster never blocks a page load."""
 
-    def __init__(self, probe: Optional[Callable[[], Dict[str, Any]]] = None, every_s: float = 10.0,
+    def __init__(self, probe: Callable[[], dict[str, Any]] | None = None, every_s: float = 10.0,
                  context: str = "kavach", namespace: str = "shop"):
         self.probe = probe or (lambda: kubectl_probe(context, namespace))
         self.every_s = every_s
-        self.state: Dict[str, Any] = {"reachable": None, "detail": "checking the cluster...", "pods": []}
+        self.state: dict[str, Any] = {"reachable": None, "detail": "checking the cluster...", "pods": []}
         self.on_change: Callable[[], None] = lambda: None
         self._stop = threading.Event()
 
-    def start(self) -> "ClusterWatch":
+    def start(self) -> ClusterWatch:
         threading.Thread(target=self._loop, name="cluster-watch", daemon=True).start()
         return self
 
     def refresh(self) -> None:
         try:
             new = self.probe()
-        except Exception as e:  # noqa: BLE001 - a probe failure is a state, not a crash
+        except Exception as e:
             new = {"reachable": False, "detail": f"{type(e).__name__}: {e}", "pods": []}
         changed, self.state = new != self.state, new
         if changed:
@@ -174,8 +177,8 @@ class ClusterWatch:
 
 
 class ConsoleSession:
-    def __init__(self, demo_factory: Callable[..., Any], config: DemoConfig, cluster: Optional[ClusterWatch] = None,
-                 runs_dir: Optional[Path] = None, approval_timeout_s: float = 300.0):
+    def __init__(self, demo_factory: Callable[..., Any], config: DemoConfig, cluster: ClusterWatch | None = None,
+                 runs_dir: Path | None = None, approval_timeout_s: float = 300.0):
         self.demo_factory = demo_factory  # (approval, emit) -> Demo
         self.config = config
         self.changed = threading.Condition()  # notified on every change (live stream)
@@ -191,13 +194,13 @@ class ConsoleSession:
         self.demo = None
         self.mode = "enforce"
         self._lock = threading.Lock()
-        self._events: List[Dict[str, Any]] = []
+        self._events: list[dict[str, Any]] = []
         self._seq = 0
-        self._worker: Optional[threading.Thread] = None
+        self._worker: threading.Thread | None = None
         self._cancel = threading.Event()
-        self.current: Optional[int] = None
+        self.current: int | None = None
         self.phase = "idle"  # idle | starting | running
-        self.scene_status: Dict[int, str] = {sc.n: "idle" for sc in config.scenes}
+        self.scene_status: dict[int, str] = {sc.n: "idle" for sc in config.scenes}
 
     # ------------------------------------------------------------ events
     def _bump(self) -> None:
@@ -212,7 +215,7 @@ class ConsoleSession:
             del self._events[:-MAX_EVENTS]
         self._bump()
 
-    def events_since(self, seq: int) -> List[Dict[str, Any]]:
+    def events_since(self, seq: int) -> list[dict[str, Any]]:
         with self._lock:
             return [e for e in self._events if e["seq"] > seq]
 
@@ -228,7 +231,7 @@ class ConsoleSession:
     def busy(self) -> bool:
         return self._worker is not None and self._worker.is_alive()
 
-    def start(self, scenes: List[Any]) -> Dict[str, Any]:
+    def start(self, scenes: list[Any]) -> dict[str, Any]:
         try:
             chosen = [int(s) for s in scenes]
         except (TypeError, ValueError):
@@ -246,7 +249,7 @@ class ConsoleSession:
         self._bump()
         return {"ok": True, "message": f"running scene(s) {', '.join(map(str, chosen))}"}
 
-    def stop(self) -> Dict[str, Any]:
+    def stop(self) -> dict[str, Any]:
         self._cancel.set()
         if self.demo is not None:
             self.demo.cancel.set()
@@ -255,7 +258,7 @@ class ConsoleSession:
         self._bump()
         return {"ok": True, "message": "stopping after the current agent tick"}
 
-    def set_mode(self, mode: str) -> Dict[str, Any]:
+    def set_mode(self, mode: str) -> dict[str, Any]:
         from kavach.controller import Mode
 
         try:
@@ -273,7 +276,7 @@ class ConsoleSession:
             self._worker.join(timeout)
         return not self.busy
 
-    def _run(self, scenes: List[int]) -> None:
+    def _run(self, scenes: list[int]) -> None:
         try:
             if self.demo is None:
                 self.phase = "starting"
@@ -295,7 +298,7 @@ class ConsoleSession:
                 before = len(self.demo.results)
                 try:
                     self.demo.run_scene(n)
-                except Exception as e:  # noqa: BLE001 - one broken scene must not kill the console
+                except Exception as e:
                     self.emit("error", f"  scene {n} failed: {type(e).__name__}: {e}")
                     self.scene_status[n] = "error"
                     continue
@@ -306,14 +309,14 @@ class ConsoleSession:
                     self.scene_status[n] = "done"
                 else:
                     self.scene_status[n] = "pass" if all(ok for _, ok in new) else "fail"
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             self.emit("error", f"  the agent could not start: {type(e).__name__}: {e}")
         finally:
             self.current, self.phase = None, "idle"
             self.emit("idle", "")
 
     # ------------------------------------------------------------- views
-    def _guard_context(self) -> Dict[str, Any]:
+    def _guard_context(self) -> dict[str, Any]:
         """Guard verdicts and diagnosis of the incident that waits for approval."""
         if self.demo is None:
             return {}
@@ -329,7 +332,7 @@ class ConsoleSession:
                               "rationale": d.get("rationale"), "runbook": d.get("runbook")},
                 "detectors": inc.get("detectors", []), "similar": inc.get("similar", [])}
 
-    def state(self) -> Dict[str, Any]:
+    def state(self) -> dict[str, Any]:
         run = self.demo.run_dir.name if self.demo is not None else None
         return {
             "phase": self.phase, "busy": self.busy, "current": self.current, "mode": self.mode,
@@ -345,7 +348,7 @@ class ConsoleSession:
         }
 
     # ---------------------------------------------------------- evidence
-    def _run_dir(self, name: str) -> Optional[Path]:
+    def _run_dir(self, name: str) -> Path | None:
         if not RUN_NAME.match(name or ""):
             return None
         if self.demo is not None and name == self.demo.run_dir.name and (self.demo.run_dir / "audit.jsonl").is_file():
@@ -355,7 +358,7 @@ class ConsoleSession:
             return None
         return p
 
-    def runs(self) -> List[Dict[str, Any]]:
+    def runs(self) -> list[dict[str, Any]]:
         from kavach.reporting import group_by_incident
 
         rows = []
@@ -368,7 +371,7 @@ class ConsoleSession:
                 rows.append({"run": f.parent.name, "incidents": n})
         return rows
 
-    def incidents(self, run: str) -> List[Dict[str, Any]]:
+    def incidents(self, run: str) -> list[dict[str, Any]]:
         from kavach.console.views import incident_row
         from kavach.reporting import group_by_incident
 
@@ -380,7 +383,7 @@ class ConsoleSession:
         return [incident_row(iid, events, waiting)
                 for iid, events in group_by_incident(_entries(d / "audit.jsonl")).items()]
 
-    def receipt(self, run: str, incident: str) -> Optional[str]:
+    def receipt(self, run: str, incident: str) -> str | None:
         from kavach.reporting import group_by_incident, receipt
 
         d = self._run_dir(run)
@@ -389,13 +392,13 @@ class ConsoleSession:
         events = group_by_incident(_entries(d / "audit.jsonl")).get(incident)
         return receipt(incident, events) if events else None
 
-    def selftest(self) -> Dict[str, Any]:
+    def selftest(self) -> dict[str, Any]:
         last = sorted(self.runs_dir.glob("selftest_*.json"))
         if not last:
             return {"file": None, "rows": []}
         return {"file": last[-1].name, "rows": json.loads(last[-1].read_text(encoding="utf-8"))}
 
 
-def _entries(path: Path) -> List[Dict[str, Any]]:
+def _entries(path: Path) -> list[dict[str, Any]]:
     with open(path, encoding="utf-8") as fh:
         return [json.loads(line) for line in fh if line.strip()]

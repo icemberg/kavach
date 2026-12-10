@@ -4,8 +4,8 @@ from __future__ import annotations
 import socket
 
 import pytest
-
 from _fake_http import FakeHttp
+
 from kavach.adapters.approvals import PagerDutyPaging, SlackApproval
 from kavach.adapters.memory import StaticApproval
 from kavach.domain.models import RemedyPlan, Subject, SubjectKind

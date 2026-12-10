@@ -17,7 +17,7 @@ from __future__ import annotations
 import copy
 import time
 import uuid
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable
 
 
 def _merge(a: Any, b: Any) -> Any:
@@ -29,7 +29,7 @@ def _merge(a: Any, b: Any) -> Any:
     return copy.deepcopy(b)
 
 
-def needs_secrets(dep: Dict[str, Any]) -> List[str]:
+def needs_secrets(dep: dict[str, Any]) -> list[str]:
     spec = dep["spec"]["template"]["spec"]
     names = [v["secret"]["secretName"] for v in spec.get("volumes") or [] if v.get("secret")]
     for c in spec.get("containers", []) + spec.get("initContainers", []):
@@ -39,7 +39,7 @@ def needs_secrets(dep: Dict[str, Any]) -> List[str]:
     return sorted(set(names))
 
 
-def claims(dep: Dict[str, Any]) -> List[str]:
+def claims(dep: dict[str, Any]) -> list[str]:
     """PersistentVolumeClaims: a copy would share (and could change) the real workload's data."""
     return sorted(v["persistentVolumeClaim"]["claimName"] for v in dep["spec"]["template"]["spec"].get("volumes") or []
                   if v.get("persistentVolumeClaim"))
@@ -54,7 +54,7 @@ def applicable(plan_remedy: str, changes) -> bool:
     return c.kind == "Deployment" and c.action == "patch" and "template" in (c.spec.get("spec") or {})
 
 
-def configmaps(dep: Dict[str, Any]) -> List[str]:
+def configmaps(dep: dict[str, Any]) -> list[str]:
     spec = dep["spec"]["template"]["spec"]
     names = [v["configMap"]["name"] for v in spec.get("volumes") or [] if v.get("configMap")]
     for c in spec.get("containers", []) + spec.get("initContainers", []):
@@ -64,7 +64,7 @@ def configmaps(dep: Dict[str, Any]) -> List[str]:
     return sorted(set(names))
 
 
-def copy_for(dep: Dict[str, Any], namespace: str, name: str, patch: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def copy_for(dep: dict[str, Any], namespace: str, name: str, patch: dict[str, Any] | None = None) -> dict[str, Any]:
     """A clean copy of a Deployment for the shadow namespace (no status, no owner fields, one replica)."""
     src = _merge(dep, patch) if patch else copy.deepcopy(dep)
     labels = {"app.kubernetes.io/managed-by": "kavach", "kavach.io/shadow": name}
@@ -80,7 +80,7 @@ def copy_for(dep: Dict[str, Any], namespace: str, name: str, patch: Optional[Dic
             "spec": {"replicas": 1, "selector": {"matchLabels": labels}, "template": tmpl}}
 
 
-def verdict(control: Dict[str, Any], candidate: Dict[str, Any]) -> str:
+def verdict(control: dict[str, Any], candidate: dict[str, Any]) -> str:
     """control/candidate: {"ready": bool, "restarts": int}."""
     control_broken = not control["ready"] or control["restarts"] > 0
     candidate_good = candidate["ready"] and candidate["restarts"] == 0
@@ -94,7 +94,7 @@ def verdict(control: Dict[str, Any], candidate: Dict[str, Any]) -> str:
 class ShadowProof:
     """Runs the two copies with the Kubernetes API (needs: create namespaces, deployments and configmaps)."""
 
-    def __init__(self, context: Optional[str] = None, wait_s: float = 120.0, settle_s: float = 20.0,
+    def __init__(self, context: str | None = None, wait_s: float = 120.0, settle_s: float = 20.0,
                  clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
                  in_cluster: bool = False):
         from kubernetes import client, config
@@ -106,14 +106,14 @@ class ShadowProof:
         self.core, self.apps = client.CoreV1Api(), client.AppsV1Api()
         self.wait_s, self.settle_s, self.clock, self.sleep = wait_s, settle_s, clock, sleep
 
-    def _state(self, ns: str, name: str) -> Dict[str, Any]:
+    def _state(self, ns: str, name: str) -> dict[str, Any]:
         pods = self.core.list_namespaced_pod(ns, label_selector=f"kavach.io/shadow={name}").items
         sts = [s for p in pods for s in p.status.container_statuses or []]
         return {"ready": bool(sts) and all(s.ready for s in sts), "restarts": sum(s.restart_count for s in sts),
                 "phase": [p.status.phase for p in pods],
                 "waiting": [s.state.waiting.reason for s in sts if s.state and s.state.waiting]}
 
-    def run(self, namespace: str, deployment: str, patch: Dict[str, Any]) -> Dict[str, Any]:
+    def run(self, namespace: str, deployment: str, patch: dict[str, Any]) -> dict[str, Any]:
         api = self.apps.read_namespaced_deployment(deployment, namespace)
         dep = self.apps.api_client.sanitize_for_serialization(api)
         secrets = needs_secrets(dep)

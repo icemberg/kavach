@@ -368,8 +368,13 @@ def main() -> int:
     a = ap.parse_args()
 
     from kavach.adapters.hubble import HubbleFlowSource
-    from kavach.adapters.k8s_sources import (KubernetesEventSource, KubernetesLogSource, KubernetesPodSource,
-                                             KubernetesResourceSource, KubernetesServiceSource)
+    from kavach.adapters.k8s_sources import (
+        KubernetesEventSource,
+        KubernetesLogSource,
+        KubernetesPodSource,
+        KubernetesResourceSource,
+        KubernetesServiceSource,
+    )
     from kavach.adapters.kubernetes import KubernetesCluster
     from kavach.adapters.memory import MemoryAuditLog, StaticApproval
     from kavach.bootstrap import Settings, build_controller
@@ -427,7 +432,7 @@ def main() -> int:
         detected, other, fixes = None, [], []
         try:
             start()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             report["faults"][name] = {"what": what, "error": f"could not start: {e}"}
             continue
         t_start = time.time()
@@ -448,7 +453,7 @@ def main() -> int:
         finally:  # the cluster is always put back, even if a tick fails
             try:
                 undo()
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 other.append(f"undo failed: {e}")
         rec_alarms = []
         for _ in range(a.recover):

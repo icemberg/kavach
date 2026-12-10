@@ -31,7 +31,7 @@ def get(path: str) -> bytes:
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 return r.read()
-        except Exception:  # noqa: BLE001 - retry, then give up on this file
+        except Exception:
             if attempt == 2:
                 raise
             time.sleep(2 + attempt * 3)
@@ -102,7 +102,7 @@ def main() -> int:
                 continue
             try:
                 data = get(f"{base}/{f}")
-            except Exception as e:  # noqa: BLE001 - alert.json, tool_cache.json or metrics.csv can be missing
+            except Exception as e:
                 if not f.endswith("metrics.csv"):
                     print(f"  missing {base}/{f}: {str(e)[:80]}")
                 continue

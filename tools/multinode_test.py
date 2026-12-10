@@ -25,14 +25,14 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.adapters.hubble import HubbleFlowSource  # noqa: E402
-from kavach.adapters.k8s_sources import KubernetesNodeSource, KubernetesPodSource  # noqa: E402
-from kavach.adapters.kubernetes import KubernetesCluster  # noqa: E402
-from kavach.adapters.memory import JsonlAuditLog, StaticApproval  # noqa: E402
-from kavach.bootstrap import Settings, build_controller  # noqa: E402
-from kavach.controller import Sources  # noqa: E402
+import argparse
 
-import argparse  # noqa: E402
+from kavach.adapters.hubble import HubbleFlowSource
+from kavach.adapters.k8s_sources import KubernetesNodeSource, KubernetesPodSource
+from kavach.adapters.kubernetes import KubernetesCluster
+from kavach.adapters.memory import JsonlAuditLog, StaticApproval
+from kavach.bootstrap import Settings, build_controller
+from kavach.controller import Sources
 
 _ap = argparse.ArgumentParser()
 _ap.add_argument("--profile", default="kavach")
@@ -128,7 +128,7 @@ def main() -> int:
     after = pods_by_node()
     on_worker = [p for p, (n, _ip, ph) in after.items() if n == WORKER and ph == "Running"]
     false_pod = [e["subject"] for e in incidents_since(t, "pod:") if e.get("diagnosis", {}).get("category") == "pod_failure"]
-    apps = lambda pods: {p.rsplit("-", 2)[0] for p, (_n, _ip, ph) in pods.items() if ph == "Running"}  # noqa: E731
+    apps = lambda pods: {p.rsplit("-", 2)[0] for p, (_n, _ip, ph) in pods.items() if ph == "Running"}
     lost = apps(layout) - apps(after)  # an app that had a running pod before the drain and has none now
     check("C drained pods are rescheduled on the other node", not on_worker and not lost,
           f"moved {len(moved)} pod(s); running on the worker now: {on_worker}; apps without a running pod: {sorted(lost)}")
@@ -146,7 +146,7 @@ def check_d(c, audit, incidents_since, run_dir) -> int:
     for i in range(16):
         t0 = time.time()
         c.tick()
-        node_inc = incidents_since(t, f"node:")
+        node_inc = incidents_since(t, "node:")
         if node_inc and detected_at is None:
             detected_at = round(time.time() - t)
         if detected_at is not None:
@@ -170,7 +170,7 @@ def check_e(run_dir) -> int:
     settings = Settings(mode="enforce", detectors=["node_conditions"], incident_memory="", autonomy_ledger="")
     c = build_controller(settings, cluster=KubernetesCluster(), audit=audit, approval=StaticApproval(True),
                          sources=Sources(nodes=KubernetesNodeSource()))
-    unschedulable = lambda: kubectl("get", "node", WORKER, "-o", "jsonpath={.spec.unschedulable}") == "true"  # noqa: E731
+    unschedulable = lambda: kubectl("get", "node", WORKER, "-o", "jsonpath={.spec.unschedulable}") == "true"
     if unschedulable():
         kubectl("uncordon", WORKER)
     t = time.time()

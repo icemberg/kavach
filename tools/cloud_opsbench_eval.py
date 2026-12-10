@@ -205,7 +205,7 @@ def _services(s: dict, ns: str):
             name, port, proto, tp, _ = pm.groups()
             ports.append({"name": "" if name == "<unset>" else name, "port": int(port), "protocol": proto,
                           "targetPort": int(tp) if tp.isdigit() else tp})
-        eps = [e for e in re.findall(r"^Endpoints:\s*(.*)$", v, re.M)]
+        eps = list(re.findall(r"^Endpoints:\s*(.*)$", v, re.M))
         ready = sum(len([x for x in e.split(",") if re.match(r"\d+\.\d+\.\d+\.\d+", x.strip())]) for e in eps) if eps else None
         out.append({"name": m.group(1), "selector": selector, "ports": ports, "ready_endpoints": ready})
     return out

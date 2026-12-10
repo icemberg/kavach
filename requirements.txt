@@ -13,16 +13,16 @@ joblib==1.4.2
 onnxruntime==1.19.2
 kubernetes==32.0.1
 PyYAML==6.0.2
-pg8000==1.31.2
-scramp==1.4.6             # pg8000 1.31 needs make_channel_binding, removed in scramp 1.5
+pg8000==1.31.8
+scramp==1.5.0             # the exact version pg8000 1.31.8 requires
 prometheus-client==0.21.1
-PyJWT==2.9.0
-cryptography==44.0.0
-# grpcio + protobuf for the Hubble Relay client; its *_pb2.py files were generated with protobuf 4.25.1
+PyJWT==2.15.1
+cryptography==51.0.1
+# grpcio + protobuf for the Hubble Relay client; its *_pb2.py files were generated with protobuf 4.25.1 and load on 5.29
 grpcio==1.70.0
-protobuf==4.25.6
-opentelemetry-sdk==1.24.0
-opentelemetry-exporter-otlp-proto-http==1.24.0
+protobuf==5.29.6
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1
 
 # tests
-pytest==8.3.5
+pytest==9.2.0

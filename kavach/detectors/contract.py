@@ -19,13 +19,16 @@ optional resolver; without one, IP addresses are used.
 from __future__ import annotations
 
 import json
+import logging
 import statistics
 from collections import defaultdict
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Set, Tuple
+from typing import Callable, Tuple
 
 from kavach.detectors.base import Detector, FlowBatch
 from kavach.domain.models import Domain, FlowRecord, Signal, Subject, SubjectKind
+
+log = logging.getLogger(__name__)
 
 Edge = Tuple[str, int]  # (destination identity, destination port)
 EPHEMERAL = 32768
@@ -48,21 +51,21 @@ class ServiceContractDetector(Detector):
     consumes = FlowBatch
 
     def __init__(self, repo, learn_ticks: int = 20, min_new_edges: int = 2, z_threshold: float = 6.0,
-                 min_excess: int = 5, contract_path: Optional[Path] = None,
-                 resolve: Optional[Callable[[str], Optional[str]]] = None):
+                 min_excess: int = 5, contract_path: Path | None = None,
+                 resolve: Callable[[str], str | None] | None = None):
         super().__init__(repo)
         self.learn_ticks, self.min_new_edges, self.z_threshold, self.min_excess = learn_ticks, min_new_edges, z_threshold, min_excess
         self.contract_path = Path(contract_path) if contract_path else None
         self.resolve = resolve
         self.tick = 0
-        self.edges: Dict[str, Set[Edge]] = defaultdict(set)
-        self.history: Dict[str, Dict[str, List[int]]] = defaultdict(lambda: {"ports": [], "hosts": [], "flows": []})
-        self.baseline: Dict[str, Dict[str, Tuple[float, float]]] = {}
+        self.edges: dict[str, set[Edge]] = defaultdict(set)
+        self.history: dict[str, dict[str, list[int]]] = defaultdict(lambda: {"ports": [], "hosts": [], "flows": []})
+        self.baseline: dict[str, dict[str, tuple[float, float]]] = {}
         self.learned = False
         # The usual poll window (seconds). The flow count grows with the window, so a longer batch (a pause between
         # polls) is scaled back to the usual window before it is compared with the baseline.
-        self.window_s: Optional[float] = None
-        self._windows: List[float] = []
+        self.window_s: float | None = None
+        self._windows: list[float] = []
 
     # --------------------------------------------------------------- state
     def _load(self) -> None:
@@ -73,7 +76,7 @@ class ServiceContractDetector(Detector):
             self.window_s = raw.get("window_s")
             self.learned = True
 
-    def save(self, path: Optional[Path] = None) -> Path:
+    def save(self, path: Path | None = None) -> Path:
         path = Path(path or self.contract_path)
         path.write_text(json.dumps({
             "edges": {k: sorted([d, p] for d, p in v) for k, v in self.edges.items()},
@@ -87,13 +90,13 @@ class ServiceContractDetector(Detector):
                 w = self.resolve(ip)
                 if w:
                     return w
-            except Exception:  # noqa: BLE001 - an unresolved IP keeps its address as identity
-                pass
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
         return ip
 
     # --------------------------------------------------------------- learn
-    def _per_source(self, flows: List[FlowRecord]) -> Dict[str, Dict[str, object]]:
-        out: Dict[str, Dict[str, object]] = {}
+    def _per_source(self, flows: list[FlowRecord]) -> dict[str, dict[str, object]]:
+        out: dict[str, dict[str, object]] = {}
         for f in flows:
             if not is_request(f):
                 continue
@@ -119,12 +122,12 @@ class ServiceContractDetector(Detector):
         if self.contract_path:
             self.save()
 
-    def usual_window(self) -> Optional[float]:
+    def usual_window(self) -> float | None:
         if self.window_s is not None:
             return self.window_s
         return statistics.median(self._windows) if self._windows else None
 
-    def _flow_scale(self, window: Optional[float]) -> float:
+    def _flow_scale(self, window: float | None) -> float:
         """1.0, or less when this batch covers clearly more time than the usual poll window."""
         usual = self.usual_window()
         if window is None or usual is None or usual < 1.0 or window <= 1.5 * usual:
@@ -132,7 +135,7 @@ class ServiceContractDetector(Detector):
         return usual / window
 
     # -------------------------------------------------------------- detect
-    def _detect(self, batch: FlowBatch) -> List[Signal]:
+    def _detect(self, batch: FlowBatch) -> list[Signal]:
         self.tick += 1
         per = self._per_source(batch.flows)
         scale = self._flow_scale(batch.window_s)
@@ -156,13 +159,13 @@ class ServiceContractDetector(Detector):
             # a pod that suddenly talks to an unknown outside address is a strong sign (beacon, exfiltration).
             outside = sum(1 for d, _p in new_edges if self.resolve is not None and _looks_like_ip(d))
             weighted_new = len(new_edges) + outside
-            values = {"ports": len(s["ports"]), "hosts": len(s["hosts"]), "flows": int(round(s["flows"] * scale))}
+            values = {"ports": len(s["ports"]), "hosts": len(s["hosts"]), "flows": round(s["flows"] * scale)}
             if known:
                 z = {m: (values[m] - self.baseline[src][m][0]) / self.baseline[src][m][1] for m in values}
                 excess = {m: values[m] - self.baseline[src][m][0] for m in values}
             else:  # a workload that did not exist while learning: judge only by size
-                z = {m: 0.0 for m in values}
-                excess = {m: 0.0 for m in values}
+                z = dict.fromkeys(values, 0.0)
+                excess = dict.fromkeys(values, 0.0)
             surge = [m for m in values if z[m] >= self.z_threshold and excess[m] >= self.min_excess]
             violation = known and weighted_new >= self.min_new_edges
             big_new = not known and values["ports"] >= 10

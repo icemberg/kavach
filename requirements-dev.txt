@@ -1,0 +1,5 @@
+# Lint, type and security checks (CI job "lint"). Not needed to run Kavach.
+-r requirements.txt
+ruff==0.17.7
+mypy==2.4.1
+pip-audit==2.10.1

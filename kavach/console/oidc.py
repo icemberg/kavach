@@ -37,11 +37,12 @@ import urllib.parse
 import urllib.request
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
 import jwt
 from jwt import PyJWK
 
+from kavach.adapters.httpjson import check_url
 from kavach.console.auth import Role
 
 SSO_PREFIX = "sso:"
@@ -91,7 +92,7 @@ def pkce_challenge(verifier: str) -> str:
     return _b64url(hashlib.sha256(verifier.encode("ascii")).digest())
 
 
-def parse_role_map(value: Any) -> Dict[str, Role]:
+def parse_role_map(value: Any) -> dict[str, Role]:
     """{"kavach-admins": "admin"} or the text "kavach-admins=admin,kavach-ops=operator"."""
     if not value:
         return {}
@@ -106,7 +107,7 @@ def parse_role_map(value: Any) -> Dict[str, Role]:
                 raise ValueError(f"role mapping {item.strip()!r} needs the form <claim value>=<role>")
             k, v = item.rsplit("=", 1)
             pairs.append((k, v))
-    out: Dict[str, Role] = {}
+    out: dict[str, Role] = {}
     for k, v in pairs:
         k = str(k).strip()
         if not k:
@@ -115,7 +116,7 @@ def parse_role_map(value: Any) -> Dict[str, Role]:
     return out
 
 
-def parse_default_role(value: Any) -> Optional[Role]:
+def parse_default_role(value: Any) -> Role | None:
     """None, "" or "deny" = no role (the sign-in is refused); else a role name."""
     if value is None or str(value).strip().lower() in ("", "deny", "none"):
         return None
@@ -128,14 +129,14 @@ class OidcConfig:
     client_id: str
     redirect_uri: str
     client_secret: str = ""  # from the environment (client_secret_env); empty = public client (PKCE only)
-    scopes: Tuple[str, ...] = DEFAULT_SCOPES
+    scopes: tuple[str, ...] = DEFAULT_SCOPES
     role_claim: str = "groups"  # a dotted path is followed: "realm_access.roles"
-    role_map: Dict[str, Role] = field(default_factory=dict)
-    default_role: Optional[Role] = None  # None = deny a person whose claim maps to no role
+    role_map: dict[str, Role] = field(default_factory=dict)
+    default_role: Role | None = None  # None = deny a person whose claim maps to no role
     username_claim: str = "preferred_username"
-    algorithms: Tuple[str, ...] = DEFAULT_ALGORITHMS
+    algorithms: tuple[str, ...] = DEFAULT_ALGORITHMS
     label: str = "SSO"
-    ca_file: Optional[str] = None
+    ca_file: str | None = None
     login_ttl_s: float = 300.0  # how long a started sign-in stays valid
     leeway_s: float = 60.0  # clock skew allowed for exp / iat
 
@@ -162,8 +163,8 @@ class OidcConfig:
             raise ValueError("no OIDC role mapping and no default role: nobody could sign in")
 
     @classmethod
-    def from_settings(cls, settings: Optional[Mapping[str, Any]] = None,
-                      env: Optional[Mapping[str, str]] = None) -> Optional["OidcConfig"]:
+    def from_settings(cls, settings: Mapping[str, Any] | None = None,
+                      env: Mapping[str, str] | None = None) -> OidcConfig | None:
         """From a settings mapping (keys below), with KAVACH_OIDC_* environment variables as fallback.
         None when no issuer is set (SSO off). Keys: issuer, client_id, redirect_uri, client_secret_env,
         scopes, role_claim, roles, default_role, username_claim, algorithms, label, ca_file."""
@@ -219,31 +220,32 @@ class OidcClient:
     JWKS_MIN_REFRESH_S = 30.0  # an unknown key id refreshes the JWKS at most this often (key rotation)
     MAX_PENDING = 1000  # started sign-ins kept at once; the oldest go first
 
-    def __init__(self, config: OidcConfig, fetch: Optional[Fetch] = None, clock: Callable[[], float] = time.time):
+    def __init__(self, config: OidcConfig, fetch: Fetch | None = None, clock: Callable[[], float] = time.time):
         self.config = config
         self._clock = clock
         self._ctx = ssl.create_default_context(cafile=config.ca_file) if config.ca_file else ssl.create_default_context()
         self._fetch = fetch or self._urllib_fetch
         self._lock = threading.Lock()
-        self._pending: "OrderedDict[str, _Attempt]" = OrderedDict()
-        self._meta: Optional[Dict[str, Any]] = None
+        self._pending: OrderedDict[str, _Attempt] = OrderedDict()
+        self._meta: dict[str, Any] | None = None
         self._meta_at = 0.0
-        self._jwks: Optional[List[Dict[str, Any]]] = None
+        self._jwks: list[dict[str, Any]] | None = None
         self._jwks_at = -1e18
 
     # ------------------------------------------------------------- transport
-    def _urllib_fetch(self, url: str, data: Optional[bytes], headers: Dict[str, str]) -> Tuple[int, bytes]:
-        req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")
+    def _urllib_fetch(self, url: str, data: bytes | None, headers: dict[str, str]) -> tuple[int, bytes]:
+        check_url(url, secret=data is not None)  # the token request carries the client secret
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data is not None else "GET")  # noqa: S310  (checked above)
         ctx = self._ctx if url.startswith("https:") else None
         try:
-            with urllib.request.urlopen(req, timeout=10, context=ctx) as r:
+            with urllib.request.urlopen(req, timeout=10, context=ctx) as r:  # noqa: S310  (checked by check_url)
                 return r.status, r.read(MAX_RESPONSE + 1)
         except urllib.error.HTTPError as e:
             return e.code, e.read(MAX_RESPONSE + 1)
         except (urllib.error.URLError, OSError, ValueError) as e:
             raise OidcError(f"the identity provider does not answer ({url}): {e}") from None
 
-    def _json(self, url: str, data: Optional[bytes] = None, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    def _json(self, url: str, data: bytes | None = None, headers: dict[str, str] | None = None) -> dict[str, Any]:
         status, body = self._fetch(url, data, dict(headers or {}, Accept="application/json"))
         if len(body) > MAX_RESPONSE:
             raise OidcError(f"{url}: the answer is too large")
@@ -259,7 +261,7 @@ class OidcClient:
         return obj
 
     # -------------------------------------------------------------- metadata
-    def metadata(self) -> Dict[str, Any]:
+    def metadata(self) -> dict[str, Any]:
         """The IdP's discovery document (cached for an hour)."""
         now = self._clock()
         with self._lock:
@@ -277,7 +279,7 @@ class OidcClient:
             self._meta, self._meta_at = meta, now
         return meta
 
-    def _keys(self, force: bool) -> Optional[List[Dict[str, Any]]]:
+    def _keys(self, force: bool) -> list[dict[str, Any]] | None:
         """The JWKS keys (cached). force=True refetches, unless that happened in the last 30 s (then None)."""
         now = self._clock()
         with self._lock:
@@ -294,7 +296,7 @@ class OidcClient:
             self._jwks, self._jwks_at = keys, now
         return keys
 
-    def _key_for(self, kid: Optional[str], alg: str) -> Any:
+    def _key_for(self, kid: str | None, alg: str) -> Any:
         for force in (False, True):
             keys = self._keys(force)
             if keys is None:
@@ -316,7 +318,7 @@ class OidcClient:
         raise OidcError(f"no key in the IdP's JWKS fits this ID token (kid {kid!r}, {alg})")
 
     # ------------------------------------------------------------- the flow
-    def begin(self) -> Tuple[str, str]:
+    def begin(self) -> tuple[str, str]:
         """Start a sign-in: (the IdP's URL for the browser, the state). The state also goes in a cookie."""
         meta = self.metadata()
         state, nonce, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(32), secrets.token_urlsafe(64)
@@ -356,7 +358,7 @@ class OidcClient:
         name = self.username(claims)
         return SsoUser(name, self.role_for(claims, name), str(claims["sub"]), str(claims["iss"]))
 
-    def _exchange(self, code: str, verifier: str) -> Dict[str, Any]:
+    def _exchange(self, code: str, verifier: str) -> dict[str, Any]:
         cfg = self.config
         form = {"grant_type": "authorization_code", "code": code, "redirect_uri": cfg.redirect_uri,
                 "code_verifier": verifier}
@@ -368,7 +370,7 @@ class OidcClient:
             form["client_id"] = cfg.client_id
         return self._json(self.metadata()["token_endpoint"], urllib.parse.urlencode(form).encode("ascii"), headers)
 
-    def validate_id_token(self, token: Any, nonce: str) -> Dict[str, Any]:
+    def validate_id_token(self, token: Any, nonce: str) -> dict[str, Any]:
         cfg = self.config
         if not isinstance(token, str) or token.count(".") != 2:
             raise OidcError("the token endpoint sent no ID token")
@@ -392,7 +394,7 @@ class OidcClient:
         except jwt.PyJWTError as e:
             raise OidcError(f"the ID token is not valid: {e}") from None
         aud = claims["aud"]
-        if (isinstance(aud, list) and len(aud) > 1 or "azp" in claims) and claims.get("azp") != cfg.client_id:
+        if ((isinstance(aud, list) and len(aud) > 1) or "azp" in claims) and claims.get("azp") != cfg.client_id:
             raise OidcError("the ID token was issued to another party (azp)")
         got = claims.get("nonce")
         if not isinstance(got, str) or not hmac.compare_digest(got.encode(), nonce.encode()):
@@ -409,7 +411,7 @@ class OidcClient:
                     return SSO_PREFIX + clean[:64]
         raise OidcError("the ID token names nobody")
 
-    def claim_values(self, claims: Mapping[str, Any]) -> List[str]:
+    def claim_values(self, claims: Mapping[str, Any]) -> list[str]:
         v: Any = claims
         for part in self.config.role_claim.split("."):
             v = v.get(part) if isinstance(v, Mapping) else None

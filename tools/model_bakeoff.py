@@ -30,7 +30,7 @@ import pandas as pd
 warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from kavach.detectors import features as F  # noqa: E402
+from kavach.detectors import features as F
 
 DATA = ROOT / "legacy" / "prototype" / "datasets"
 CACHE = ROOT / "runs" / "bakeoff_samples.pkl"
@@ -178,7 +178,7 @@ def main() -> None:
 
     def novelty_rule(cap):  # no training: new connections a host opens in a minute, against its own past
         w, t = parts[cap]
-        s = lambda d: d["new_edges"].values + d["new_ports"].values + 3 * d["unknown_host"].values  # noqa: E731
+        s = lambda d: d["new_edges"].values + d["new_ports"].values + 3 * d["unknown_host"].values
         return s(t), np.quantile(s(w), 1 - BUDGET)
 
     def supervised(feats, make):
@@ -190,9 +190,9 @@ def main() -> None:
             return m.predict_proba(t[feats].values)[:, 1], np.quantile(p_tr[tr["y"].values == 0], 1 - BUDGET)
         return run
 
-    iforest = lambda: IsolationForest(n_estimators=300, random_state=42)  # noqa: E731
-    hgb = lambda: HistGradientBoostingClassifier(random_state=42, class_weight="balanced", max_iter=300)  # noqa: E731
-    logreg = lambda: make_pipeline(log, StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=2000))  # noqa: E731
+    iforest = lambda: IsolationForest(n_estimators=300, random_state=42)
+    hgb = lambda: HistGradientBoostingClassifier(random_state=42, class_weight="balanced", max_iter=300)
+    logreg = lambda: make_pipeline(log, StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=2000))
     models = {
         "IsolationForest, counts (learned normal)": learned_normal(BASE, iforest),
         "IsolationForest, counts + novelty (learned normal)": learned_normal(BASE + NOVEL, iforest),

@@ -28,7 +28,7 @@ import threading
 import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from typing import Callable, Optional
+from typing import Callable
 
 log = logging.getLogger(__name__)
 
@@ -41,8 +41,8 @@ class LeaseConflict(Exception):
 class LeaseRecord:
     holder: str = ""
     lease_duration_s: int = 15
-    acquire_time: Optional[datetime] = None
-    renew_time: Optional[datetime] = None
+    acquire_time: datetime | None = None
+    renew_time: datetime | None = None
     transitions: int = 0
     resource_version: str = ""
 
@@ -50,7 +50,7 @@ class LeaseRecord:
 class LeaseApi:
     """The three calls the elector needs (a fake in tests, KubernetesLeaseApi in a cluster)."""
 
-    def get(self, name: str, namespace: str) -> Optional[LeaseRecord]:
+    def get(self, name: str, namespace: str) -> LeaseRecord | None:
         raise NotImplementedError
 
     def create(self, name: str, namespace: str, record: LeaseRecord) -> LeaseRecord:
@@ -62,7 +62,7 @@ class LeaseApi:
         raise NotImplementedError
 
 
-def _micro_time(dt: Optional[datetime]) -> Optional[str]:
+def _micro_time(dt: datetime | None) -> str | None:
     """MicroTime as the API server parses it (RFC 3339, always 6 fraction digits, UTC)."""
     if dt is None:
         return None
@@ -103,10 +103,10 @@ class KubernetesLeaseApi(LeaseApi):
                          "acquireTime": _micro_time(r.acquire_time), "renewTime": _micro_time(r.renew_time),
                          "leaseTransitions": r.transitions}}
 
-    def get(self, name: str, namespace: str) -> Optional[LeaseRecord]:
+    def get(self, name: str, namespace: str) -> LeaseRecord | None:
         try:
             return self._record(self.api.read_namespaced_lease(name, namespace, _request_timeout=self.timeout))
-        except Exception as e:  # noqa: BLE001 - ApiException; only 404 means "no lease yet"
+        except Exception as e:
             if self._status(e) == 404:
                 return None
             raise
@@ -115,7 +115,7 @@ class KubernetesLeaseApi(LeaseApi):
         try:
             out = self.api.create_namespaced_lease(namespace, self._body(name, namespace, replace(record, resource_version="")),
                                                    _request_timeout=self.timeout)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             if self._status(e) == 409:
                 raise LeaseConflict(str(e)) from e
             raise
@@ -125,7 +125,7 @@ class KubernetesLeaseApi(LeaseApi):
         try:
             out = self.api.replace_namespaced_lease(name, namespace, self._body(name, namespace, record),
                                                     _request_timeout=self.timeout)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             if self._status(e) == 409:
                 raise LeaseConflict(str(e)) from e
             raise
@@ -136,8 +136,8 @@ class LeaderElector:
     def __init__(self, lease_name: str, namespace: str, identity: str, api: LeaseApi, *,
                  lease_duration_s: float = 15.0, renew_deadline_s: float = 10.0, renew_period_s: float = 5.0,
                  retry_period_s: float = 2.0,
-                 on_started_leading: Optional[Callable[[], None]] = None,
-                 on_stopped_leading: Optional[Callable[[], None]] = None,
+                 on_started_leading: Callable[[], None] | None = None,
+                 on_stopped_leading: Callable[[], None] | None = None,
                  clock: Callable[[], float] = time.monotonic,
                  wall_clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc)):
         if not identity:
@@ -154,11 +154,11 @@ class LeaderElector:
         self._lock = threading.RLock()
         self._valid_until = 0.0  # monotonic; acting is allowed only before this instant
         self._leading = False  # callback state (is_leader() is the authority)
-        self._observed: Optional[LeaseRecord] = None
+        self._observed: LeaseRecord | None = None
         self._observed_at = 0.0  # monotonic time the observed record last CHANGED
         self._token = -1
         self._stop = threading.Event()
-        self._thread: Optional[threading.Thread] = None
+        self._thread: threading.Thread | None = None
 
     # ---------------------------------------------------------------- status
     def is_leader(self) -> bool:
@@ -185,7 +185,7 @@ class LeaderElector:
         try:
             current = self.api.get(self.lease_name, self.namespace)
             if current is None:
-                mine = LeaseRecord(self.identity, int(round(self.lease_duration_s)), now, now, 0, "")
+                mine = LeaseRecord(self.identity, round(self.lease_duration_s), now, now, 0, "")
                 return self._won(self.api.create(self.lease_name, self.namespace, mine), t_send)
             with self._lock:
                 if self._observed is None or current.resource_version != self._observed.resource_version:
@@ -196,14 +196,14 @@ class LeaderElector:
             if held_by_other and self._clock() < observed_at + duration:
                 return False  # someone else holds an unexpired lease
             if current.holder == self.identity:
-                mine = replace(current, renew_time=now, lease_duration_s=int(round(self.lease_duration_s)))
+                mine = replace(current, renew_time=now, lease_duration_s=round(self.lease_duration_s))
             else:  # expired or released: take it over
                 mine = replace(current, holder=self.identity, acquire_time=now, renew_time=now,
-                               lease_duration_s=int(round(self.lease_duration_s)), transitions=current.transitions + 1)
+                               lease_duration_s=round(self.lease_duration_s), transitions=current.transitions + 1)
             return self._won(self.api.replace(self.lease_name, self.namespace, mine), t_send)
         except LeaseConflict:
             return False
-        except Exception as e:  # noqa: BLE001 - API down: this round fails, the fence handles the rest
+        except Exception as e:
             log.warning("lease %s/%s: %s: %s", self.namespace, self.lease_name, type(e).__name__, str(e)[:200])
             return False
 
@@ -228,7 +228,7 @@ class LeaderElector:
         if cb is not None:
             try:
                 cb()
-            except Exception:  # noqa: BLE001 - a callback must not kill the elector
+            except Exception:
                 log.exception("leader election callback failed")
 
     def _run(self) -> None:
@@ -244,7 +244,7 @@ class LeaderElector:
             self._stop.wait(wait)
             self._notify()  # fence closed while waiting: tell the owner promptly
 
-    def start(self) -> "LeaderElector":
+    def start(self) -> LeaderElector:
         if self._thread is None or not self._thread.is_alive():
             self._stop.clear()
             self._thread = threading.Thread(target=self._run, name=f"leader-{self.lease_name}", daemon=True)
@@ -267,6 +267,6 @@ class LeaderElector:
                 rec = self.api.replace(self.lease_name, self.namespace, freed)
                 with self._lock:
                     self._observed = rec
-            except Exception as e:  # noqa: BLE001 - conflict or API down: the lease simply expires
+            except Exception as e:
                 log.warning("lease release failed (%s); it expires in %ss", type(e).__name__, self.lease_duration_s)
         self._notify()

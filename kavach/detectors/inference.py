@@ -13,14 +13,18 @@ Fix: more replicas (scale_deployment) for a backlog or a full cache; anything el
 """
 from __future__ import annotations
 
+import logging
 import re
 import urllib.request
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
-from typing import Deque, Dict, List, Optional, Sequence
+from typing import Sequence
 
+from kavach.adapters.httpjson import check_url
 from kavach.detectors.base import Detector
 from kavach.domain.models import Domain, Signal, Subject, SubjectKind
+
+log = logging.getLogger(__name__)
 
 METRICS = {  # our name -> metric names used by servers (vLLM v0 and v1 names)
     "waiting": ("vllm:num_requests_waiting",),
@@ -38,7 +42,7 @@ LOAD_FAIL = re.compile(r"(failed|error)( while)? (to )?load(ing)? (the )?model|m
 class InferenceSample:
     namespace: str
     workload: str
-    metrics: Dict[str, float]
+    metrics: dict[str, float]
     log_lines: Sequence[str] = field(default_factory=tuple)
 
 
@@ -47,9 +51,9 @@ class InferenceBatch:
     samples: Sequence[InferenceSample]
 
 
-def parse_prometheus(text: str) -> Dict[str, float]:
+def parse_prometheus(text: str) -> dict[str, float]:
     """Sum of every series of each metric we know (labels dropped)."""
-    out: Dict[str, float] = {}
+    out: dict[str, float] = {}
     for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
@@ -65,16 +69,17 @@ def parse_prometheus(text: str) -> Dict[str, float]:
 class InferenceMetricsSource:
     """Scrapes each target's /metrics. targets: [{"namespace", "workload", "url"}]."""
 
-    def __init__(self, targets: List[Dict[str, str]], logs=None, timeout: float = 5.0):
+    def __init__(self, targets: list[dict[str, str]], logs=None, timeout: float = 5.0):
         self.targets, self.logs, self.timeout = targets, logs, timeout
 
-    def poll(self) -> List[InferenceSample]:
+    def poll(self) -> list[InferenceSample]:
         out = []
         for t in self.targets:
             try:
-                with urllib.request.urlopen(t["url"], timeout=self.timeout) as r:
+                with urllib.request.urlopen(check_url(t["url"]), timeout=self.timeout) as r:  # noqa: S310  (checked)
                     metrics = parse_prometheus(r.read().decode("utf-8", "replace"))
-            except Exception:  # noqa: BLE001 - an unreachable server is reported by the other detectors
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
                 continue
             lines = self.logs(t) if callable(self.logs) else ()
             out.append(InferenceSample(t["namespace"], t["workload"], metrics, tuple(lines or ())))
@@ -89,12 +94,12 @@ class InferenceHealthDetector(Detector):
     def __init__(self, repo=None, kv_full: float = 0.9, min_queue: int = 5, rising_polls: int = 3):
         super().__init__(repo)
         self.kv_full, self.min_queue, self.rising_polls = kv_full, min_queue, rising_polls
-        self._hist: Dict[str, Deque[Dict[str, float]]] = defaultdict(lambda: deque(maxlen=6))
+        self._hist: dict[str, deque[dict[str, float]]] = defaultdict(lambda: deque(maxlen=6))
 
     def _load(self) -> None:
         pass
 
-    def _detect(self, batch: InferenceBatch) -> List[Signal]:
+    def _detect(self, batch: InferenceBatch) -> list[Signal]:
         out = []
         for s in batch.samples:
             key = f"{s.namespace}/{s.workload}"

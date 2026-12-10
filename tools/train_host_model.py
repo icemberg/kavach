@@ -23,13 +23,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "model_audit"))
 
-import joblib  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
+import joblib
+import numpy as np
+import pandas as pd
+from audit import metrics
 
-from audit import metrics  # noqa: E402
-from kavach.detectors import features as F  # noqa: E402
-from kavach.detectors.repository import ArtefactSpec, ModelRepository  # noqa: E402
+from kavach.detectors import features as F
+from kavach.detectors.repository import ArtefactSpec, ModelRepository
 
 DATA = ROOT / "legacy" / "prototype" / "datasets"
 C = F.FLOW_COLUMNS

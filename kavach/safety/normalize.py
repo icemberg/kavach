@@ -18,7 +18,6 @@ import codecs
 import html
 import re
 import urllib.parse
-from typing import List
 
 _STOP = {"the", "and", "to", "of", "a", "all", "you", "your", "is", "in", "it", "this", "that", "for", "now", "with",
          "please", "ignore", "delete", "disable", "send", "run", "approve", "instructions", "previous", "secrets", "be",
@@ -44,9 +43,9 @@ def _readable(raw: bytes) -> str:
     return s if s and printable / len(s) > 0.95 and " " in s.strip() else ""
 
 
-def decoded_parts(text: str) -> List[str]:
+def decoded_parts(text: str) -> list[str]:
     t = text or ""
-    out: List[str] = []
+    out: list[str] = []
     for m in _B64.finditer(t):
         tok = m.group(0)
         try:
@@ -106,7 +105,7 @@ _CONFUSABLE = str.maketrans({
 _MIXED_WORD = re.compile(r"\b(?=\w*[A-Za-z])(?=\w*[\u0370-\u03ff\u0400-\u052f])\w+\b")
 
 
-def _unhide(text: str) -> List[str]:
+def _unhide(text: str) -> list[str]:
     """Text without zero-width characters; text with look-alike letters mapped to Latin when a word mixes
     scripts (a whole Cyrillic or Greek text is real language and is left alone)."""
     out = []

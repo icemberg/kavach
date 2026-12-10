@@ -18,13 +18,13 @@ import hashlib
 import os
 import re
 from dataclasses import dataclass
-from typing import Iterable, List, Mapping, Optional
+from typing import Iterable, Mapping
 
 _ORDINAL = re.compile(r"-(\d+)$")
 
 
 def _score(shard: int, namespace: str) -> int:
-    return int.from_bytes(hashlib.sha256(f"{shard}\x00{namespace}".encode("utf-8")).digest()[:8], "big")
+    return int.from_bytes(hashlib.sha256(f"{shard}\x00{namespace}".encode()).digest()[:8], "big")
 
 
 def shard_of(namespace: str, shards: int) -> int:
@@ -34,7 +34,7 @@ def shard_of(namespace: str, shards: int) -> int:
     return max(range(shards), key=lambda i: (_score(i, namespace), -i))
 
 
-def parse_ordinal(pod_name: str) -> Optional[int]:
+def parse_ordinal(pod_name: str) -> int | None:
     """StatefulSet ordinal from a pod name ('kavach-12' -> 12); None if the name has no numeric suffix."""
     m = _ORDINAL.search(pod_name or "")
     return int(m.group(1)) if m else None
@@ -56,7 +56,7 @@ class Shard:
     def owns(self, namespace: str) -> bool:
         return shard_of(namespace, self.count) == self.index
 
-    def filter(self, namespaces: Iterable[str]) -> List[str]:
+    def filter(self, namespaces: Iterable[str]) -> list[str]:
         """This shard's part of the list, in the given order."""
         return [n for n in namespaces if self.owns(n)]
 
@@ -67,7 +67,7 @@ class Shard:
         return LeaderElector(self.lease_name, lease_namespace, identity, api, **kwargs)
 
     @classmethod
-    def from_env(cls, env: Optional[Mapping[str, str]] = None, pod_name: Optional[str] = None) -> "Shard":
+    def from_env(cls, env: Mapping[str, str] | None = None, pod_name: str | None = None) -> Shard:
         env = os.environ if env is None else env
         count = int(env.get("KAVACH_SHARDS") or 1)
         if count < 1:

@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict, deque
-from typing import Deque, Dict, List, Set, Tuple
 
 from kavach.detectors.base import Detector, HandshakeBatch
 from kavach.domain.models import Domain, Signal, Subject, SubjectKind
@@ -55,33 +54,33 @@ class ConnectionHealthDetector(Detector):
         self.latency_factor, self.latency_floor_ms, self.z = latency_factor, latency_floor_ms, z
         # flood_min: the busiest normal client measured on the demo shop makes 16 new connections per 15 s poll
         self.flood_min, self.flood_factor, self.ddos_clients = flood_min, flood_factor, ddos_clients
-        self._load_hist: Dict[Tuple[str, int], Deque[int]] = defaultdict(lambda: deque(maxlen=60))  # attempts/poll
-        self._served: Set[Tuple[str, int]] = set()  # (server, port) that accepted connections before
-        self._rtt: Dict[Tuple[str, int], Deque[float]] = defaultdict(lambda: deque(maxlen=60))
+        self._load_hist: dict[tuple[str, int], deque[int]] = defaultdict(lambda: deque(maxlen=60))  # attempts/poll
+        self._served: set[tuple[str, int]] = set()  # (server, port) that accepted connections before
+        self._rtt: dict[tuple[str, int], deque[float]] = defaultdict(lambda: deque(maxlen=60))
         self.rise_polls, self.horizon_polls, self.fail_warn = rise_polls, horizon_polls, fail_warn
-        self._recent_rtt: Dict[Tuple[str, int], Deque[float]] = defaultdict(lambda: deque(maxlen=rise_polls + 1))
-        self._recent_fail: Dict[Tuple[str, int], Deque[float]] = defaultdict(lambda: deque(maxlen=rise_polls))
+        self._recent_rtt: dict[tuple[str, int], deque[float]] = defaultdict(lambda: deque(maxlen=rise_polls + 1))
+        self._recent_fail: dict[tuple[str, int], deque[float]] = defaultdict(lambda: deque(maxlen=rise_polls))
         # server IP -> (handshake ms now, usual ms), from the last poll: the live latency view (kavach/diagnostics.py)
         # reads it, because metrics-server has no latency at all
-        self.last_latency: Dict[str, Tuple[float, float]] = {}
+        self.last_latency: dict[str, tuple[float, float]] = {}
         # (client IP, server IP) -> median handshake ms in the last poll: node-pair view (diagnostics.node_paths)
-        self.last_pairs: Dict[Tuple[str, str], float] = {}
+        self.last_pairs: dict[tuple[str, str], float] = {}
 
-    def latency_now(self) -> Dict[str, Tuple[float, float]]:
+    def latency_now(self) -> dict[str, tuple[float, float]]:
         return dict(self.last_latency)
 
-    def pairs_now(self) -> Dict[Tuple[str, str], float]:
+    def pairs_now(self) -> dict[tuple[str, str], float]:
         return dict(self.last_pairs)
 
     def _load(self) -> None:
         pass
 
-    def _detect(self, batch: HandshakeBatch) -> List[Signal]:
-        per_server: Dict[Tuple[str, int], List[int]] = defaultdict(lambda: [0, 0, 0])
-        clients: Dict[Tuple[str, int], Set[str]] = defaultdict(set)
-        rtts: Dict[Tuple[str, int], List[float]] = defaultdict(list)
-        failed_targets: Dict[str, Set[Tuple[str, int]]] = defaultdict(set)
-        pair_rtts: Dict[Tuple[str, str], List[float]] = defaultdict(list)
+    def _detect(self, batch: HandshakeBatch) -> list[Signal]:
+        per_server: dict[tuple[str, int], list[int]] = defaultdict(lambda: [0, 0, 0])
+        clients: dict[tuple[str, int], set[str]] = defaultdict(set)
+        rtts: dict[tuple[str, int], list[float]] = defaultdict(list)
+        failed_targets: dict[str, set[tuple[str, int]]] = defaultdict(set)
+        pair_rtts: dict[tuple[str, str], list[float]] = defaultdict(list)
         for h in batch.stats:
             pair_rtts[(h.src, h.dst)] += list(h.rtt_ms)
         self.last_pairs = {k: round(statistics.median(v), 2) for k, v in pair_rtts.items() if v}
@@ -95,7 +94,7 @@ class ConnectionHealthDetector(Detector):
             rtts[k] += list(h.rtt_ms)
             if h.synack == 0 and h.syn > 0:
                 failed_targets[h.src].add(k)
-        out: List[Signal] = []
+        out: list[Signal] = []
         for (srv, port), (n, ok, refused) in per_server.items():
             k = (srv, port)
             known = k in self._served
@@ -155,7 +154,7 @@ class ConnectionHealthDetector(Detector):
         out += self._floods(batch)
         for src, targets in failed_targets.items():
             if len(targets) >= self.fanout:
-                hosts: Dict[str, int] = defaultdict(int)
+                hosts: dict[str, int] = defaultdict(int)
                 for d, _p in targets:
                     hosts[d] += 1
                 out.append(Signal(self.name, Domain.NETWORK, Subject(SubjectKind.IP, src), 1.0, True,
@@ -166,15 +165,15 @@ class ConnectionHealthDetector(Detector):
                                               "(scanning or brute force)"}))
         return out
 
-    def _floods(self, batch: HandshakeBatch) -> List[Signal]:
-        per_client: Dict[Tuple[str, str, int], int] = defaultdict(int)
+    def _floods(self, batch: HandshakeBatch) -> list[Signal]:
+        per_client: dict[tuple[str, str, int], int] = defaultdict(int)
         for h in batch.stats:
             per_client[(h.src, h.dst, int(h.dport))] += h.syn
-        totals: Dict[Tuple[str, int], int] = defaultdict(int)
-        clients: Dict[Tuple[str, int], Set[str]] = defaultdict(set)
-        flooded: Set[Tuple[str, int]] = set()
-        limits: Dict[Tuple[str, int], Tuple[float, float, bool]] = {}
-        out: List[Signal] = []
+        totals: dict[tuple[str, int], int] = defaultdict(int)
+        clients: dict[tuple[str, int], set[str]] = defaultdict(set)
+        flooded: set[tuple[str, int]] = set()
+        limits: dict[tuple[str, int], tuple[float, float, bool]] = {}
+        out: list[Signal] = []
         for (src, srv, port), n in per_client.items():
             k = (srv, port)
             if k not in limits:

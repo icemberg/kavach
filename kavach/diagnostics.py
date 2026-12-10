@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 CONTROL_PLANE = ("kube-scheduler", "kube-controller-manager", "kube-apiserver", "etcd")
 NODE_COMPONENTS = ("kube-proxy", "kubelet", "cilium", "calico-node", "kube-flannel", "containerd", "docker")
@@ -38,11 +38,11 @@ _SEVERE = re.compile(r"can't be pulled|cannot be pulled|ImagePullBackOff|ErrImag
                      r"|OOMKilled|\bpanic:|Traceback \(most recent|\bfatal error\b|segmentation fault", re.I)
 
 
-def _selects(selector: Dict[str, str], labels: Dict[str, str]) -> bool:
+def _selects(selector: dict[str, str], labels: dict[str, str]) -> bool:
     return bool(selector) and all(labels.get(k) == v for k, v in selector.items())
 
 
-def service_wiring(services: List[Dict[str, Any]], pods: List[Dict[str, Any]]) -> Dict[str, Any]:
+def service_wiring(services: list[dict[str, Any]], pods: list[dict[str, Any]]) -> dict[str, Any]:
     out, problems = [], []
     for s in services:
         sel = s.get("selector") or {}
@@ -92,8 +92,8 @@ def service_wiring(services: List[Dict[str, Any]], pods: List[Dict[str, Any]]) -
     return {"problems": problems or ["no wiring problem found"], "services": out}
 
 
-def node_health(nodes: List[Dict[str, Any]], system_pods: List[Dict[str, Any]],
-                node_services: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+def node_health(nodes: list[dict[str, Any]], system_pods: list[dict[str, Any]],
+                node_services: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     problems, rows, notes = [], [], []
     by_node = defaultdict(list)
     for p in system_pods:
@@ -148,8 +148,8 @@ def node_health(nodes: List[Dict[str, Any]], system_pods: List[Dict[str, Any]],
     return out
 
 
-def resource_usage(pods: List[Dict[str, Any]], near: float = 0.9,
-                   pod_nodes: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+def resource_usage(pods: list[dict[str, Any]], near: float = 0.9,
+                   pod_nodes: dict[str, str] | None = None) -> dict[str, Any]:
     """pods: {pod, cpu_m, cpu_request_m, cpu_limit_m, mem_mi, mem_limit_mi, latency_ms?, latency_base_ms?,
     errors_per_min?} (any field may be missing)."""
     problems, rows = [], []
@@ -205,10 +205,10 @@ def resource_usage(pods: List[Dict[str, Any]], near: float = 0.9,
     return out
 
 
-def error_summary(logs: Dict[str, str], service_of=None, per_service: int = 3) -> Dict[str, Any]:
+def error_summary(logs: dict[str, str], service_of=None, per_service: int = 3) -> dict[str, Any]:
     """logs: {pod or service: text}. Error lines per service, counted, with their most common forms."""
     svc = service_of or (lambda pod: re.sub(r"-[a-z0-9]{4,10}-[a-z0-9]{5}$|-[a-z0-9]{5}$", "", pod))
-    agg: Dict[str, Dict[str, Any]] = {}
+    agg: dict[str, dict[str, Any]] = {}
     for pod, text in logs.items():
         lines = str(text or "").splitlines()
         errs = [line for line in lines if _SEVERE.search(line) or (_ERROR.search(line) and not _NOT_ERROR.search(line)
@@ -243,7 +243,7 @@ def error_summary(logs: Dict[str, str], service_of=None, per_service: int = 3) -
     return dict({"problems": problems or ["no start failure or crash in the logs"]}, **out)
 
 
-def latency_origin(usage: Dict[str, Any], deps: Dict[str, List[str]], pod_nodes: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+def latency_origin(usage: dict[str, Any], deps: dict[str, list[str]], pod_nodes: dict[str, str] | None = None) -> dict[str, Any]:
     """Where slowness starts (found on the public benchmark, 2026-12-09: the views showed many slow services and the
     investigator blamed the busiest one). `usage` is a resource_usage() result, `deps` caller -> the services it calls.
     A degraded service whose own dependencies are healthy is where it starts; services that are slow only because they
@@ -296,7 +296,7 @@ def latency_origin(usage: Dict[str, Any], deps: Dict[str, List[str]], pod_nodes:
     return out
 
 
-def blamed_by_errors(summary: Dict[str, Any], services: List[str]) -> List[Dict[str, Any]]:
+def blamed_by_errors(summary: dict[str, Any], services: list[str]) -> list[dict[str, Any]]:
     """Which service the callers' error lines point at: 'could not reach payment' in checkout's errors blames payment."""
     blame, by_word = Counter(), {}
     for row in summary.get("services_with_errors", []):
@@ -329,8 +329,8 @@ def _stem(service: str) -> str:
     return re.sub(r"[-_]?(service|svc|server|api)$", "", service.lower())
 
 
-def node_paths(servers: Dict[str, Any], pairs: Dict[Any, float], ip_node: Dict[str, str], factor: float = 3.0,
-               floor_ms: float = 20.0) -> Dict[str, Any]:
+def node_paths(servers: dict[str, Any], pairs: dict[Any, float], ip_node: dict[str, str], factor: float = 3.0,
+               floor_ms: float = 20.0) -> dict[str, Any]:
     """Is a slow connection the fault of a NODE or of one POD? From TCP handshake times (Hubble):
 
     servers  server IP -> (handshake ms now, usual ms)
@@ -345,8 +345,8 @@ def node_paths(servers: Dict[str, Any], pairs: Dict[Any, float], ip_node: Dict[s
     def slow(now, usual):
         return now >= factor * max(usual, 0.01) and now - usual >= floor_ms
 
-    problems: List[str] = []
-    by_node: Dict[str, List[str]] = defaultdict(list)
+    problems: list[str] = []
+    by_node: dict[str, list[str]] = defaultdict(list)
     for ip in servers:
         if ip_node.get(ip):
             by_node[ip_node[ip]].append(ip)
@@ -358,7 +358,7 @@ def node_paths(servers: Dict[str, Any], pairs: Dict[Any, float], ip_node: Dict[s
             problems.append(f"node {node}: {len(mine)} of its {len(ips)} servers are slow and the servers on other nodes "
                             "are not: that node's network (receiving side)")
     usual = {ip: u for ip, (_, u) in servers.items()}
-    from_node: Dict[str, Dict[str, List[bool]]] = defaultdict(lambda: defaultdict(list))  # client node -> server -> slow?
+    from_node: dict[str, dict[str, list[bool]]] = defaultdict(lambda: defaultdict(list))  # client node -> server -> slow?
     for (src, dst), ms in pairs.items():
         cn = ip_node.get(src)
         if cn and dst in usual:

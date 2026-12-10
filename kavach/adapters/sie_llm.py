@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Sequence
 
 from kavach.adapters.sie import BASE_URL, api_key_from_env, http_transport
 
@@ -26,7 +26,7 @@ class ChatUsage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     credits: float = 0.0
-    errors: List[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
 
 
 class SieChat:
@@ -40,14 +40,14 @@ class SieChat:
         self.usage = ChatUsage()
 
     @classmethod
-    def from_env(cls, model: Optional[str] = None, **kw) -> "SieChat":
+    def from_env(cls, model: str | None = None, **kw) -> SieChat:
         base = os.environ.get("SIE_BASE_URL", BASE_URL)
         return cls(http_transport(base, api_key_from_env()), model or os.environ.get("KAVACH_LLM", DEFAULT_MODEL), **kw)
 
-    def chat(self, messages: Sequence[Dict[str, Any]], tools: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
-        last: Optional[Exception] = None
+    def chat(self, messages: Sequence[dict[str, Any]], tools: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
+        last: Exception | None = None
         for model in [self.model] + [m for m in self.models if m != self.model]:
-            body: Dict[str, Any] = {"model": model, "messages": list(messages), "max_tokens": self.max_tokens,
+            body: dict[str, Any] = {"model": model, "messages": list(messages), "max_tokens": self.max_tokens,
                                     "temperature": self.temperature}
             if tools:
                 body["tools"], body["tool_choice"] = list(tools), "auto"
@@ -57,7 +57,7 @@ class SieChat:
                 try:
                     res = self.transport("/v1/chat/completions", body, self.wait_budget_s)
                     break
-                except Exception as e:  # noqa: BLE001 - try the next model; the caller decides if none answers
+                except Exception as e:
                     self.usage.errors.append(f"{model}: {str(e)[:160]}")
                     last = e
                     # a dropped connection is retried on the same model (found on the benchmark, 2026-12-09:

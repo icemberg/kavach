@@ -17,7 +17,6 @@ import json
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
 
 from kavach.domain.models import Diagnosis, Incident
 from kavach.ports import SiePort
@@ -32,7 +31,7 @@ class Memory:
     remedy: str
     outcome: str
     ts: float
-    vector: List[float]
+    vector: list[float]
 
 
 @dataclass(frozen=True)
@@ -67,7 +66,7 @@ class JsonlMemoryStore:
     def __init__(self, path: Path):
         self.path = Path(path)
 
-    def load(self) -> List[Memory]:
+    def load(self) -> list[Memory]:
         if not self.path.exists():
             return []
         return [Memory(**json.loads(line)) for line in self.path.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -82,12 +81,12 @@ class IncidentMemory:
     """`store`: anything with load() -> List[Memory] and append(Memory), e.g. a Postgres table shared by several
     replicas. Without one, `path` gives the JSONL file store; with neither, memory lives in this process only."""
 
-    def __init__(self, sie: SiePort, path: Optional[Path] = None, min_similarity: float = 0.8,
+    def __init__(self, sie: SiePort, path: Path | None = None, min_similarity: float = 0.8,
                  block_similarity: float = 0.95, store=None):
         self.sie, self.path = sie, Path(path) if path else None
         self.min_similarity, self.block_similarity = min_similarity, block_similarity
         self.store = store if store is not None else (JsonlMemoryStore(self.path) if self.path else None)
-        self.items: List[Memory] = self.store.load() if self.store else []
+        self.items: list[Memory] = self.store.load() if self.store else []
 
     def refresh(self) -> None:
         """Re-read the store (a standby replica that just became leader sees what the old leader learnt)."""
@@ -100,7 +99,7 @@ class IncidentMemory:
         if self.store:
             self.store.append(m)
 
-    def similar(self, summary: str, k: int = 3) -> List[Match]:
+    def similar(self, summary: str, k: int = 3) -> list[Match]:
         if not self.items:
             return []
         q = self.sie.encode(summary)
@@ -109,7 +108,7 @@ class IncidentMemory:
         scored.sort(key=lambda s: -s[0])
         return [Match(m.incident, round(sim, 3), m.remedy, m.outcome, m.summary) for sim, m in scored[:k]]
 
-    def known_bad(self, summary: str, remedy: str) -> Optional[Match]:
+    def known_bad(self, summary: str, remedy: str) -> Match | None:
         """A very similar past incident where THIS remedy failed, and no very
         similar incident where it worked."""
         close = [m for m in self.similar(summary, k=20) if m.similarity >= self.block_similarity and m.remedy == remedy]
@@ -117,8 +116,8 @@ class IncidentMemory:
             return None
         return next((m for m in close if m.outcome == FAILED), None)
 
-    def stats(self) -> Dict[str, int]:
-        out: Dict[str, int] = {}
+    def stats(self) -> dict[str, int]:
+        out: dict[str, int] = {}
         for m in self.items:
             out[m.outcome] = out.get(m.outcome, 0) + 1
         return out

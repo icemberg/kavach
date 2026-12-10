@@ -16,13 +16,12 @@ names, probe output, application messages) are NOT part of a template: they stay
 from __future__ import annotations
 
 import re
-from typing import List, Tuple
 
 NAME = r"[a-z0-9][a-z0-9.-]{0,252}"
 POD = rf"{NAME}(?:_{NAME})?(?:\([0-9a-f-]+\))?"
 NUM = r"\d+(?:\.\d+)?"
 
-TEMPLATES: Tuple[Tuple[str, str], ...] = (
+TEMPLATES: tuple[tuple[str, str], ...] = (
     ("scheduled", rf"Successfully assigned {NAME}/{NAME} to {NAME}"),
     ("pulling", r"Pulling image"),
     ("pulled", rf"Successfully pulled image .{{0,200}}? in {NUM}m?s(?: \({NUM}m?s including waiting\))?"),
@@ -36,7 +35,7 @@ TEMPLATES: Tuple[Tuple[str, str], ...] = (
     ("probe_restart", rf"Container {NAME} failed (?:liveness|startup) probe, will be restarted"),
     ("probe_errored", r"(?:Liveness|Readiness|Startup) probe errored:"),
     ("http_probe", rf"HTTP probe failed with statuscode: {NUM}"),
-    ("dial", rf"(?:Get|Post) \"https?://[0-9.:a-z/-]+\": dial tcp [0-9.:]+: connect: connection refused"),
+    ("dial", r"(?:Get|Post) \"https?://[0-9.:a-z/-]+\": dial tcp [0-9.:]+: connect: connection refused"),
     ("preemption", rf"preemption: {NUM}/{NUM} nodes are available:"),  # before no_nodes: more specific first
     ("no_nodes", rf"{NUM}/{NUM} nodes are available:"),
     ("insufficient", rf"{NUM} Insufficient (?:cpu|memory|ephemeral-storage|pods)"),
@@ -45,7 +44,7 @@ TEMPLATES: Tuple[Tuple[str, str], ...] = (
     ("affinity", rf"{NUM} node\(s\) didn't match Pod's node affinity/selector"),
     ("failed_mount", rf"MountVolume\.SetUp failed for volume \"{NAME}\" :"),
     ("unable_attach", r"Unable to attach or mount volumes: unmounted volumes=\[[^\]]{0,200}\], unattached volumes=\[[^\]]{0,300}\]:"),
-    ("evicted", rf"The node was low on resource: (?:memory|ephemeral-storage)\.(?: Threshold quantity: \S+, available: \S+\.)?"),
+    ("evicted", r"The node was low on resource: (?:memory|ephemeral-storage)\.(?: Threshold quantity: \S+, available: \S+\.)?"),
     ("eviction_usage", rf"Container {NAME} was using \S+, (?:request is|which exceeds its request of) \S+\.?"),
     ("oom_event", r"Memory cgroup out of memory: Killed process \d+ \([^)]{1,40}\)"),
     ("terminated", rf"(?:Last State: +)?Terminated +Reason: +(?:OOMKilled|Error|Completed|ContainerCannotRun) +Exit Code: +{NUM}"),
@@ -61,9 +60,9 @@ TEMPLATES: Tuple[Tuple[str, str], ...] = (
 _COMPILED = [(name, re.compile(rx)) for name, rx in TEMPLATES]
 
 
-def mask(text: str) -> Tuple[str, List[str]]:
+def mask(text: str) -> tuple[str, list[str]]:
     """-> (residual text with every known machine-written span removed, names of the templates found)."""
-    found: List[str] = []
+    found: list[str] = []
     residual = text or ""
     for name, rx in _COMPILED:
         new, n = rx.subn(" ", residual)

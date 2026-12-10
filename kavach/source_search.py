@@ -21,7 +21,7 @@ import difflib
 import re
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 CODE = {".go", ".py", ".js", ".ts", ".java", ".cs", ".rb", ".kt", ".rs", ".cpp", ".c", ".h", ".php", ".scala"}
 DEFINES = re.compile(r"^\s*(?:func\s+(?:\([^)]*\)\s*)?(\w+)|def\s+(\w+)|(?:public|private|protected|static|async|\s)*"
@@ -29,7 +29,7 @@ DEFINES = re.compile(r"^\s*(?:func\s+(?:\([^)]*\)\s*)?(\w+)|def\s+(\w+)|(?:publi
 
 
 class SourceIndex:
-    def __init__(self, roots: Dict[str, str], max_lines: int = 80, previous_roots: Optional[Dict[str, str]] = None,
+    def __init__(self, roots: dict[str, str], max_lines: int = 80, previous_roots: dict[str, str] | None = None,
                  max_diff_lines: int = 120):
         self.roots = {k: Path(v) for k, v in roots.items()}
         self.previous = {k: Path(v) for k, v in (previous_roots or {}).items()}
@@ -43,12 +43,12 @@ class SourceIndex:
             raise KeyError(f"no source for {service!r}; known: {sorted(self.roots)}")
         return self.roots[service]
 
-    def _files(self, service: str) -> List[Path]:
+    def _files(self, service: str) -> list[Path]:
         root = self._root(service)
         return sorted(p for p in root.rglob("*") if p.is_file() and p.suffix in CODE and "vendor" not in p.parts
                       and "node_modules" not in p.parts)[:200]
 
-    def files(self, service: str) -> Dict[str, Any]:
+    def files(self, service: str) -> dict[str, Any]:
         root, out = self._root(service), []
         for p in self._files(service):
             text = p.read_text(encoding="utf-8", errors="replace")
@@ -61,8 +61,8 @@ class SourceIndex:
                         "defines": list(dict.fromkeys(names))[:25]})
         return {"service": service, "files": out}
 
-    def search(self, service: str, query: str, limit: int = 30) -> Dict[str, Any]:
-        words = [w for w in re.findall(r"[A-Za-z_][\w.]{2,}", query or "")][:6]
+    def search(self, service: str, query: str, limit: int = 30) -> dict[str, Any]:
+        words = list(re.findall(r"[A-Za-z_][\w.]{2,}", query or ""))[:6]
         if not words:
             return {"service": service, "matches": [], "note": "give one or more words to search for"}
         rx = re.compile("|".join(re.escape(w) for w in words), re.I)
@@ -75,7 +75,7 @@ class SourceIndex:
                         return {"service": service, "matches": hits, "note": f"first {limit} matches"}
         return {"service": service, "matches": hits}
 
-    def read(self, service: str, path: str, start: int = 1, lines: Optional[int] = None) -> Dict[str, Any]:
+    def read(self, service: str, path: str, start: int = 1, lines: int | None = None) -> dict[str, Any]:
         root = self._root(service).resolve()
         target = (root / path).resolve()
         if root not in target.parents or not target.is_file():
@@ -87,11 +87,11 @@ class SourceIndex:
         return {"service": service, "path": path, "from": start, "to": start + len(window) - 1, "of": len(all_lines),
                 "code": "\n".join(f"{start + i}: {line}" for i, line in enumerate(window))}
 
-    def changes_all(self) -> Dict[str, Any]:
+    def changes_all(self) -> dict[str, Any]:
         """One call for every service: which ones changed, and the diff of the changed ones (capped)."""
         per = {s: self.changes(s) for s in sorted(self.roots)}
         changed = {s: d["changed_lines"] for s, d in per.items() if d.get("changed_lines")}
-        diff: List[str] = []
+        diff: list[str] = []
         for s in changed:
             diff += [f"## {s}"] + per[s]["diff"]
         out = {"changed_services": changed, "unchanged": [s for s in per if s not in changed],
@@ -100,7 +100,7 @@ class SourceIndex:
             out["note"] = "no service's source differs from the previous release"
         return out
 
-    def changes(self, service: str) -> Dict[str, Any]:
+    def changes(self, service: str) -> dict[str, Any]:
         root = self._root(service)
         if service in self.previous:
             old_root, diff = self.previous[service], []

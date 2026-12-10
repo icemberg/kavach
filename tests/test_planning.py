@@ -1,7 +1,7 @@
 """RankedPlanner: a model review that can only make a plan more cautious."""
 from __future__ import annotations
 
-from typing import Dict, List, Sequence
+from typing import Sequence
 
 from kavach.domain.models import Diagnosis, Domain, Incident, RemedyPlan, Signal, Subject, SubjectKind
 from kavach.planning import PERSON, RankedPlanner
@@ -17,15 +17,15 @@ class Rules(PlannerPort):
     def __init__(self, steps):
         self.steps, self.last_reason = steps, "" if steps else "a person decides: node down"
 
-    def plan(self, incident, diagnosis, catalog) -> List[RemedyPlan]:
+    def plan(self, incident, diagnosis, catalog) -> list[RemedyPlan]:
         return list(self.steps)
 
 
 class Decide:
-    def __init__(self, p_action: float = None, p_person: float = None, fail: bool = False):
+    def __init__(self, p_action: float | None = None, p_person: float | None = None, fail: bool = False):
         self.p_action, self.p_person, self.fail, self.asked = p_action, p_person, fail, []
 
-    def decide(self, text: str, question: str, choices: Sequence[str]) -> Dict[str, float]:
+    def decide(self, text: str, question: str, choices: Sequence[str]) -> dict[str, float]:
         self.asked.append((text, choices))
         if self.fail:
             raise RuntimeError("SIE down")

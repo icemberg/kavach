@@ -6,32 +6,35 @@ are off, so this wrapper costs nothing then.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable
+import logging
+from typing import Any, Iterable
 
 from kavach import telemetry
 from kavach.ports import AuditLog
+
+log = logging.getLogger(__name__)
 
 
 class TelemetryAuditLog(AuditLog):
     def __init__(self, inner: AuditLog):
         self.inner = inner
-        self._remedy: Dict[str, str] = {}  # incident -> remedy actually applied (for the fix outcome)
+        self._remedy: dict[str, str] = {}  # incident -> remedy actually applied (for the fix outcome)
         self.path = getattr(inner, "path", None)  # proof bundles go next to the audit log
 
-    def record(self, stage: str, payload: Dict[str, Any]) -> None:
+    def record(self, stage: str, payload: dict[str, Any]) -> None:
         self.inner.record(stage, payload)
         try:
             self._count(stage, payload)
-        except Exception:  # noqa: BLE001 - a metric must never break the audit log
-            pass
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
 
-    def entries(self) -> Iterable[Dict[str, Any]]:
+    def entries(self) -> Iterable[dict[str, Any]]:
         return self.inner.entries()
 
     def __getattr__(self, name: str) -> Any:  # anything else the wrapped log offers
         return getattr(self.inner, name)
 
-    def _count(self, stage: str, p: Dict[str, Any]) -> None:
+    def _count(self, stage: str, p: dict[str, Any]) -> None:
         iid = str(p.get("incident", ""))
         if stage == "incident":
             telemetry.incident(str((p.get("diagnosis") or {}).get("category", "unknown")))

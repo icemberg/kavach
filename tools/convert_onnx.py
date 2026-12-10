@@ -30,7 +30,7 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.detectors.repository import ModelRepository, sha256_of  # noqa: E402
+from kavach.detectors.repository import ModelRepository, sha256_of
 
 MODELS = ROOT / "models"
 OUT = MODELS / "onnx"
@@ -109,12 +109,13 @@ def write_reference(seed: int = 20261205) -> None:
 
     sys.path.insert(0, str(ROOT / "tests"))
     import model_inputs as mi
+
     from kavach.detectors import features as F
     from kavach.detectors.gnn_lstm import GNN, LSTMModel
     from kavach.detectors.keras_compat import load_keras
 
     repo, rng = ModelRepository(MODELS), np.random.default_rng(seed)
-    L = lambda a: np.asarray(a, dtype=np.float64).tolist()  # noqa: E731
+    L = lambda a: np.asarray(a, dtype=np.float64).tolist()
 
     flows = pd.concat([F.flow_features(F.flows_to_frame(mi.scenario_flows()))[list(F.FLOW_FEATURES)],
                        mi.random_flow_features(rng, 96)], ignore_index=True).astype(float)

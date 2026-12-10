@@ -26,7 +26,7 @@ import hashlib
 import json
 import time
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Iterable
 
 from kavach import proof_signing, proof_verifier
 from kavach.safety import netpol
@@ -36,12 +36,12 @@ EVALUATOR = HERE / "safety" / "netpol.py"
 VERIFIER = HERE / "proof_verifier.py"
 
 
-def _ep(e: netpol.Endpoint) -> Dict[str, Any]:
+def _ep(e: netpol.Endpoint) -> dict[str, Any]:
     pod = None if e.pod is None else {"name": e.pod.name, "namespace": e.pod.namespace, "labels": dict(e.pod.labels)}
     return {"ip": e.ip, "pod": pod}
 
 
-def _flow(f: netpol.Flow) -> Dict[str, Any]:
+def _flow(f: netpol.Flow) -> dict[str, Any]:
     return {"src": _ep(f.src), "dst": _ep(f.dst), "port": f.port, "protocol": f.protocol}
 
 
@@ -60,9 +60,9 @@ def _copy_lf(src: Path, dst: Path) -> None:
     dst.write_bytes(_lf(src.read_bytes()))  # a Windows checkout of Kavach may have "\r\n" in its own files
 
 
-def write_bundle(root: Path, incident_id: str, remedy: str, subject: str, before: List[Dict], after: List[Dict],
-                 attack: List[netpol.Flow], benign: List[netpol.Flow],
-                 signer: Optional[proof_signing.Signer] = None) -> Dict[str, Any]:
+def write_bundle(root: Path, incident_id: str, remedy: str, subject: str, before: list[dict], after: list[dict],
+                 attack: list[netpol.Flow], benign: list[netpol.Flow],
+                 signer: proof_signing.Signer | None = None) -> dict[str, Any]:
     """Write the bundle, check it with the copied files, and return {path, digest, holds, result, signed_by}.
     With a signer, manifest.json is signed (only when the proof holds: a signature vouches for the bundle)."""
     d = Path(root) / incident_id
@@ -89,7 +89,7 @@ def write_bundle(root: Path, incident_id: str, remedy: str, subject: str, before
             "key_id": signed["key_id"] if signed else None}
 
 
-def check_with_kavach(bundle: Path, trusted: Iterable[Any] = ()) -> Dict[str, Any]:
+def check_with_kavach(bundle: Path, trusted: Iterable[Any] = ()) -> dict[str, Any]:
     """Check a bundle with Kavach's OWN evaluator and verifier, and say whether the bundle's copies match them
     (a bundle could ship a changed netpol.py that always says 'denied'). out["signature"] is the signature check
     (proof_signing.verify_bundle; `trusted` = public keys the signer must be one of)."""
@@ -101,7 +101,7 @@ def check_with_kavach(bundle: Path, trusted: Iterable[Any] = ()) -> Dict[str, An
     return out
 
 
-def report(out: Dict[str, Any], bundle: Path) -> str:
+def report(out: dict[str, Any], bundle: Path) -> str:
     """proof_verifier.report, with the signature line ("signed by <fingerprint>: valid", ...) before the verdict."""
     lines = proof_verifier.report(out, bundle).split("\n")
     if "signature" in out:

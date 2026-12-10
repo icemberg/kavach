@@ -13,8 +13,7 @@ import pytest
 from kubernetes import client
 
 from kavach.adapters.k8s_sources import KubernetesEventSource, KubernetesPodSource, _KubeReader
-from kavach.adapters.watch_cache import (CacheNotReady, CachedEventSource, CachedPodSource, WatchCache,
-                                         wait_for_change)
+from kavach.adapters.watch_cache import CachedEventSource, CachedPodSource, CacheNotReady, WatchCache, wait_for_change
 
 _API = client.ApiClient()
 _END = object()

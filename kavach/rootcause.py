@@ -25,7 +25,7 @@ from __future__ import annotations
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Sequence, Tuple
 
 from kavach.domain.models import Domain, FlowRecord, Incident, Signal, Subject, SubjectKind
 from kavach.ports import ClusterPort
@@ -33,7 +33,7 @@ from kavach.ports import ClusterPort
 Workload = Tuple[str, str]  # (namespace, workload name)
 
 
-def workload_of_ip(cluster: ClusterPort, ip: str) -> Optional[Workload]:
+def workload_of_ip(cluster: ClusterPort, ip: str) -> Workload | None:
     pod = cluster.resolve_ip(ip)
     if pod is not None:
         return pod.namespace, pod.workload or pod.name
@@ -46,7 +46,7 @@ def workload_of_ip(cluster: ClusterPort, ip: str) -> Optional[Workload]:
     return None
 
 
-def workload_of_subject(cluster: ClusterPort, subject: Subject, signals: Sequence[Signal] = ()) -> Optional[Workload]:
+def workload_of_subject(cluster: ClusterPort, subject: Subject, signals: Sequence[Signal] = ()) -> Workload | None:
     for s in signals:
         if s.evidence.get("workload") and subject.namespace:
             return subject.namespace, str(s.evidence["workload"])
@@ -66,11 +66,11 @@ class ServiceGraph:
     edges: Counter = field(default_factory=Counter)  # (client wl, server wl, port) -> forwarded flows
 
     @classmethod
-    def from_flows(cls, cluster: ClusterPort, flows: Sequence[FlowRecord]) -> "ServiceGraph":
+    def from_flows(cls, cluster: ClusterPort, flows: Sequence[FlowRecord]) -> ServiceGraph:
         g = cls()
-        cache: Dict[str, Optional[Workload]] = {}
+        cache: dict[str, Workload | None] = {}
 
-        def wl(ip: str) -> Optional[Workload]:
+        def wl(ip: str) -> Workload | None:
             if ip not in cache:
                 cache[ip] = workload_of_ip(cluster, ip)
             return cache[ip]
@@ -81,10 +81,10 @@ class ServiceGraph:
                 g.edges[(a, b, int(f.dst_port))] += 1
         return g
 
-    def dependents(self, server: Workload) -> List[Workload]:
+    def dependents(self, server: Workload) -> list[Workload]:
         return sorted({a for (a, b, _p) in self.edges if b == server})
 
-    def as_rows(self) -> List[Dict[str, object]]:
+    def as_rows(self) -> list[dict[str, object]]:
         return [{"client": f"{a[0]}/{a[1]}", "server": f"{b[0]}/{b[1]}", "port": p, "flows": n}
                 for (a, b, p), n in self.edges.most_common()]
 
@@ -93,18 +93,18 @@ class ServiceGraph:
 class RootCause:
     root: str  # subject key of the root incident
     root_incident: str
-    symptoms: Tuple[str, ...]  # incident ids handled through the root
-    symptom_subjects: Tuple[str, ...]
-    chain: Tuple[str, ...]  # workloads from the first client to the root
+    symptoms: tuple[str, ...]  # incident ids handled through the root
+    symptom_subjects: tuple[str, ...]
+    chain: tuple[str, ...]  # workloads from the first client to the root
     reason: str
 
 
 class RootCauseLocalizer:
     def __init__(self, cluster: ClusterPort, min_clients: int = 2, memory_s: float = 120.0):
         self.cluster, self.min_clients, self.memory_s = cluster, min_clients, memory_s
-        self._recent: Dict[Workload, Tuple[str, str, float]] = {}  # root -> (incident id, subject key, time)
+        self._recent: dict[Workload, tuple[str, str, float]] = {}  # root -> (incident id, subject key, time)
 
-    def _target(self, inc: Incident) -> Optional[Workload]:
+    def _target(self, inc: Incident) -> Workload | None:
         """The workload a connectivity-loss incident cannot reach."""
         votes: Counter = Counter()
         for s in inc.signals:
@@ -115,11 +115,11 @@ class RootCauseLocalizer:
                         votes[w] += 1
         return votes.most_common(1)[0][0] if votes else None
 
-    def localize(self, incidents: List[Incident], now: Optional[float] = None) -> Tuple[List[Incident], List[RootCause]]:
+    def localize(self, incidents: list[Incident], now: float | None = None) -> tuple[list[Incident], list[RootCause]]:
         now = time.time() if now is None else now
         self._recent = {w: v for w, v in self._recent.items() if now - v[2] <= self.memory_s}
-        target: Dict[str, Workload] = {}  # incident id -> unreachable workload
-        client: Dict[str, Workload] = {}
+        target: dict[str, Workload] = {}  # incident id -> unreachable workload
+        client: dict[str, Workload] = {}
         for inc in incidents:
             t = self._target(inc)
             c = workload_of_subject(self.cluster, inc.subject, inc.signals)
@@ -129,14 +129,14 @@ class RootCauseLocalizer:
             return incidents, []
         hop = {client[i]: target[i] for i in target}  # client workload -> what it cannot reach
 
-        def root_of(w: Workload) -> Tuple[Workload, List[Workload]]:
+        def root_of(w: Workload) -> tuple[Workload, list[Workload]]:
             path = [w]
             while path[-1] in hop and hop[path[-1]] not in path:  # follow the chain, stop on cycles
                 path.append(hop[path[-1]])
             return path[-1], path
 
-        groups: Dict[Workload, List[Incident]] = defaultdict(list)
-        chains: Dict[Workload, List[Workload]] = {}
+        groups: dict[Workload, list[Incident]] = defaultdict(list)
+        chains: dict[Workload, list[Workload]] = {}
         for inc in incidents:
             if inc.id in target:
                 r, path = root_of(target[inc.id])
@@ -175,7 +175,7 @@ class RootCauseLocalizer:
         handled = [i for i in incidents if i.id not in suppressed] + handled
         return handled, causes
 
-    def _synthetic_root(self, r: Workload, symptoms: List[Incident]) -> Incident:
+    def _synthetic_root(self, r: Workload, symptoms: list[Incident]) -> Incident:
         drops: Counter = Counter()
         for inc in symptoms:
             for s in inc.signals:

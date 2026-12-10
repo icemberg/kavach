@@ -10,7 +10,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 
 
 class ArtefactError(RuntimeError):
@@ -20,14 +20,14 @@ class ArtefactError(RuntimeError):
 @dataclass(frozen=True)
 class ArtefactSpec:
     name: str
-    files: Dict[str, str]  # role -> relative path, e.g. {"model": "...", "scaler": "..."}
-    sha256: Dict[str, str]  # role -> hex digest
+    files: dict[str, str]  # role -> relative path, e.g. {"model": "...", "scaler": "..."}
+    sha256: dict[str, str]  # role -> hex digest
     framework: str
-    features: List[str] = field(default_factory=list)
+    features: list[str] = field(default_factory=list)
     threshold: float = 0.5
     trained_on: str = ""
-    metrics: Dict[str, Any] = field(default_factory=dict)
-    options: Dict[str, Any] = field(default_factory=dict)  # detector-specific, e.g. {"invert_score": true}
+    metrics: dict[str, Any] = field(default_factory=dict)
+    options: dict[str, Any] = field(default_factory=dict)  # detector-specific, e.g. {"invert_score": true}
     notes: str = ""
 
 
@@ -43,12 +43,12 @@ class ModelRepository:
     def __init__(self, root: Path):
         self.root = Path(root)
         self._manifest_path = self.root / "manifest.json"
-        self._specs: Dict[str, ArtefactSpec] = {}
+        self._specs: dict[str, ArtefactSpec] = {}
         if self._manifest_path.exists():
             raw = json.loads(self._manifest_path.read_text(encoding="utf-8"))
             self._specs = {k: ArtefactSpec(name=k, **v) for k, v in raw.items()}
 
-    def names(self) -> List[str]:
+    def names(self) -> list[str]:
         return sorted(self._specs)
 
     def spec(self, name: str) -> ArtefactSpec:
@@ -79,7 +79,7 @@ class ModelRepository:
         self._manifest_path.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
 
 
-def _spec_dict(spec: ArtefactSpec) -> Dict[str, Any]:
+def _spec_dict(spec: ArtefactSpec) -> dict[str, Any]:
     d = dict(spec.__dict__)
     d.pop("name", None)
     return d

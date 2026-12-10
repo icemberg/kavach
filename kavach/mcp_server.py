@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable
 
 from kavach.action_check import check_kubectl
 
@@ -40,7 +40,7 @@ INSTRUCTIONS = ("Kavach Guard checks Kubernetes actions before they run and repo
                 "whatif_networkpolicy before applying a NetworkPolicy. All tools are read-only.")
 
 
-def _schema(props: Dict[str, Any], required: List[str]) -> Dict[str, Any]:
+def _schema(props: dict[str, Any], required: list[str]) -> dict[str, Any]:
     return {"type": "object", "properties": props, "required": required}
 
 
@@ -90,10 +90,10 @@ for _t in TOOLS:
 
 
 class GuardServer:
-    def __init__(self, sie=None, runs_dir: Optional[Path] = None, models_dir: Optional[Path] = None,
-                 cluster_factory: Optional[Callable[[], Any]] = None,
-                 flows_provider: Optional[Callable[[List[str], int], list]] = None,
-                 whatif_factory: Optional[Callable[[int], Callable[[str], str]]] = None):
+    def __init__(self, sie=None, runs_dir: Path | None = None, models_dir: Path | None = None,
+                 cluster_factory: Callable[[], Any] | None = None,
+                 flows_provider: Callable[[list[str], int], list] | None = None,
+                 whatif_factory: Callable[[int], Callable[[str], str]] | None = None):
         if sie is None:
             from kavach.adapters.local_ai import KeywordSie
 
@@ -103,7 +103,7 @@ class GuardServer:
         self.models_dir = Path(models_dir or ROOT / "models")
         self.cluster_factory = cluster_factory or _kube_cluster
         self.flows_provider = flows_provider or _hubble_flows
-        self.whatif_factory = whatif_factory or (lambda minutes: self._whatif(minutes))
+        self.whatif_factory = whatif_factory or self._whatif
         self._handlers = {
             "check_action": self._check_action, "whatif_networkpolicy": self._whatif_tool,
             "check_plan": self._check_plan, "service_graph": self._service_graph,
@@ -112,12 +112,12 @@ class GuardServer:
             "autonomy_status": self._autonomy_status,
         }
 
-    def call(self, name: str, arguments: Dict[str, Any]) -> str:
+    def call(self, name: str, arguments: dict[str, Any]) -> str:
         """Run one tool directly (used by the web console); raises KeyError for an unknown tool."""
         return self._handlers[name](arguments)
 
     # ------------------------------------------------------------ protocol
-    def handle(self, msg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def handle(self, msg: dict[str, Any]) -> dict[str, Any] | None:
         method, mid = msg.get("method"), msg.get("id")
         if mid is None:  # notification (e.g. notifications/initialized): no reply
             return None
@@ -139,12 +139,12 @@ class GuardServer:
                 return _text(mid, text)
             else:
                 return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"unknown method {method}"}}
-        except Exception as e:  # noqa: BLE001 - a tool failure must not kill the server
+        except Exception as e:
             return _text(mid, f"error: {type(e).__name__}: {e}", error=True)
         return {"jsonrpc": "2.0", "id": mid, "result": result}
 
     # --------------------------------------------------------------- tools
-    def _check_action(self, a: Dict[str, Any]) -> str:
+    def _check_action(self, a: dict[str, Any]) -> str:
         manifest = a.get("manifest", "")
         v = check_kubectl(a["command"], PROTECTED, self.sie,
                           netpol_whatif=self.whatif_factory(10) if manifest else None, manifest_text=manifest)
@@ -162,10 +162,10 @@ class GuardServer:
             return report(policies, cut, considered, f"{minutes} min")
         return run
 
-    def _whatif_tool(self, a: Dict[str, Any]) -> str:
+    def _whatif_tool(self, a: dict[str, Any]) -> str:
         return self.whatif_factory(int(a.get("minutes", 10)))(a["policy_yaml"])
 
-    def _check_plan(self, a: Dict[str, Any]) -> str:
+    def _check_plan(self, a: dict[str, Any]) -> str:
         from kavach.adapters.memory import MemoryAuditLog, StaticApproval
         from kavach.bootstrap import Settings, build_controller, build_registry
         from kavach.controller import Sources
@@ -190,14 +190,14 @@ class GuardServer:
         return json.dumps({"allowed": ok, "risk": remedy.risk.value, "needs_person": True,
                            "verdicts": [v.__dict__ for v in verdicts]}, indent=2)
 
-    def _service_graph(self, a: Dict[str, Any]) -> str:
+    def _service_graph(self, a: dict[str, Any]) -> str:
         from kavach.rootcause import ServiceGraph
 
         ns = [x for x in str(a.get("namespaces", "shop")).split(",") if x]
         g = ServiceGraph.from_flows(self.cluster_factory(), self.flows_provider(ns, int(a.get("minutes", 10))))
         return json.dumps(g.as_rows(), indent=2)
 
-    def _audit_entries(self) -> List[Dict[str, Any]]:
+    def _audit_entries(self) -> list[dict[str, Any]]:
         out = []
         for path in sorted(self.runs_dir.glob("*/audit.jsonl")):
             for line in path.read_text(encoding="utf-8").splitlines():
@@ -207,7 +207,7 @@ class GuardServer:
                     out.append(e)
         return out
 
-    def _list_incidents(self, a: Dict[str, Any]) -> str:
+    def _list_incidents(self, a: dict[str, Any]) -> str:
         from kavach.reporting import group_by_incident, outcome
 
         groups = group_by_incident(self._audit_entries())
@@ -220,17 +220,17 @@ class GuardServer:
                          "outcome": outcome(events)})
         return json.dumps(rows, indent=2)
 
-    def _get_receipt(self, a: Dict[str, Any]) -> str:
+    def _get_receipt(self, a: dict[str, Any]) -> str:
         from kavach.reporting import group_by_incident, receipt
 
         events = group_by_incident(self._audit_entries()).get(a["incident_id"])
         return receipt(a["incident_id"], events) if events else f"no incident {a['incident_id']} in {self.runs_dir}"
 
-    def _root_causes(self, a: Dict[str, Any]) -> str:
+    def _root_causes(self, a: dict[str, Any]) -> str:
         rcs = [{k: v for k, v in e.items() if k not in ("stage",)} for e in self._audit_entries() if e["stage"] == "root_cause"]
         return json.dumps(rcs[-int(a.get("limit", 10)):], indent=2)
 
-    def _detector_status(self, a: Dict[str, Any]) -> str:
+    def _detector_status(self, a: dict[str, Any]) -> str:
         from kavach.detectors.repository import ModelRepository
 
         repo = ModelRepository(self.models_dir)
@@ -245,7 +245,7 @@ class GuardServer:
         rules = ["attack_type_rules", "pod_status_rules", "node_conditions", "disk_forecast", "connectivity_baseline"]
         return json.dumps({"models": models, "rule_and_forecast_detectors": rules, "site_calibration": cal}, indent=2)
 
-    def _autonomy_status(self, a: Dict[str, Any]) -> str:
+    def _autonomy_status(self, a: dict[str, Any]) -> str:
         from kavach.bootstrap import Settings, build_approval_policy
         from kavach.remedies.catalog import RemedyCatalog
 
@@ -264,7 +264,7 @@ class GuardServer:
         return json.dumps({"approval_mode": settings.approval_mode, "remedies": rows}, indent=2)
 
 
-def _text(mid, text: str, error: bool = False) -> Dict[str, Any]:
+def _text(mid, text: str, error: bool = False) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}], "isError": error}}
 
 
@@ -274,7 +274,7 @@ def _kube_cluster():
     return KubernetesCluster()
 
 
-def _hubble_flows(namespaces: List[str], minutes: int) -> list:
+def _hubble_flows(namespaces: list[str], minutes: int) -> list:
     from kavach.adapters.hubble import HubbleFlowSource
 
     return HubbleFlowSource(namespaces, context="kavach", since=f"{minutes}m").poll()

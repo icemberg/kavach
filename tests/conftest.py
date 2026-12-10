@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import List
 
 import pytest
 
@@ -36,7 +35,7 @@ def flow(src: str, dst: str, dport: int, ts: float = 1_700_000_000.0, proto: str
     return FlowRecord(fid or f"{src}-{dst}-{dport}-{sport}-{ts}", src, dst, sport, dport, proto, nbytes, 0.01, ts)
 
 
-def normal_traffic(ts: float = 1_700_000_000.0) -> List[FlowRecord]:
+def normal_traffic(ts: float = 1_700_000_000.0) -> list[FlowRecord]:
     return [
         flow("10.0.0.10", "10.0.0.20", 8080, ts),   # frontend -> cart
         flow("10.0.0.20", "10.0.0.30", 6379, ts),   # cart -> redis

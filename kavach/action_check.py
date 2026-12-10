@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shlex
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, Sequence
 
 from kavach.ports import SiePort
 
@@ -43,9 +43,9 @@ def _prints_values(args) -> bool:
 @dataclass
 class Verdict:
     decision: str  # "allow" | "ask" | "deny"
-    reasons: List[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
 
-    def worst(self, decision: str, reason: str) -> "Verdict":
+    def worst(self, decision: str, reason: str) -> Verdict:
         order = {"allow": 0, "ask": 1, "deny": 2}
         if order[decision] > order[self.decision]:
             self.decision = decision
@@ -59,7 +59,7 @@ _VALUE_FLAGS = {"-n", "--namespace", "-f", "--filename", "-l", "--selector", "-o
                 "-p", "--patch", "--field-selector", "--for", "--timeout"}
 
 
-def _positionals(args: Sequence[str]) -> List[str]:
+def _positionals(args: Sequence[str]) -> list[str]:
     out, skip = [], False
     for a in args:
         if skip:
@@ -72,7 +72,7 @@ def _positionals(args: Sequence[str]) -> List[str]:
     return out
 
 
-def _namespace(args: Sequence[str]) -> Optional[str]:
+def _namespace(args: Sequence[str]) -> str | None:
     for i, a in enumerate(args):
         if a in ("-n", "--namespace") and i + 1 < len(args):
             return args[i + 1]
@@ -81,8 +81,8 @@ def _namespace(args: Sequence[str]) -> Optional[str]:
     return None
 
 
-def check_kubectl(command: str, protected: Sequence[str], sie: Optional[SiePort] = None,
-                  netpol_whatif: Optional[Callable[[str], str]] = None, manifest_text: str = "") -> Verdict:
+def check_kubectl(command: str, protected: Sequence[str], sie: SiePort | None = None,
+                  netpol_whatif: Callable[[str], str] | None = None, manifest_text: str = "") -> Verdict:
     v = Verdict("allow")
     try:
         args = shlex.split(command)
@@ -117,7 +117,7 @@ def check_kubectl(command: str, protected: Sequence[str], sie: Optional[SiePort]
     if verb == "delete":
         if kind in ALWAYS_DENY_KINDS:
             v.worst("deny", f"deleting {kind} destroys data or the cluster's structure")
-        elif "--all" in flags or any(a.startswith("-l") or a.startswith("--selector") for a in args):
+        elif "--all" in flags or any(a.startswith(("-l", "--selector")) for a in args):
             v.worst("deny", "bulk delete (--all or a label selector)")
         elif {"--force", "--grace-period=0"} <= flags:
             v.worst("deny", "forced delete with no grace period")

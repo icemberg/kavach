@@ -27,9 +27,7 @@ def test_in_cluster_live_skips_the_context_check_and_passes_in_cluster(monkeypat
             calls["in_cluster"].append(kw.get("in_cluster"))
             self.dropped = {}
 
-    fake = types.SimpleNamespace(**{n: Src for n in ("KubernetesEventSource", "KubernetesLogSource", "KubernetesNodeSource",
-                                                     "KubernetesPodSource", "KubernetesResourceSource",
-                                                     "KubernetesServiceSource", "KubernetesStorageSource")})
+    fake = types.SimpleNamespace(**dict.fromkeys(("KubernetesEventSource", "KubernetesLogSource", "KubernetesNodeSource", "KubernetesPodSource", "KubernetesResourceSource", "KubernetesServiceSource", "KubernetesStorageSource"), Src))
     monkeypatch.setitem(__import__("sys").modules, "kavach.adapters.k8s_sources", fake)
 
     class Cluster:
@@ -88,7 +86,7 @@ def test_the_heartbeat_of_an_old_container_is_removed_and_each_step_writes_a_new
 
     names = ("KubernetesEventSource", "KubernetesLogSource", "KubernetesNodeSource", "KubernetesPodSource",
              "KubernetesResourceSource", "KubernetesServiceSource", "KubernetesStorageSource")
-    monkeypatch.setitem(__import__("sys").modules, "kavach.adapters.k8s_sources", types.SimpleNamespace(**{n: Src for n in names}))
+    monkeypatch.setitem(__import__("sys").modules, "kavach.adapters.k8s_sources", types.SimpleNamespace(**dict.fromkeys(names, Src)))
     monkeypatch.setitem(__import__("sys").modules, "kavach.adapters.kubernetes",
                         types.SimpleNamespace(KubernetesCluster=lambda in_cluster=False: None))
     monkeypatch.setitem(__import__("sys").modules, "kavach.adapters.hubble", types.SimpleNamespace(HubbleFlowSource=Src))
@@ -103,7 +101,7 @@ def test_the_heartbeat_of_an_old_container_is_removed_and_each_step_writes_a_new
             return report
 
         return types.SimpleNamespace(diagnoser=types.SimpleNamespace(sie=object()), registry=types.SimpleNamespace(
-            names=[], unavailable={}), tick=tick, health=types.SimpleNamespace(drifting=lambda: []))
+            names=[], unavailable={}), tick=tick, health=types.SimpleNamespace(drifting=list))
 
     monkeypatch.setattr(run_cmds, "build_controller", fake_build)
     args = cli.argparse.Namespace(config=None, mode="suggest", sie="local", calibration=None, namespaces="shop",

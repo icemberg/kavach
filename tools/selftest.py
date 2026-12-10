@@ -23,15 +23,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from fault_injection import FAULTS, NS, kubectl, manifest  # noqa: E402  (same faults: DRY)
-from kavach.adapters.hubble import HubbleFlowSource  # noqa: E402
-from kavach.adapters.k8s_sources import (  # noqa: E402
-    KubernetesNodeSource, KubernetesPodSource, KubernetesResourceSource, KubernetesStorageSource,
+from fault_injection import FAULTS, NS, kubectl, manifest
+
+from kavach.adapters.hubble import HubbleFlowSource
+from kavach.adapters.k8s_sources import (
+    KubernetesNodeSource,
+    KubernetesPodSource,
+    KubernetesResourceSource,
+    KubernetesStorageSource,
 )
-from kavach.adapters.kubernetes import KubernetesCluster  # noqa: E402
-from kavach.adapters.memory import MemoryAuditLog, StaticApproval  # noqa: E402
-from kavach.bootstrap import Settings, build_controller  # noqa: E402
-from kavach.controller import Sources  # noqa: E402
+from kavach.adapters.kubernetes import KubernetesCluster
+from kavach.adapters.memory import MemoryAuditLog, StaticApproval
+from kavach.bootstrap import Settings, build_controller
+from kavach.controller import Sources
 
 # What a careful engineer would do. A set = any of these is acceptable.
 EXPECTED = {
@@ -132,7 +136,7 @@ def main() -> int:
 
     rows, ok_all = [], True
     print(f"\n{'fault':9s} {'detected':30s} {'decision':22s} {'expected':34s} result")
-    for f in list(FAULTS) + [k for k in EXTRA]:
+    for f in list(FAULTS) + list(EXTRA):
         got = decision.get(f, "nothing")
         must_not_alarm = EXPECTED[f] == {"nothing"}
         ok = got in EXPECTED[f] and (f in detected) != must_not_alarm

@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 from collections import deque
-from typing import Deque, List
 
 import numpy as np
 import pandas as pd
@@ -19,10 +18,10 @@ from kavach.detectors.base import Detector, FlowBatch
 from kavach.domain.models import Domain, FlowRecord, Signal, Subject, SubjectKind
 
 
-def _per_source_signals(name: str, df: pd.DataFrame, scores: np.ndarray, threshold: float) -> List[Signal]:
+def _per_source_signals(name: str, df: pd.DataFrame, scores: np.ndarray, threshold: float) -> list[Signal]:
     """Collapse per-flow scores into one signal per source IP (DRY for all flow models)."""
     df = df.assign(_score=scores)
-    out: List[Signal] = []
+    out: list[Signal] = []
     for src, g in df.groupby(F.FLOW_COLUMNS["src_ip"]):
         flagged = g[g["_score"] > threshold]
         top = float(g["_score"].max())
@@ -34,8 +33,8 @@ def _per_source_signals(name: str, df: pd.DataFrame, scores: np.ndarray, thresho
                 score=top,
                 is_anomaly=len(flagged) > 0,
                 evidence={
-                    "flows": int(len(g)),
-                    "flagged_flows": int(len(flagged)),
+                    "flows": len(g),
+                    "flagged_flows": len(flagged),
                     "dst_ips": sorted(map(str, flagged[F.FLOW_COLUMNS["dst_ip"]].unique()))[:10],
                     "dst_ports": sorted(map(int, flagged[F.FLOW_COLUMNS["dst_port"]].unique()))[:20],
                 },
@@ -68,7 +67,7 @@ class FlowAnnDetector(Detector):
         self._scaler = joblib.load(self.repo.path(self.artefact, "scaler"))
         self._threshold = self.repo.spec(self.artefact).threshold
 
-    def _detect(self, batch: FlowBatch) -> List[Signal]:
+    def _detect(self, batch: FlowBatch) -> list[Signal]:
         df = F.flow_features(F.flows_to_frame(batch.flows))
         if df.empty:
             return []
@@ -94,7 +93,7 @@ class _SklearnFlowDetector(Detector):
     def _scores(self, X: pd.DataFrame) -> np.ndarray:
         raise NotImplementedError
 
-    def _detect(self, batch: FlowBatch) -> List[Signal]:
+    def _detect(self, batch: FlowBatch) -> list[Signal]:
         df = F.flow_features(F.flows_to_frame(batch.flows))
         if df.empty:
             return []
@@ -120,7 +119,7 @@ class FlowIsolationForestDetector(_SklearnFlowDetector):
         raw = -self._pipe.decision_function(X)  # > 0 means more anomalous than the fitted offset
         return 1.0 / (1.0 + np.exp(-raw * 10.0))
 
-    def is_normal(self, flows: List[FlowRecord]) -> np.ndarray:
+    def is_normal(self, flows: list[FlowRecord]) -> np.ndarray:
         """Per-flow normality, used by the blast-radius guard to pick benign traffic."""
         self.load()
         df = F.flow_features(F.flows_to_frame(flows))
@@ -169,13 +168,13 @@ class AttackTypeDetector(Detector):
     def _load(self) -> None:  # rules have no artefact
         pass
 
-    def _detect(self, batch: FlowBatch) -> List[Signal]:
+    def _detect(self, batch: FlowBatch) -> list[Signal]:
         df = F.flows_to_frame(batch.flows)
         c = F.FLOW_COLUMNS
         df[c["bytes"]] = pd.to_numeric(df[c["bytes"]], errors="coerce").fillna(0)
         df[c["packets"]] = pd.to_numeric(df[c["packets"]], errors="coerce").fillna(0)
         proto = df[c["protocol"]].astype(str).str.lower()
-        out: List[Signal] = []
+        out: list[Signal] = []
         requests = df[F.request_mask(df)]
         # Volume limits are per poll: a longer batch (a pause between polls) holds more normal traffic.
         k = max(1.0, (batch.window_s or self.window_s) / self.window_s)
@@ -212,7 +211,7 @@ class AttackTypeDetector(Detector):
                                      {unit: total, "role": "attacker", "target": dst}))
             else:
                 out.append(self._sig(SubjectKind.IP, dst, "ICMPFlood", min(1.0, total / (4 * limit)),
-                                     {unit: total, "role": "victim", "target": dst, "sources": int(len(per_src)),
+                                     {unit: total, "role": "victim", "target": dst, "sources": len(per_src),
                                       "top_source": top}))
         return out
 
@@ -234,7 +233,7 @@ class TrafficGraphDetector(Detector):
     def __init__(self, repo, history: int = 3, buffer_minutes: int = 6):
         super().__init__(repo)
         self.history = history
-        self._buffer: Deque[FlowRecord] = deque()
+        self._buffer: deque[FlowRecord] = deque()
         self._buffer_seconds = buffer_minutes * 60
 
     runtime = ""  # "onnx" or "torch", set on load
@@ -264,7 +263,7 @@ class TrafficGraphDetector(Detector):
         # inverted polarity; the manifest records the calibrated orientation.
         self._invert = bool(spec.options.get("invert_score", False))
 
-    def _detect(self, batch: FlowBatch) -> List[Signal]:
+    def _detect(self, batch: FlowBatch) -> list[Signal]:
         self._buffer.extend(batch.flows)
         newest = max(f.timestamp for f in self._buffer)
         while self._buffer and self._buffer[0].timestamp < newest - self._buffer_seconds:

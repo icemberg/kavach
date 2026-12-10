@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from kavach.whatif import load_policies, report, what_if
-
 from conftest import normal_traffic
+
+from kavach.whatif import load_policies, report, what_if
 
 LEGACY = """
 apiVersion: networking.k8s.io/v1

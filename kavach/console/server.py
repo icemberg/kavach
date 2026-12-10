@@ -30,11 +30,17 @@ import webbrowser
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, Optional, Tuple
+from typing import Any, Callable, Dict, Iterable, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from kavach.console.auth import (
-    AuthError, ConsoleAudit, LoginThrottle, Role, Session, Sessions, UserStore,
+    AuthError,
+    ConsoleAudit,
+    LoginThrottle,
+    Role,
+    Session,
+    Sessions,
+    UserStore,
 )
 from kavach.console.oidc import SSO_PREFIX, OidcClient, OidcConfig, OidcError, SsoUser
 from kavach.demo import ROOT
@@ -59,16 +65,16 @@ ADMIN_GETS = {"/api/users", "/api/console-audit"}
 Response = Tuple[int, Any, Dict[str, str]]
 
 
-def _resp(status: int, obj: Any, headers: Optional[Dict[str, str]] = None) -> Response:
+def _resp(status: int, obj: Any, headers: dict[str, str] | None = None) -> Response:
     return status, obj, headers or {}
 
 
 class ConsoleApp:
     """All routes and rules, apart from the HTTP transport, so tests can call `handle` directly."""
 
-    def __init__(self, session, guard_call: Callable[[str, Dict[str, Any]], str], users: UserStore,
-                 audit: ConsoleAudit, sessions: Optional[Sessions] = None, throttle: Optional[LoginThrottle] = None,
-                 secure_cookie: bool = False, oidc: Optional[OidcClient] = None):
+    def __init__(self, session, guard_call: Callable[[str, dict[str, Any]], str], users: UserStore,
+                 audit: ConsoleAudit, sessions: Sessions | None = None, throttle: LoginThrottle | None = None,
+                 secure_cookie: bool = False, oidc: OidcClient | None = None):
         self.session = session
         self.guard_call = guard_call
         self.users = users
@@ -77,12 +83,12 @@ class ConsoleApp:
         self.throttle = throttle or LoginThrottle()
         self.secure_cookie = secure_cookie
         self.oidc = oidc
-        self._sso: Dict[str, Tuple[SsoUser, float]] = {}  # sha256(session id) -> (person, signed in at); memory only
+        self._sso: dict[str, tuple[SsoUser, float]] = {}  # sha256(session id) -> (person, signed in at); memory only
         self._sso_lock = threading.Lock()
         self.started = time.time()
 
     # ------------------------------------------------------------ identity
-    def authenticate(self, cookies: Dict[str, str]) -> Tuple[Optional[Session], Optional[Any]]:
+    def authenticate(self, cookies: dict[str, str]) -> tuple[Session | None, Any | None]:
         s = self.sessions.get(cookies.get(COOKIE, ""))
         if s is None:
             return None, None
@@ -96,12 +102,12 @@ class ConsoleApp:
     def _sid_key(sid: str) -> str:
         return hashlib.sha256(sid.encode("utf-8")).hexdigest()
 
-    def _sso_user(self, sid: str) -> Optional[SsoUser]:
+    def _sso_user(self, sid: str) -> SsoUser | None:
         with self._sso_lock:
             rec = self._sso.get(self._sid_key(sid))
         return rec[0] if rec else None  # after a console restart: none, so the person signs in again
 
-    def _cookie(self, value: str, max_age: Optional[int]) -> str:
+    def _cookie(self, value: str, max_age: int | None) -> str:
         parts = [f"{COOKIE}={value}", "Path=/", "HttpOnly", "SameSite=Strict"]
         if max_age is not None:
             parts.append(f"Max-Age={max_age}")
@@ -116,7 +122,7 @@ class ConsoleApp:
             parts.append("Secure")
         return "; ".join(parts)
 
-    def me(self, s: Session, u) -> Dict[str, Any]:
+    def me(self, s: Session, u) -> dict[str, Any]:
         lvl = u.level
         return {"name": u.name, "role": u.role, "csrf": s.csrf,
                 "can": {"run": lvl >= Role.OPERATOR, "approve": lvl >= Role.APPROVER,
@@ -124,8 +130,8 @@ class ConsoleApp:
                 "idle_timeout_s": self.sessions.idle_s}
 
     # -------------------------------------------------------------- routes
-    def handle(self, method: str, path: str, query: Dict[str, str], body: Dict[str, Any],
-               cookies: Dict[str, str], headers: Dict[str, str], client: str = "") -> Response:
+    def handle(self, method: str, path: str, query: dict[str, str], body: dict[str, Any],
+               cookies: dict[str, str], headers: dict[str, str], client: str = "") -> Response:
         if method == "GET" and path == "/healthz":
             return _resp(200, {"ok": True, "version": VERSION, "uptime_s": round(time.time() - self.started)})
         if method == "POST" and path == "/api/login":
@@ -159,7 +165,7 @@ class ConsoleApp:
     def _forbidden(need: Role) -> Response:
         return _resp(403, {"error": f"this needs the {need.label} role or higher"})
 
-    def login(self, body: Dict[str, Any], client: str) -> Response:
+    def login(self, body: dict[str, Any], client: str) -> Response:
         name = str(body.get("name", "")).strip().lower()[:64]
         password = str(body.get("password", ""))
         keys = (f"user:{name}", f"ip:{client}")
@@ -189,7 +195,7 @@ class ConsoleApp:
         return _resp(302, {"location": url}, {"Location": url,
                                               "Set-Cookie": self._oidc_cookie(state, int(self.oidc.config.login_ttl_s))})
 
-    def sso_finish(self, query: Dict[str, str], cookies: Dict[str, str], client: str) -> Response:
+    def sso_finish(self, query: dict[str, str], cookies: dict[str, str], client: str) -> Response:
         if self.oidc is None:
             return _resp(404, {"error": "single sign-on is not set up"})
         clear = self._oidc_cookie("", 0)
@@ -211,7 +217,7 @@ class ConsoleApp:
         return _resp(302, {"location": "/"}, {"Location": "/", "Set-Cookie": [
             self._cookie(s.sid, int(self.sessions.absolute_s)), clear]})
 
-    def get(self, path: str, query: Dict[str, str]) -> Response:
+    def get(self, path: str, query: dict[str, str]) -> Response:
         s = self.session
         if path == "/api/state":
             return _resp(200, s.state())
@@ -236,7 +242,7 @@ class ConsoleApp:
             return _resp(200, {"rows": self.audit.tail(300)})
         return _resp(404, {"error": "not found"})
 
-    def post(self, path: str, body: Dict[str, Any], sess: Session, u) -> Response:
+    def post(self, path: str, body: dict[str, Any], sess: Session, u) -> Response:
         s = self.session
         if path == "/api/logout":
             self.sessions.destroy(sess.sid)
@@ -292,7 +298,7 @@ class ConsoleApp:
             return self.manage_users(body, u)
         return _resp(404, {"error": "not found"})
 
-    def manage_users(self, body: Dict[str, Any], admin) -> Response:
+    def manage_users(self, body: dict[str, Any], admin) -> Response:
         action, name = str(body.get("action", "")), str(body.get("name", "")).strip().lower()
         try:
             if action == "add":
@@ -323,11 +329,11 @@ class ConsoleApp:
         return _resp(200, {"ok": True, "users": [x.public() for x in self.users.users()]})
 
 
-def _cookies(header: str) -> Dict[str, str]:
+def _cookies(header: str) -> dict[str, str]:
     c = SimpleCookie()
     try:
         c.load(header or "")
-    except Exception:  # noqa: BLE001 - a broken cookie header means "no session"
+    except Exception:
         return {}
     return {k: m.value for k, m in c.items()}
 
@@ -350,10 +356,10 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
                 host = host.rsplit(":", 1)[0]
             return host in hosts
 
-        def _headers(self) -> Dict[str, str]:
+        def _headers(self) -> dict[str, str]:
             return {k.lower(): v for k, v in self.headers.items()}
 
-        def _send(self, status: int, body: bytes, ctype: str, extra: Optional[Dict[str, str]] = None,
+        def _send(self, status: int, body: bytes, ctype: str, extra: dict[str, str] | None = None,
                   cache: str = "no-store") -> None:
             self.send_response(status)
             self.send_header("Content-Type", ctype)
@@ -374,13 +380,14 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
             if self.command != "HEAD":
                 self.wfile.write(body)
 
-        def _json(self, status: int, obj: Any, extra: Optional[Dict[str, str]] = None) -> None:
+        def _json(self, status: int, obj: Any, extra: dict[str, str] | None = None) -> None:
             self._send(status, json.dumps(obj, default=str).encode("utf-8"), "application/json; charset=utf-8", extra)
 
         def _file(self, folder: Path, name: str) -> None:
             p = (folder / name).resolve()
             if folder.resolve() not in p.parents or not p.is_file():
-                return self._json(404, {"error": "not found"})
+                self._json(404, {"error": "not found"})
+                return
             ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
             if p.suffix == ".svg":
                 ctype = "image/svg+xml"
@@ -392,10 +399,10 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
             self._send(200, p.read_bytes(), ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""),
                        cache=cache)
 
-        def do_HEAD(self):  # noqa: N802
+        def do_HEAD(self):
             self.do_GET()
 
-        def do_GET(self):  # noqa: N802
+        def do_GET(self):
             if not self._host_ok():
                 return self._json(403, {"error": "this host name is not allowed"})
             url = urlparse(self.path)
@@ -412,7 +419,7 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
                 try:
                     status, obj, extra = app.handle("GET", url.path, query, {}, _cookies(self.headers.get("Cookie")),
                                                     self._headers(), self.client_address[0])
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     status, obj, extra = 500, {"error": f"{type(e).__name__}: {e}"}, {}
                 return self._json(status, obj, extra)
             return self._json(404, {"error": "not found"})
@@ -441,7 +448,7 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
                     if app.sessions.get(s.sid, touch=False) is None:  # signed out or expired
                         self.wfile.write(b"event: signed-out\ndata: {}\n\n")
                         self.wfile.flush()
-                        return
+                        return None
                     version = session.wait_change(version, 1.0)
                     out = []
                     events = session.events_since(seq)
@@ -459,7 +466,7 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
                         self.wfile.flush()
                         last_beat = time.time()
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
-                return
+                return None
 
         def _refuse(self, status: int, error: str, length: int) -> None:
             """Answer an error before reading the body. A small unread body is read and dropped,
@@ -470,7 +477,7 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
                 self.close_connection = True
             self._json(status, {"error": error})
 
-        def do_POST(self):  # noqa: N802
+        def do_POST(self):
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 if length < 0:
@@ -495,7 +502,7 @@ def make_handler(app: ConsoleApp, allowed_hosts: Iterable[str]):
                 status, obj, extra = app.handle("POST", urlparse(self.path).path, {}, body,
                                                 _cookies(self.headers.get("Cookie")), self._headers(),
                                                 self.client_address[0])
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 status, obj, extra = 500, {"error": f"{type(e).__name__}: {e}"}, {}
             return self._json(status, obj, extra)
 
@@ -517,8 +524,8 @@ def _data() -> Path:
     return DATA
 
 
-def make_server(app: ConsoleApp, port: int = 8765, host: str = "127.0.0.1", tls_cert: Optional[str] = None,
-                tls_key: Optional[str] = None, allowed_hosts: Iterable[str] = (),
+def make_server(app: ConsoleApp, port: int = 8765, host: str = "127.0.0.1", tls_cert: str | None = None,
+                tls_key: str | None = None, allowed_hosts: Iterable[str] = (),
                 insecure_http: bool = False) -> ThreadingHTTPServer:
     """Port 0 picks a free port (tests). A non-loopback address needs TLS (or an explicit insecure_http)."""
     if not _is_loopback(host) and not (tls_cert and tls_key) and not insecure_http:
@@ -527,7 +534,7 @@ def make_server(app: ConsoleApp, port: int = 8765, host: str = "127.0.0.1", tls_
     names = {"127.0.0.1", "localhost", "::1"} | set(allowed_hosts)
     if app.oidc is not None:  # the IdP sends the browser back to this name
         names.add((urlparse(app.oidc.config.redirect_uri).hostname or "").lower())
-    if not _is_loopback(host) and host not in ("0.0.0.0", "::"):
+    if not _is_loopback(host) and host not in ("0.0.0.0", "::"):  # noqa: S104  (a comparison, not a bind)
         names.add(host)
     httpd = ThreadingHTTPServer((host, port), make_handler(app, names))
     httpd.daemon_threads = True
@@ -540,8 +547,8 @@ def make_server(app: ConsoleApp, port: int = 8765, host: str = "127.0.0.1", tls_
     return httpd
 
 
-def build_app(config, users_path: Path, sie_mode: Optional[str] = None, approval_timeout_s: float = 300.0,
-              audit_path: Optional[Path] = None, oidc: Optional[OidcConfig] = None) -> ConsoleApp:
+def build_app(config, users_path: Path, sie_mode: str | None = None, approval_timeout_s: float = 300.0,
+              audit_path: Path | None = None, oidc: OidcConfig | None = None) -> ConsoleApp:
     """Composition root for the real console: live cluster, real demo, Kavach Guard tools."""
     from kavach.console.session import ClusterWatch, ConsoleSession
     from kavach.demo import Demo
@@ -563,7 +570,7 @@ def build_app(config, users_path: Path, sie_mode: Optional[str] = None, approval
 def serve(httpd: ThreadingHTTPServer, open_browser: bool = True) -> None:
     scheme = "https" if isinstance(httpd.socket, ssl.SSLSocket) else "http"
     host, port = httpd.server_address[:2]
-    shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+    shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host  # noqa: S104  (a comparison, not a bind)
     url = f"{scheme}://{shown}:{port}/"
     print(f"Kavach console: {url}  (Ctrl+C to stop)", flush=True)
     if open_browser:

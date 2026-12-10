@@ -25,10 +25,11 @@ raises CacheNotReady: the controller records a source error instead of acting on
 """
 from __future__ import annotations
 
+import builtins
 import logging
 import threading
 import time
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Callable, Iterable, Sequence
 
 from kavach.adapters.k8s_sources import KubernetesEventSource, KubernetesPodSource, _KubeReader
 
@@ -58,7 +59,7 @@ class _Store:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._data: Dict[str, Dict[str, object]] = {}
+        self._data: dict[str, dict[str, object]] = {}
 
     def replace(self, ns: str, items: Iterable) -> None:
         fresh = {o.metadata.name: o for o in items}
@@ -73,7 +74,7 @@ class _Store:
         with self._lock:
             self._data.get(ns, {}).pop(obj.metadata.name, None)
 
-    def list(self, ns: str) -> List:
+    def list(self, ns: str) -> builtins.list:
         with self._lock:
             objs = dict(self._data.get(ns, {}))
         return [objs[k] for k in sorted(objs)]  # the API server lists in key (= name) order
@@ -84,12 +85,12 @@ class _Store:
 
 
 class _Reflector:
-    def __init__(self, cache: "WatchCache", kind: str, ns: str):
+    def __init__(self, cache: WatchCache, kind: str, ns: str):
         self.cache, self.kind, self.ns = cache, kind, ns
         self.store = cache._stores[kind]
         self.list_fn = getattr(cache.core, _LIST_FN[kind])
         self.synced = False
-        self.error_since: Optional[float] = None  # monotonic; None = healthy
+        self.error_since: float | None = None  # monotonic; None = healthy
         self.last_error = ""
         self.resource_version = ""
         self.lists = 0
@@ -114,7 +115,7 @@ class _Reflector:
     def _run(self) -> None:
         c = self.cache
         delay = c.backoff_s
-        rv: Optional[str] = None
+        rv: str | None = None
         while not c._stop.is_set():
             try:
                 if rv is None:
@@ -123,7 +124,7 @@ class _Reflector:
                 delay = c.backoff_s
             except _Gone:
                 rv = None  # re-list at once
-            except Exception as e:  # noqa: BLE001 - API down, timeout, 403...: back off, then re-list
+            except Exception as e:
                 if _status(e) == 410:
                     rv = None
                     continue
@@ -135,7 +136,7 @@ class _Reflector:
 
     def _list(self) -> str:
         c = self.cache
-        items: List = []
+        items: list = []
         token, rv = None, ""
         while True:
             kw = {"limit": c.page_size, "_request_timeout": c.request_timeout_s}
@@ -191,7 +192,7 @@ class _Reflector:
 
 class WatchCache:
     def __init__(self, namespaces: Sequence[str], core=None, in_cluster: bool = False,
-                 watch_factory: Optional[Callable[[], object]] = None, on_change: Optional[threading.Event] = None,
+                 watch_factory: Callable[[], object] | None = None, on_change: threading.Event | None = None,
                  kinds: Sequence[str] = KINDS, watch_timeout_s: int = 300, request_timeout_s: float = 30.0,
                  backoff_s: float = 1.0, max_backoff_s: float = 30.0, max_stale_s: float = 60.0, page_size: int = 500):
         if core is None:
@@ -210,11 +211,11 @@ class WatchCache:
         self.backoff_s, self.max_backoff_s, self.max_stale_s, self.page_size = backoff_s, max_backoff_s, max_stale_s, page_size
         self._stop = threading.Event()
         self._stores = {k: _Store() for k in kinds}
-        self._reflectors: Dict[Tuple[str, str], _Reflector] = {
+        self._reflectors: dict[tuple[str, str], _Reflector] = {
             (k, ns): _Reflector(self, k, ns) for k in kinds for ns in self.namespaces}
 
     # ------------------------------------------------------------ lifecycle
-    def start(self) -> "WatchCache":
+    def start(self) -> WatchCache:
         for r in self._reflectors.values():
             if not r.thread.is_alive():
                 r.thread.start()
@@ -242,7 +243,7 @@ class WatchCache:
         return all(r.synced for r in self._reflectors.values())
 
     # ---------------------------------------------------------------- reads
-    def _read(self, kind: str, ns: str) -> List:
+    def _read(self, kind: str, ns: str) -> list:
         r = self._reflectors.get((kind, ns))
         if r is None:
             raise KeyError(f"{kind} of namespace {ns!r} are not cached")
@@ -251,13 +252,13 @@ class WatchCache:
             raise CacheNotReady(f"{kind}/{ns}: {why} {r.last_error}".strip())
         return self._stores[kind].list(ns)
 
-    def pods(self, ns: str) -> List:
+    def pods(self, ns: str) -> list:
         return self._read("pods", ns)
 
-    def events(self, ns: str) -> List:
+    def events(self, ns: str) -> list:
         return self._read("events", ns)
 
-    def status(self) -> Dict[str, Dict[str, object]]:
+    def status(self) -> dict[str, dict[str, object]]:
         """Per stream: synced, ready, resourceVersion, lists done, last error (for logs and /healthz)."""
         return {f"{k}/{ns}": {"synced": r.synced, "ready": r.ready(), "resource_version": r.resource_version,
                               "lists": r.lists, "error": r.last_error}
@@ -265,7 +266,7 @@ class WatchCache:
 
 
 def wait_for_change(on_change: threading.Event, timeout_s: float, min_wait_s: float = 0.0,
-                    stop: Optional[threading.Event] = None) -> bool:
+                    stop: threading.Event | None = None) -> bool:
     """Sleep up to timeout_s, but return early (after at least min_wait_s) once on_change is set.
     Clears the event. True = woke because something changed. Use min_wait_s to stop an event storm
     from turning the loop into a busy loop."""

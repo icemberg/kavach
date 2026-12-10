@@ -14,14 +14,14 @@ from __future__ import annotations
 import re
 import statistics
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from kavach.adapters._http import JsonHttpClient
 
 NAME = re.compile(r"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
 
 # metric -> (PromQL template, unit, what a person reads). {sel} is the label selector Kavach builds.
-TEMPLATES: Dict[str, tuple] = {
+TEMPLATES: dict[str, tuple] = {
     "cpu": ('sum by (pod) (rate(container_cpu_usage_seconds_total{sel}[2m])) * 1000', "m", "CPU (millicores)"),
     "memory": ('sum by (pod) (container_memory_working_set_bytes{sel}) / 1048576', "MiB", "memory (MiB)"),
     "restarts": ('sum by (pod) (kube_pod_container_status_restarts_total{sel})', "", "container restarts"),
@@ -34,7 +34,7 @@ TEMPLATES: Dict[str, tuple] = {
 }
 
 
-def summarise(values: List[float], step_s: float) -> Dict[str, Any]:
+def summarise(values: list[float], step_s: float) -> dict[str, Any]:
     """first, min, max, last, and the first point that is 3x the earlier median (the jump), in minutes ago."""
     out = {"first": round(values[0], 2), "min": round(min(values), 2), "max": round(max(values), 2),
            "last": round(values[-1], 2)}
@@ -48,12 +48,12 @@ def summarise(values: List[float], step_s: float) -> Dict[str, Any]:
 
 
 class MetricHistory:
-    def __init__(self, base_url: str = "", client: Optional[JsonHttpClient] = None, bearer_token_file: Optional[str] = None,
+    def __init__(self, base_url: str = "", client: JsonHttpClient | None = None, bearer_token_file: str | None = None,
                  timeout: float = 10.0, clock=time.time):
         self.http = client or JsonHttpClient(base_url, timeout=timeout, bearer_token_file=bearer_token_file or None)
         self.clock = clock
 
-    def history(self, namespace: str, metric: str, workload: Optional[str] = None, minutes: int = 60) -> Dict[str, Any]:
+    def history(self, namespace: str, metric: str, workload: str | None = None, minutes: int = 60) -> dict[str, Any]:
         if metric not in TEMPLATES:
             return {"error": f"unknown metric {metric!r}; one of {sorted(TEMPLATES)}"}
         if not NAME.match(namespace or "") or (workload and not NAME.match(workload)):

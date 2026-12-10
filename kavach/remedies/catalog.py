@@ -10,8 +10,6 @@ Deferred (YAGNI): restrict_dns_traffic, enable_mtls (needs Istio).
 """
 from __future__ import annotations
 
-from typing import Dict, List
-
 from kavach.domain.models import RemedyPlan, ResourceChange, Risk
 from kavach.ports import ClusterPort
 from kavach.remedies.base import Remedy, RemedyError, managed_metadata
@@ -20,7 +18,7 @@ QUARANTINE_LABEL = "kavach.io/quarantine"
 QUARANTINE_POLICY = "kavach-quarantine"
 
 
-def _np(name: str, ns: str, plan: RemedyPlan, spec: Dict) -> ResourceChange:
+def _np(name: str, ns: str, plan: RemedyPlan, spec: dict) -> ResourceChange:
     obj = {
         "apiVersion": "networking.k8s.io/v1",
         "kind": "NetworkPolicy",
@@ -39,7 +37,7 @@ class BlockSourceIp(Remedy):
     summary = "Deny ingress from one source IP to the targeted pods"
     required_params = ("source_ip", "namespace", "target_labels")
 
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         p = plan.params
         ip = p["source_ip"]
         spec = {
@@ -61,7 +59,7 @@ class IsolatePod(Remedy):
     summary = "Cut all ingress and egress of one pod (quarantine)"
     required_params = ("pod", "namespace")
 
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         p = plan.params
         if cluster.get("Pod", p["pod"], p["namespace"]) is None:
             raise RemedyError(f"pod {p['namespace']}/{p['pod']} not found")
@@ -79,7 +77,7 @@ class DefaultDenyIngress(Remedy):
     summary = "Deny all ingress in a namespace unless another policy allows it"
     required_params = ("namespace",)
 
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         ns = plan.params["namespace"]
         return [_np("kavach-default-deny-ingress", ns, plan, {"podSelector": {}, "policyTypes": ["Ingress"]})]
 
@@ -91,7 +89,7 @@ class ScaleDeployment(Remedy):
     summary = "Add replicas to absorb load"
     required_params = ("deployment", "namespace")
 
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         p = plan.params
         dep = cluster.get("Deployment", p["deployment"], p["namespace"])
         if dep is None:
@@ -111,7 +109,7 @@ class SetResourceLimits(Remedy):
     summary = "Raise a container's CPU or memory limit"
     required_params = ("deployment", "namespace", "resource")
 
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         p = plan.params
         dep = cluster.get("Deployment", p["deployment"], p["namespace"])
         if dep is None:
@@ -137,7 +135,7 @@ class RateLimitIngress(Remedy):
     summary = "Cap requests per second at the ingress"
     required_params = ("ingress", "namespace")
 
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         p = plan.params
         if cluster.get("Ingress", p["ingress"], p["namespace"]) is None:
             raise RemedyError(f"ingress {p['namespace']}/{p['ingress']} not found")
@@ -154,7 +152,7 @@ class RolloutRestart(Remedy):
     summary = "Restart a deployment's pods gracefully"
     required_params = ("deployment", "namespace")
 
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         p = plan.params
         if cluster.get("Deployment", p["deployment"], p["namespace"]) is None:
             raise RemedyError(f"deployment {p['namespace']}/{p['deployment']} not found")
@@ -166,7 +164,7 @@ class RolloutRestart(Remedy):
 REVISION = "deployment.kubernetes.io/revision"
 
 
-def _revision(obj: Dict) -> int:
+def _revision(obj: dict) -> int:
     try:
         return int(((obj.get("metadata") or {}).get("annotations") or {}).get(REVISION, 0))
     except (TypeError, ValueError):
@@ -191,9 +189,9 @@ def previous_template(cluster: ClusterPort, deployment: str, namespace: str):
     return _revision(rs), {**tmpl, "metadata": {**(tmpl.get("metadata") or {}), "labels": labels}}
 
 
-def merge_patch_to(current: Dict, target: Dict) -> Dict:
+def merge_patch_to(current: dict, target: dict) -> dict:
     """RFC 7386 patch that turns `current` into `target` (keys only in `current` become null)."""
-    patch: Dict = {}
+    patch: dict = {}
     for k, v in target.items():
         old = current.get(k) if isinstance(current, dict) else None
         if isinstance(v, dict) and isinstance(old, dict):
@@ -216,7 +214,7 @@ class RolloutUndo(Remedy):
     summary = "Roll a deployment back to its previous version"
     required_params = ("deployment", "namespace")
 
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         p = plan.params
         dep = cluster.get("Deployment", p["deployment"], p["namespace"])
         if dep is None:
@@ -238,7 +236,7 @@ class CordonNode(Remedy):
     summary = "Mark a node unschedulable so no new pods land on it"
     required_params = ("node",)
 
-    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster: ClusterPort, plan: RemedyPlan) -> list[ResourceChange]:
         node = plan.params["node"]
         if cluster.get("Node", node, "") is None:
             raise RemedyError(f"node {node} not found")
@@ -251,23 +249,23 @@ _UNITS = {"Ki": 1, "Mi": 2, "Gi": 3, "Ti": 4}
 def _scale_quantity(q: str, factor: float) -> str:
     q = str(q)
     if q.endswith("m"):
-        return f"{int(round(int(q[:-1]) * factor))}m"
+        return f"{round(int(q[:-1]) * factor)}m"
     for suffix in _UNITS:
         if q.endswith(suffix):
-            return f"{int(round(float(q[:-2]) * factor))}{suffix}"
+            return f"{round(float(q[:-2]) * factor)}{suffix}"
     return f"{float(q) * factor:g}"
 
 
 class RemedyCatalog:
-    def __init__(self, remedies: List[Remedy]):
+    def __init__(self, remedies: list[Remedy]):
         self._by_name = {r.name: r for r in remedies}
 
     @classmethod
-    def default(cls) -> "RemedyCatalog":
+    def default(cls) -> RemedyCatalog:
         return cls([BlockSourceIp(), IsolatePod(), DefaultDenyIngress(), ScaleDeployment(),
                     SetResourceLimits(), RateLimitIngress(), RolloutRestart(), RolloutUndo(), CordonNode()])
 
-    def names(self) -> List[str]:
+    def names(self) -> list[str]:
         return sorted(self._by_name)
 
     def register(self, remedy: Remedy) -> None:

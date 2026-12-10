@@ -8,7 +8,7 @@ return the same shape and is still restricted to the catalogue.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Sequence
+from typing import Any, Sequence
 
 from kavach.domain.models import Diagnosis, Incident, RemedyPlan, SubjectKind
 from kavach.ports import ClusterPort, GuardResult, PlannerPort, SiePort
@@ -43,7 +43,7 @@ def _screen_config():
 
 
 class KeywordSie(SiePort):
-    def classify(self, text: str, labels: Sequence[str]) -> Dict[str, float]:
+    def classify(self, text: str, labels: Sequence[str]) -> dict[str, float]:
         t = text.lower()
 
         def words(label: str):
@@ -53,14 +53,14 @@ class KeywordSie(SiePort):
         total = sum(raw.values())
         return {l: v / total for l, v in raw.items()}
 
-    def extract(self, text: str, fields: Sequence[str]) -> Dict[str, Any]:
-        out: Dict[str, Any] = {}
+    def extract(self, text: str, fields: Sequence[str]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
         for f in fields:
             m = re.search(rf"{re.escape(f)}\s*[=:]?\s*([\w./:-]+)", text, re.I)
             out[f] = m.group(1) if m else None
         return out
 
-    def rerank(self, query: str, documents: Sequence[str]) -> List[float]:
+    def rerank(self, query: str, documents: Sequence[str]) -> list[float]:
         """Word overlap; overlap with the document's first line (its title) counts double."""
         q = set(re.findall(r"\w+", query.lower()))
 
@@ -70,20 +70,20 @@ class KeywordSie(SiePort):
         return [(len(q & words(d)) + len(q & words(d.splitlines()[0] if d else ""))) / (1 + 2 * len(q))
                 for d in documents]
 
-    def decide(self, text: str, question: str, choices: Sequence[str]) -> Dict[str, float]:
+    def decide(self, text: str, question: str, choices: Sequence[str]) -> dict[str, float]:
         t = text.lower()
         raw = {c: 1.0 + 3 * sum(w in t for w in _CHOICE_WORDS.get(c, ())) for c in choices}
         total = sum(raw.values())
         return {c: v / total for c, v in raw.items()}
 
-    def encode(self, text: str) -> List[float]:
+    def encode(self, text: str) -> list[float]:
         """Offline stand-in: hashed bag of words (256 dims), L2-normalised."""
         import hashlib
         import math
 
         vec = [0.0] * 256
         for w in re.findall(r"\w+", text.lower()):
-            vec[int(hashlib.md5(w.encode()).hexdigest(), 16) % 256] += 1.0
+            vec[int(hashlib.md5(w.encode()).hexdigest(), 16) % 256] += 1.0  # noqa: S324  (feature hashing, not security)
         norm = math.sqrt(sum(v * v for v in vec)) or 1.0
         return [v / norm for v in vec]
 
@@ -144,7 +144,7 @@ class RulePlanner(PlannerPort):
         self.min_confidence = min_confidence
         self.last_reason = ""  # why the last plan() returned nothing (for the audit log)
 
-    def plan(self, incident: Incident, diagnosis: Diagnosis, catalog: Sequence[str]) -> List[RemedyPlan]:
+    def plan(self, incident: Incident, diagnosis: Diagnosis, catalog: Sequence[str]) -> list[RemedyPlan]:
         self.last_reason = ""
         # True when the plan is a reasonable first try, not a proven fix (a restart for a service that does
         # not answer may not help if the cause is a wrong selector or probe). The LLM investigator then looks.
@@ -157,7 +157,7 @@ class RulePlanner(PlannerPort):
             self.last_reason = f"no catalogue remedy fits {diagnosis.category}/{diagnosis.attack_type}"
         return steps
 
-    def _steps(self, inc: Incident, d: Diagnosis) -> List[RemedyPlan]:
+    def _steps(self, inc: Incident, d: Diagnosis) -> list[RemedyPlan]:
         subj = inc.subject
         base = {"incident_id": inc.id}
         pod = self.cluster.get("Pod", subj.name, subj.namespace) if subj.kind is SubjectKind.POD else None
@@ -281,7 +281,7 @@ class RulePlanner(PlannerPort):
 
     _service_note = ""
 
-    def _service_steps(self, inc: Incident, d: Diagnosis, base: Dict[str, Any], pod, labels: set) -> List[RemedyPlan]:
+    def _service_steps(self, inc: Incident, d: Diagnosis, base: dict[str, Any], pod, labels: set) -> list[RemedyPlan]:
         """A reversible step for a service or connection failure, when one fits; a person approves it."""
         self._service_note = ""
         subj = inc.subject
@@ -302,7 +302,7 @@ class RulePlanner(PlannerPort):
             return [_p("rollout_restart", inc, params, d)]
         return []
 
-    def _protect_victim(self, inc: Incident, d: Diagnosis, base: Dict[str, Any], pod) -> List[RemedyPlan]:
+    def _protect_victim(self, inc: Incident, d: Diagnosis, base: dict[str, Any], pod) -> list[RemedyPlan]:
         """Many sources (or no single attacker to cut off): absorb the load and cap it at the edge."""
         subj = inc.subject
         if pod is None:
@@ -345,12 +345,12 @@ def _pod_workload(cluster: ClusterPort, subj) -> str:
     return ""
 
 
-def _node_ready(node: Dict[str, Any]) -> bool:
+def _node_ready(node: dict[str, Any]) -> bool:
     return any(c.get("type") == "Ready" and c.get("status") == "True"
                for c in ((node.get("status") or {}).get("conditions") or []))
 
 
-def _policies_selecting(cluster: ClusterPort, namespace: str, workload: str) -> List[str]:
+def _policies_selecting(cluster: ClusterPort, namespace: str, workload: str) -> list[str]:
     """Names of NetworkPolicies whose podSelector selects any pod of `workload` (managed ones marked)."""
     pods = [p for p in cluster.pods(namespace) if (p.workload or p.name) == workload]
     out = []
@@ -362,7 +362,7 @@ def _policies_selecting(cluster: ClusterPort, namespace: str, workload: str) -> 
     return sorted(out)
 
 
-def _has_storage_limit(pod: Dict[str, Any]) -> bool:
+def _has_storage_limit(pod: dict[str, Any]) -> bool:
     return any((c.get("resources") or {}).get("limits", {}).get("ephemeral-storage")
                for c in pod.get("spec", {}).get("containers", []))
 
@@ -395,7 +395,7 @@ def _rolled_out_within(cluster, deployment: str, namespace: str, window_s: float
     return (datetime.now(timezone.utc) - ts).total_seconds() <= window_s
 
 
-def _p(remedy: str, inc: Incident, params: Dict[str, Any], d: Diagnosis) -> RemedyPlan:
+def _p(remedy: str, inc: Incident, params: dict[str, Any], d: Diagnosis) -> RemedyPlan:
     return RemedyPlan(remedy, inc.subject, params, f"{d.category}/{d.attack_type or '-'}: {d.rationale}")
 
 
@@ -409,7 +409,7 @@ def _workload_of(inc: Incident) -> str:
 
 def _victim(cluster: ClusterPort, inc: Incident):
     """The in-cluster pod the attacker targeted most, from the signals' evidence."""
-    targets: Dict[str, int] = {}
+    targets: dict[str, int] = {}
     for s in inc.signals:
         for ip in [s.evidence.get("target")] + list(s.evidence.get("dst_ips", [])):
             if ip:

@@ -20,8 +20,8 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.adapters.memory import ConsoleApproval, StaticApproval  # noqa: E402
-from kavach.demo import Demo, DemoConfig  # noqa: E402
+from kavach.adapters.memory import ConsoleApproval, StaticApproval
+from kavach.demo import Demo, DemoConfig
 
 
 def main() -> int:

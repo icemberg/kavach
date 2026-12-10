@@ -1,12 +1,12 @@
 """Root-cause localization: many alarms, one cause."""
 from __future__ import annotations
 
+from conftest import flow, normal_traffic
+
 from kavach.adapters.local_ai import KeywordSie, RulePlanner
 from kavach.correlation import Diagnoser
 from kavach.domain.models import Domain, Incident, Signal, Subject, SubjectKind
 from kavach.rootcause import RootCauseLocalizer, ServiceGraph
-
-from conftest import flow, normal_traffic
 
 REDIS_VIP, CART_VIP = "10.96.0.30", "10.96.0.20"
 

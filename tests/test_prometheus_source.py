@@ -35,7 +35,7 @@ class FakePrometheus:
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):  # noqa: N802
+            def do_POST(self):
                 body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
                 form = dict(urllib.parse.parse_qsl(body))
                 outer.requests.append({"path": self.path, "form": form, "headers": {k.lower(): v for k, v in self.headers.items()}})
@@ -190,7 +190,7 @@ def test_down_server_raises_so_the_controller_records_a_source_error():
     def controller_poll(source):
         try:
             return source.poll()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             audit.append({"source": "resources", "error": f"{type(e).__name__}: {str(e)[:200]}"})
             return []
     assert controller_poll(src) == [] and audit[0]["error"].startswith("HttpSourceError")

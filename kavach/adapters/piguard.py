@@ -20,7 +20,7 @@ import json
 import os
 import threading
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Sequence
 
 DEFAULT_DIR = Path(os.environ.get("KAVACH_PIGUARD_DIR", r"D:\kavach_cache\piguard_dl"))
 
@@ -77,14 +77,14 @@ class PIGuardScorer:
             setattr(tok, k, v["content"] if isinstance(v, dict) else v)
         self._model, self._tok = net, tok
 
-    def scores(self, texts: Sequence[str], batch: int = 16) -> List[float]:
+    def scores(self, texts: Sequence[str], batch: int = 16) -> list[float]:
         """-> P(injection) for each text."""
         import torch
 
         with self._lock:
             if self._model is None:
                 self._load()
-        out: List[float] = []
+        out: list[float] = []
         for i in range(0, len(texts), batch):
             enc = self._tok(list(texts[i:i + batch]), truncation=True, max_length=self.max_len, padding=True,
                             return_tensors="pt")
@@ -93,5 +93,5 @@ class PIGuardScorer:
             out += torch.softmax(logits, dim=-1)[:, 1].tolist()
         return out
 
-    def score(self, text: str) -> Optional[float]:
+    def score(self, text: str) -> float | None:
         return self.scores([text or "(empty)"])[0]

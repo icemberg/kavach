@@ -1,17 +1,6 @@
 """Safety commands: unsafe-plan propose test, proof bundles, fix receipts, red team, earned autonomy."""
 from __future__ import annotations
 
-import argparse
-import collections
-
-import pandas as pd
-import json
-import re
-import subprocess
-import logging
-import os
-import sys
-import socket
 import time
 from pathlib import Path
 
@@ -70,8 +59,7 @@ def cmd_propose(args) -> int:
 
 def cmd_proof(args) -> int:
     """Check offline proof bundles of network fixes with Kavach's own evaluator (kavach/proof.py)."""
-    from kavach.proof import check_with_kavach
-    from kavach.proof import report
+    from kavach.proof import check_with_kavach, report
 
     bundles = [Path(b) for b in args.bundle]
     bundles = [d for b in bundles for d in ([b] if (b / "manifest.json").exists() else sorted(b.glob("*/manifest.json")))]

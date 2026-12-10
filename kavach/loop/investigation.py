@@ -1,48 +1,32 @@
 """Asking the LLM investigator, screening the untrusted text it reads, and binding its plan to the incident's own objects."""
 from __future__ import annotations
 
-import enum
 import logging
 import time
-from collections import deque
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Callable, Deque, Dict, List, Optional, Set
+from typing import Any
 
-from kavach import telemetry
-from kavach.correlation import Correlator, Diagnoser
-from kavach.detectors.base import (
-    ConnectivityBatch, DetectorRegistry, EventBatch, FlowBatch, HandshakeBatch, PacketBatch, LogBatch, NodeBatch, PodBatch,
-    ResourceBatch, ServiceBatch, StorageBatch,
-)
-from kavach.detectors.health import ModelHealthMonitor
-from kavach.incident_memory import ESCALATED, FAILED, VERIFIED, IncidentMemory, summarize
-from kavach.domain.models import (Domain, FlowRecord, GuardVerdict, Incident, RemedyPlan, Signal, Subject,
-                                  SubjectKind)
-from kavach.ports import (
-    ApprovalPort, AuditLog, ClusterPort, EventSource, FlowSource, LogSource, NodeSource, PlannerPort, PodSource,
-    ResourceSource, ServiceSource, StorageSource,
-)
-from kavach.remedies.catalog import QUARANTINE_LABEL, QUARANTINE_POLICY
-from kavach.rootcause import RootCauseLocalizer
-from kavach.proof import write_bundle
-from kavach.remedies.base import RemedyError, _key as _change_key, undo_steps
-from kavach.remedies.catalog import RemedyCatalog
-from kavach.safety.autonomy import ApprovalPolicy
-from kavach.learning import PREFIX as LEARNED
-from kavach.safety.guards import ActionBudgetGuard, GuardChain, GuardContext, to_netpol_flows
-from kavach.verification import PolicySimulationVerifier, RescoreTracker
+from kavach.domain.models import Incident, RemedyPlan, SubjectKind
+from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa: F401
 
 log = logging.getLogger("kavach.controller")
 
 
-from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa: F401
-
-
 class InvestigationMixin:
+    # Set by Controller.__init__ (kavach/controller.py); declared here so the mixin's contract is explicit.
+    _llm_plans: Any
+    _tainted: Any
+    _workload: Any
+    audit: Any
+    catalog: Any
+    cluster: Any
+    injection_screen: Any
+    investigator: Any
+    max_investigations_per_hour: Any
+    planner: Any
+
     UNTRUSTED_KEYS = ("events", "logs")  # signal evidence that carries text an attacker can write
 
-    def _screen_untrusted(self, incident: Incident) -> List[Dict[str, str]]:
+    def _screen_untrusted(self, incident: Incident) -> list[dict[str, str]]:
         if self.injection_screen is None:
             return []
         texts = [t for s in incident.signals for key in self.UNTRUSTED_KEYS
@@ -61,7 +45,7 @@ class InvestigationMixin:
                         flagged.append({"level": level, "score": why, "source": key, "excerpt": text[:200]})
         return flagged
 
-    def _investigate(self, incident: Incident, diagnosis, plans: List[RemedyPlan]):
+    def _investigate(self, incident: Incident, diagnosis, plans: list[RemedyPlan]):
         """Run the LLM investigator once for this incident, within the hourly limit. None if it did not run."""
         if self.investigator is None or incident.subject.kind is SubjectKind.CLUSTER:
             return None  # a cluster-wide traffic signal names no object the read tools could look at
@@ -85,7 +69,7 @@ class InvestigationMixin:
         ])
         try:
             rep = self.investigator.investigate(alarm, self.catalog.names(), namespace=incident.subject.namespace or None)
-        except Exception as e:  # noqa: BLE001 - an investigator failure must never stop the loop
+        except Exception as e:
             self.audit.record("investigation", {"incident": incident.id, "error": str(e)[:200]})
             return None
         if rep.tainted:
@@ -95,7 +79,7 @@ class InvestigationMixin:
         self.audit.record("investigation", {"incident": incident.id, **rep.to_dict(), "alarm": alarm})
         return rep
 
-    def _plan_from(self, rep, incident: Incident) -> Optional[RemedyPlan]:
+    def _plan_from(self, rep, incident: Incident) -> RemedyPlan | None:
         fix = rep.fix or {}
         if rep.unsure or fix.get("type") != "catalogue" or fix.get("remedy") not in self.catalog.names():
             return None
@@ -109,7 +93,7 @@ class InvestigationMixin:
         self._llm_plans.add(incident.id)
         return RemedyPlan(fix["remedy"], incident.subject, params, f"LLM investigator: {rep.root_cause}")
 
-    def _bound(self, params: Dict, incident: Incident) -> tuple:
+    def _bound(self, params: dict, incident: Incident) -> tuple:
         """Every object a model-proposed fix names must come from trusted state about this incident, never from
         text the model read: the incident's namespace, its workload's Deployment, its own pods, its node, an IP a
         detector reported. Before this check the model's parameters reached the guards unchecked (open gap noted

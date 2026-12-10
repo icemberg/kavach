@@ -27,8 +27,9 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-import model_bakeoff as B  # noqa: E402
-from kavach.detectors import features as F  # noqa: E402
+import model_bakeoff as B
+
+from kavach.detectors import features as F
 
 C = F.FLOW_COLUMNS
 SRC, DST = C["src_ip"], C["dst_ip"]

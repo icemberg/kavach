@@ -1,7 +1,7 @@
 """Metric history (kavach/metric_history.py): fixed templates only, short summaries, the jump found."""
 from __future__ import annotations
 
-from kavach.metric_history import MetricHistory, TEMPLATES, summarise
+from kavach.metric_history import TEMPLATES, MetricHistory, summarise
 
 
 class FakeProm:

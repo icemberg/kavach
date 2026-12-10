@@ -20,7 +20,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-import network_models_check as N  # noqa: E402
+import network_models_check as N
 
 C = N.C
 CAPS = {  # file, warm-up start, test start, test end (the same windows as the bake-off)

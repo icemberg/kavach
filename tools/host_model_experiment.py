@@ -17,14 +17,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-from sklearn.ensemble import HistGradientBoostingClassifier  # noqa: E402
-from sklearn.metrics import roc_auc_score  # noqa: E402
-from sklearn.model_selection import GroupKFold  # noqa: E402
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import GroupKFold
+from train_host_model import best_threshold, load, per_attacker, samples
 
-from train_host_model import best_threshold, load, per_attacker, samples  # noqa: E402
-from kavach.detectors import features as F  # noqa: E402
+from kavach.detectors import features as F
 
 X = list(F.HOST_FEATURES)
 CACHE = ROOT / "runs" / "host_samples.pkl"

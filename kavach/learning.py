@@ -29,7 +29,7 @@ import re
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Sequence
 
 from kavach.domain.models import RemedyPlan, ResourceChange, Risk
 from kavach.remedies.base import Remedy, RemedyError
@@ -54,9 +54,9 @@ _SCALE = {"m": 1e-3, "k": 1e3, "M": 1e6, "G": 1e9, "Ki": 2**10, "Mi": 2**20, "Gi
 
 
 # ------------------------------------------------------------------ object paths
-def _items(obj: Any, prefix: str = "") -> Dict[str, Any]:
+def _items(obj: Any, prefix: str = "") -> dict[str, Any]:
     """Leaves of the parts a person fixes (spec), as dotted paths; list items by their name when they have one."""
-    out: Dict[str, Any] = {}
+    out: dict[str, Any] = {}
     if isinstance(obj, dict):
         for k, v in obj.items():
             out.update(_items(v, f"{prefix}.{k}" if prefix else str(k)))
@@ -69,17 +69,17 @@ def _items(obj: Any, prefix: str = "") -> Dict[str, Any]:
     return out
 
 
-def spec_leaves(obj: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def spec_leaves(obj: dict[str, Any] | None) -> dict[str, Any]:
     return _items({"spec": (obj or {}).get("spec", {})})
 
 
-def diff(before: Optional[Dict[str, Any]], after: Optional[Dict[str, Any]]) -> List[Tuple[str, Any, Any]]:
+def diff(before: dict[str, Any] | None, after: dict[str, Any] | None) -> list[tuple[str, Any, Any]]:
     """(path, old, new) for every changed spec leaf. A removed leaf has new None."""
     b, a = spec_leaves(before), spec_leaves(after)
     return [(p, b.get(p), a.get(p)) for p in sorted(set(b) | set(a)) if b.get(p) != a.get(p)]
 
 
-def _qty(v: Any) -> Optional[float]:
+def _qty(v: Any) -> float | None:
     if isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
@@ -90,7 +90,7 @@ def _qty(v: Any) -> Optional[float]:
 
 def _scaled(v: Any, factor: float) -> Any:
     if isinstance(v, int) and not isinstance(v, bool):
-        return int(round(v * factor))
+        return round(v * factor)
     if isinstance(v, float):
         return v * factor
     m = _QTY.match(str(v).strip())
@@ -98,12 +98,12 @@ def _scaled(v: Any, factor: float) -> Any:
         raise RemedyError(f"not an amount: {v!r}")
     n, suffix = float(m.group(1)) * factor, m.group(2)
     if suffix:
-        return f"{int(round(n))}{suffix}"
+        return f"{round(n)}{suffix}"
     return str(int(n)) if n.is_integer() else f"{n:g}"
 
 
 # ------------------------------------------------------------------ rules
-def abstract(changes: Sequence[Tuple[str, Any, Any]], context: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+def abstract(changes: Sequence[tuple[str, Any, Any]], context: dict[str, Any]) -> list[dict[str, Any]] | None:
     """Rules that redo a person's change on another incident, or None if it cannot be learned safely."""
     ctx = _items(context)
     rules = []
@@ -129,7 +129,7 @@ def _generic(path: str) -> str:
     return re.sub(r"\[[^\]]+\]", "[*]", path)
 
 
-def merge(a: List[Dict[str, Any]], b: List[Dict[str, Any]]) -> Optional[List[Dict[str, Any]]]:
+def merge(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
     """One rule set for two resolutions, or None if the people did different things."""
     if [(_generic(x["path"]), x["op"]) for x in a] != [(_generic(y["path"]), y["op"]) for y in b]:
         return None
@@ -151,7 +151,7 @@ def merge(a: List[Dict[str, Any]], b: List[Dict[str, Any]]) -> Optional[List[Dic
     return out
 
 
-def static_check(kind: str, rules: Sequence[Dict[str, Any]]) -> Tuple[bool, str]:
+def static_check(kind: str, rules: Sequence[dict[str, Any]]) -> tuple[bool, str]:
     if kind not in ALLOWED_KINDS:
         return False, f"{kind} is not a kind a learned fix may change"
     for r in rules:
@@ -162,7 +162,7 @@ def static_check(kind: str, rules: Sequence[Dict[str, Any]]) -> Tuple[bool, str]
     return True, "ok"
 
 
-def _resolve_path(obj: Any, path: str, create: bool = False) -> Tuple[Any, Any]:
+def _resolve_path(obj: Any, path: str, create: bool = False) -> tuple[Any, Any]:
     """(parent container, key) for a dotted path with [name] or [index] list items; '[*]' takes the only item."""
     parts = re.findall(r"[^.\[\]]+|\[[^\]]*\]", path)
     cur = obj
@@ -196,7 +196,7 @@ def _resolve_path(obj: Any, path: str, create: bool = False) -> Tuple[Any, Any]:
     raise RemedyError(f"empty path {path!r}")
 
 
-def apply_rules(obj: Dict[str, Any], rules: Sequence[Dict[str, Any]], context: Dict[str, Any]) -> Dict[str, Any]:
+def apply_rules(obj: dict[str, Any], rules: Sequence[dict[str, Any]], context: dict[str, Any]) -> dict[str, Any]:
     """The object after the rules (a copy). Paths learned with names use '[*]' on the new object."""
     new = copy.deepcopy(obj)
     for r in rules:
@@ -217,12 +217,12 @@ class Candidate:
     id: str
     signature: str
     kind: str
-    rules: List[Dict[str, Any]]
-    support: List[str] = field(default_factory=list)       # incidents a person fixed this way
+    rules: list[dict[str, Any]]
+    support: list[str] = field(default_factory=list)       # incidents a person fixed this way
     stage: str = "proposed"                                # proposed -> promoted (or rejected)
-    verified: List[str] = field(default_factory=list)      # incidents where Kavach's use of it was verified
-    failed: List[str] = field(default_factory=list)
-    gates: List[Dict[str, Any]] = field(default_factory=list)  # every gate result, in order
+    verified: list[str] = field(default_factory=list)      # incidents where Kavach's use of it was verified
+    failed: list[str] = field(default_factory=list)
+    gates: list[dict[str, Any]] = field(default_factory=list)  # every gate result, in order
 
     @property
     def remedy(self) -> str:
@@ -234,9 +234,9 @@ class _Watch:
     incident: str
     signature: str
     subject: str
-    targets: List[Tuple[str, str, str]]
-    before: Dict[str, Any]
-    context: Dict[str, Any]
+    targets: list[tuple[str, str, str]]
+    before: dict[str, Any]
+    context: dict[str, Any]
     quiet: int = 0
     started: float = field(default_factory=time.time)
 
@@ -252,7 +252,7 @@ class LearnedRemedy(Remedy):
         self.name = candidate.remedy
         self.summary = f"Learned from {len(candidate.support)} fixes by people: {describe(candidate)}"
 
-    def changes(self, cluster, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster, plan: RemedyPlan) -> list[ResourceChange]:
         p = plan.params
         if p["kind"] != self.candidate.kind:
             raise RemedyError(f"{self.name} changes {self.candidate.kind}, not {p['kind']}")
@@ -278,28 +278,28 @@ def describe(c: Candidate) -> str:
 
 
 class FixLearner:
-    def __init__(self, path: Optional[Path] = None, need_support: int = 2, need_verified: int = 2, quiet_ticks: int = 2,
+    def __init__(self, path: Path | None = None, need_support: int = 2, need_verified: int = 2, quiet_ticks: int = 2,
                  max_watch_s: float = 6 * 3600):
         self.path, self.need_support, self.need_verified = path, need_support, need_verified
         self.quiet_ticks, self.max_watch_s = quiet_ticks, max_watch_s
-        self.watching: Dict[str, _Watch] = {}
-        self.resolutions: List[Dict[str, Any]] = []
-        self.candidates: Dict[str, Candidate] = {}
+        self.watching: dict[str, _Watch] = {}
+        self.resolutions: list[dict[str, Any]] = []
+        self.candidates: dict[str, Candidate] = {}
         if path is not None and path.exists():
             d = json.loads(path.read_text(encoding="utf-8"))
             self.resolutions = d.get("resolutions", [])
             self.candidates = {c["id"]: Candidate(**c) for c in d.get("candidates", [])}
 
     # ---------------------------------------------------------------- 1-2. watch what a person does
-    def watch(self, cluster, incident: str, signature: str, subject: str, targets: Sequence[Tuple[str, str, str]],
-              context: Dict[str, Any]) -> None:
+    def watch(self, cluster, incident: str, signature: str, subject: str, targets: Sequence[tuple[str, str, str]],
+              context: dict[str, Any]) -> None:
         targets = [t for t in dict.fromkeys(targets) if t[0] in ALLOWED_KINDS]
         if not targets or incident in self.watching:
             return
         before = {"/".join(t): cluster.get(*t) for t in targets}
         self.watching[incident] = _Watch(incident, signature, subject, list(targets), before, copy.deepcopy(context))
 
-    def observe(self, cluster, active_subjects: Sequence[str], now: Optional[float] = None) -> List[Dict[str, Any]]:
+    def observe(self, cluster, active_subjects: Sequence[str], now: float | None = None) -> list[dict[str, Any]]:
         """Call every tick with the subjects that still have alarms. Returns the resolutions found this tick."""
         now = time.time() if now is None else now
         found = []
@@ -328,7 +328,7 @@ class FixLearner:
         return found
 
     # ---------------------------------------------------------------- 3-4. propose
-    def _learn(self, res: Dict[str, Any]) -> None:
+    def _learn(self, res: dict[str, Any]) -> None:
         same = [r for r in self.resolutions if r["signature"] == res["signature"] and r["kind"] == res["kind"]
                 and r.get("rules") and r["incident"] != res["incident"]]
         for other in reversed(same):
@@ -348,12 +348,12 @@ class FixLearner:
                 c.support = sorted(set(c.support) | set(support))
             return
 
-    def candidate_for(self, signature: str, kind: Optional[str] = None) -> Optional[Candidate]:
+    def candidate_for(self, signature: str, kind: str | None = None) -> Candidate | None:
         ok = [c for c in self.candidates.values() if c.signature == signature and c.stage != "rejected"
               and len(c.support) >= self.need_support and (kind is None or c.kind == kind)]
         return max(ok, key=lambda c: (c.stage == "promoted", len(c.verified), len(c.support)), default=None)
 
-    def get(self, remedy: str) -> Optional[Candidate]:
+    def get(self, remedy: str) -> Candidate | None:
         return self.candidates.get(remedy[len(PREFIX):]) if remedy.startswith(PREFIX) else None
 
     # ---------------------------------------------------------------- 5-6. gates and promotion
@@ -389,7 +389,7 @@ class FixLearner:
                        encoding="utf-8")
         tmp.replace(self.path)
 
-    def report(self) -> List[Dict[str, Any]]:
+    def report(self) -> list[dict[str, Any]]:
         return [{"remedy": c.remedy, "stage": c.stage, "what": describe(c), "signature": c.signature,
                  "people_fixed": len(c.support), "verified": len(c.verified), "failed": len(c.failed)}
                 for c in self.candidates.values()]

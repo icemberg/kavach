@@ -216,8 +216,9 @@ def test_the_handshake_detector_reports_its_latest_latency_per_server():
 
     d = ConnectionHealthDetector(repo=None, learn_polls=2, min_rtt_samples=1)
     d._rtt[("10.0.0.9", 80)].extend([2.0, 2.0, 2.0])
-    from kavach.detectors.connection import HandshakeBatch
     from types import SimpleNamespace
+
+    from kavach.detectors.connection import HandshakeBatch
     d._detect(HandshakeBatch([SimpleNamespace(src="10.0.0.1", dst="10.0.0.9", dport=80, syn=3, synack=3, rst=0, rtt_ms=[300.0, 310.0, 320.0])]))
     assert d.latency_now() == {"10.0.0.9": (310.0, 2.0)}
 
@@ -232,7 +233,7 @@ def test_node_paths_tell_a_slow_node_from_a_slow_pod():
                "10.3.0.1": fast, "10.3.0.2": fast}
     assert node_paths(servers, {}, ip_node)["problems"][0].startswith("node n2: 2 of its 2 servers are slow")
     # sending side: from n1 every server is slow, from n3 the same servers are fast
-    usual = {ip: (2.0, 2.0) for ip in ip_node}
+    usual = dict.fromkeys(ip_node, (2.0, 2.0))
     pairs = {("10.1.0.1", "10.2.0.1"): 300.0, ("10.1.0.1", "10.3.0.2"): 310.0,
              ("10.3.0.1", "10.2.0.1"): 2.1, ("10.3.0.1", "10.3.0.2"): 1.9}
     assert node_paths(usual, pairs, ip_node)["problems"][0].startswith("node n1: its connections are slow to servers on 2 nodes")

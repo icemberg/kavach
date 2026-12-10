@@ -11,12 +11,15 @@ Every failure is raised as HttpSourceError, so a caller can let the controller r
 from __future__ import annotations
 
 import json
+import logging
 import socket
 import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Mapping
+
+log = logging.getLogger(__name__)
 
 
 class HttpSourceError(RuntimeError):
@@ -28,15 +31,15 @@ class HttpSourceError(RuntimeError):
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D401 - urllib hook
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None  # urllib then raises HTTPError for the 3xx
 
 
 class JsonHttpClient:
-    def __init__(self, base_url: str, timeout: float = 10.0, bearer_token: Optional[str] = None,
-                 bearer_token_file: Optional[str] = None, ca_file: Optional[str] = None,
-                 insecure_skip_verify: bool = False, headers: Optional[Mapping[str, str]] = None,
-                 max_bytes: int = 32 * 2**20, proxies: Optional[Dict[str, str]] = None):
+    def __init__(self, base_url: str, timeout: float = 10.0, bearer_token: str | None = None,
+                 bearer_token_file: str | None = None, ca_file: str | None = None,
+                 insecure_skip_verify: bool = False, headers: Mapping[str, str] | None = None,
+                 max_bytes: int = 32 * 2**20, proxies: dict[str, str] | None = None):
         parsed = urllib.parse.urlparse(base_url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise ValueError(f"base URL must be http(s)://host[:port][/prefix], got {base_url!r}")
@@ -54,23 +57,23 @@ class JsonHttpClient:
             handlers.append(urllib.request.HTTPSHandler(context=ctx))
         self._opener = urllib.request.build_opener(*handlers)
 
-    def _token(self) -> Optional[str]:
+    def _token(self) -> str | None:
         if self.bearer_token_file:
             with open(self.bearer_token_file, encoding="utf-8") as f:
                 return f.read().strip()
         return self.bearer_token
 
-    def get(self, path: str, params: Mapping[str, Any]) -> Dict[str, Any]:
+    def get(self, path: str, params: Mapping[str, Any]) -> dict[str, Any]:
         url = f"{self.base_url}{path}?{urllib.parse.urlencode(params)}"
-        return self._send(urllib.request.Request(url, method="GET"))
+        return self._send(urllib.request.Request(url, method="GET"))  # noqa: S310  (scheme checked in __init__)
 
-    def post_form(self, path: str, params: Mapping[str, Any]) -> Dict[str, Any]:
+    def post_form(self, path: str, params: Mapping[str, Any]) -> dict[str, Any]:
         body = urllib.parse.urlencode(params).encode()
-        req = urllib.request.Request(f"{self.base_url}{path}", data=body, method="POST")
+        req = urllib.request.Request(f"{self.base_url}{path}", data=body, method="POST")  # noqa: S310  (scheme checked in __init__)
         req.add_header("Content-Type", "application/x-www-form-urlencoded")
         return self._send(req)
 
-    def _send(self, req: urllib.request.Request) -> Dict[str, Any]:
+    def _send(self, req: urllib.request.Request) -> dict[str, Any]:
         req.add_header("Accept", "application/json")
         for k, v in self.headers.items():
             req.add_header(k, v)
@@ -86,8 +89,8 @@ class JsonHttpClient:
             try:
                 body = json.loads(e.read(65536) or b"{}")
                 detail = str(body.get("error") or body.get("message") or "")[:200]
-            except Exception:  # noqa: BLE001 - a non-JSON error page: the status is enough
-                pass
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
             raise HttpSourceError(f"{where}: HTTP {e.code} {detail}".strip(), e.code) from None
         except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as e:
             reason = getattr(e, "reason", e)

@@ -14,9 +14,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from kavach.adapters.kubernetes import KubernetesCluster  # noqa: E402
-from kavach.domain.models import RemedyPlan, Subject, SubjectKind  # noqa: E402
-from kavach.remedies.catalog import QUARANTINE_LABEL, RemedyCatalog  # noqa: E402
+from kavach.adapters.kubernetes import KubernetesCluster
+from kavach.domain.models import RemedyPlan, Subject, SubjectKind
+from kavach.remedies.catalog import QUARANTINE_LABEL, RemedyCatalog
 
 
 def sh(*args: str) -> str:

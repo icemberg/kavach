@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from conftest import normal_traffic
+
 from kavach.adapters.local_ai import KeywordSie
-from kavach.domain.models import RemedyPlan, Subject, SubjectKind
+from kavach.domain.models import RemedyPlan, Risk, Subject, SubjectKind
+from kavach.ports import PodInfo
 from kavach.remedies.catalog import RemedyCatalog
 from kavach.safety import netpol
 from kavach.safety.autonomy import ApprovalPolicy
@@ -12,10 +15,6 @@ from kavach.safety.guards import (
     GuardContext,
     ProtectedNamespaceGuard,
 )
-from kavach.domain.models import Risk
-from kavach.ports import PodInfo
-
-from conftest import normal_traffic
 
 CAT = RemedyCatalog.default()
 POD = Subject(SubjectKind.POD, "batch-1", "shop")

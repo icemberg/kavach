@@ -26,7 +26,7 @@ import os
 import platform
 import threading
 import time
-from typing import Any, Dict, Iterable, Iterator, Mapping, Optional, Tuple
+from typing import Any, Iterable, Iterator, Mapping
 
 log = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ except ImportError:  # pragma: no cover - depends on the environment
 PREFIX = "kavach_"
 
 # name (without prefix) -> (type, labels, help). Counters are exposed with a _total suffix.
-METRICS: Dict[str, Tuple[str, Tuple[str, ...], str]] = {
+METRICS: dict[str, tuple[str, tuple[str, ...], str]] = {
     "ticks": ("counter", (), "Control-loop ticks run."),
     "tick_duration_seconds": ("histogram", (), "Duration of one control-loop tick."),
     "signals": ("counter", ("detector",), "Anomalous signals, by detector."),
@@ -81,7 +81,7 @@ def _label(value: Any) -> str:
     return (text or "unknown")[:MAX_LABEL_LEN]
 
 
-def _closed(value: Any, allowed: Tuple[str, ...]) -> str:
+def _closed(value: Any, allowed: tuple[str, ...]) -> str:
     text = str(value)
     return text if text in allowed else "other"
 
@@ -95,7 +95,7 @@ class _NoopSpan:
     def set_attributes(self, attributes: Mapping[str, Any]) -> None:
         pass
 
-    def add_event(self, name: str, attributes: Optional[Mapping[str, Any]] = None) -> None:
+    def add_event(self, name: str, attributes: Mapping[str, Any] | None = None) -> None:
         pass
 
     def record_exception(self, exception: BaseException) -> None:
@@ -121,8 +121,8 @@ class Telemetry:
     """Metrics and traces of one process. Built off by default: Telemetry() costs nothing."""
 
     def __init__(self, *, metrics: bool = False, tracing: bool = False, service_name: str = "kavach",
-                 tracing_endpoint: Optional[str] = None, span_exporter=None, registry=None):
-        self._m: Optional[Dict[str, Any]] = None
+                 tracing_endpoint: str | None = None, span_exporter=None, registry=None):
+        self._m: dict[str, Any] | None = None
         self.registry = None
         self._tracer = None
         self._provider = None
@@ -141,8 +141,8 @@ class Telemetry:
 
     # ------------------------------------------------------------ set-up
     @staticmethod
-    def _build_metrics(registry) -> Dict[str, Any]:
-        m: Dict[str, Any] = {}
+    def _build_metrics(registry) -> dict[str, Any]:
+        m: dict[str, Any] = {}
         for name, (kind, labels, doc) in METRICS.items():
             full = PREFIX + name
             if kind == "counter":
@@ -158,7 +158,7 @@ class Telemetry:
         return m
 
     @staticmethod
-    def _build_tracer(service_name: str, endpoint: Optional[str], exporter):
+    def _build_tracer(service_name: str, endpoint: str | None, exporter):
         """Own provider, not the global one: set_tracer_provider can be called only once per process."""
         provider = _TracerProvider(resource=_Resource.create({"service.name": service_name,
                                                               "service.version": VERSION}))
@@ -180,7 +180,7 @@ class Telemetry:
     def tracing_enabled(self) -> bool:
         return self._tracer is not None
 
-    def start_metrics_server(self, port: int, addr: str = "0.0.0.0"):
+    def start_metrics_server(self, port: int, addr: str = "0.0.0.0"):  # noqa: S104  (Prometheus scrapes the pod IP)
         """Serve /metrics on addr:port in a daemon thread. Port 0 picks a free port (server.server_port).
         Returns the server, or None when metrics are off."""
         if self._m is None:
@@ -214,7 +214,7 @@ class Telemetry:
         try:
             cm = self._tracer.start_as_current_span(name, attributes={k: _attr(v) for k, v in attrs.items()})
             span = cm.__enter__()
-        except Exception:  # noqa: BLE001 - tracing must never stop the loop
+        except Exception:
             log.debug("span %s not started", name, exc_info=True)
             yield _NOOP_SPAN
             return
@@ -233,7 +233,7 @@ class Telemetry:
         try:
             metric = self._m[name]
             (metric.labels(*labels) if labels else metric).inc(n)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.debug("metric %s not counted", name, exc_info=True)
 
     def _set(self, name: str, value: float) -> None:
@@ -241,7 +241,7 @@ class Telemetry:
             return
         try:
             self._m[name].set(value)
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.debug("metric %s not set", name, exc_info=True)
 
     @contextlib.contextmanager
@@ -257,14 +257,14 @@ class Telemetry:
             if self._m is not None:
                 try:
                     self._m["tick_duration_seconds"].observe(time.perf_counter() - started)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     log.debug("tick duration not observed", exc_info=True)
 
     def signals(self, signals: Iterable[Any]) -> None:
         """Count the anomalous signals of one tick by detector (objects with .detector and .is_anomaly)."""
         if self._m is None:
             return
-        counts: Dict[str, int] = {}
+        counts: dict[str, int] = {}
         for s in signals:
             if getattr(s, "is_anomaly", False):
                 det = _label(getattr(s, "detector", ""))
@@ -321,7 +321,7 @@ class Telemetry:
         try:
             self._m["build"].info({"version": VERSION, "python": platform.python_version(),
                                    **{k: _label(v) for k, v in info.items()}})
-        except Exception:  # noqa: BLE001
+        except Exception:
             log.debug("build info not set", exc_info=True)
 
 
@@ -343,7 +343,7 @@ def use(t: Telemetry) -> Telemetry:
 
 
 def configure(*, metrics: bool = False, tracing: bool = False, service_name: str = "kavach",
-              tracing_endpoint: Optional[str] = None, span_exporter=None) -> Telemetry:
+              tracing_endpoint: str | None = None, span_exporter=None) -> Telemetry:
     """Replace the process-wide telemetry. The old one is shut down."""
     previous = use(Telemetry(metrics=metrics, tracing=tracing, service_name=service_name,
                              tracing_endpoint=tracing_endpoint, span_exporter=span_exporter))
@@ -351,7 +351,7 @@ def configure(*, metrics: bool = False, tracing: bool = False, service_name: str
     return _current
 
 
-def configure_from_env(env: Optional[Mapping[str, str]] = None, metrics_port: Optional[int] = None) -> Telemetry:
+def configure_from_env(env: Mapping[str, str] | None = None, metrics_port: int | None = None) -> Telemetry:
     """Start-up wiring. Metrics are on when a port is given (argument or KAVACH_METRICS_PORT, 0 = off);
     the /metrics server listens on KAVACH_METRICS_ADDR (default 0.0.0.0). Tracing is on when
     OTEL_EXPORTER_OTLP_ENDPOINT (or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT) is set and OTEL_SDK_DISABLED is not
@@ -368,13 +368,13 @@ def configure_from_env(env: Optional[Mapping[str, str]] = None, metrics_port: Op
                   tracing_endpoint=None)
     if metrics_port > 0:
         try:
-            t.start_metrics_server(metrics_port, env.get("KAVACH_METRICS_ADDR") or "0.0.0.0")
+            t.start_metrics_server(metrics_port, env.get("KAVACH_METRICS_ADDR") or "0.0.0.0")  # noqa: S104  (in a pod; set 127.0.0.1 outside)
         except OSError as e:  # port taken: run without the endpoint rather than not at all
             log.warning("metrics server not started on port %s: %s", metrics_port, e)
     return t
 
 
-def start_metrics_server(port: int, addr: str = "0.0.0.0"):
+def start_metrics_server(port: int, addr: str = "0.0.0.0"):  # noqa: S104  (Prometheus scrapes the pod IP)
     return _current.start_metrics_server(port, addr)
 
 

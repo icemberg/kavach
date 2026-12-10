@@ -36,7 +36,7 @@ class FakeLoki:
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
-            def do_GET(self):  # noqa: N802
+            def do_GET(self):
                 url = urllib.parse.urlparse(self.path)
                 q = dict(urllib.parse.parse_qsl(url.query))
                 outer.requests.append({"path": url.path, "params": q, "headers": {k.lower(): v for k, v in self.headers.items()}})
@@ -123,7 +123,7 @@ def test_windows_follow_each_other_without_overlap(loki):
 
 
 def test_truncated_error_lines_are_counted_exactly_in_loki(loki):
-    many = {("shop", "web-7d9f8b6c4d-abcde"): ["ERROR boom %d" % i for i in range(30)] + ["FATAL out"] * 4}
+    many = {("shop", "web-7d9f8b6c4d-abcde"): [f"ERROR boom {i}" for i in range(30)] + ["FATAL out"] * 4}
     srv = loki(many)
     src = LokiLogSource(["shop"], srv.url, max_lines=10)
     (s,) = src.poll()

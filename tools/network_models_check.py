@@ -20,10 +20,9 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from kavach.detectors import features as F  # noqa: E402
-from kavach.detectors.base import FlowBatch  # noqa: E402
-from kavach.detectors.network import FlowAnnDetector, FlowRandomForestDetector, TrafficGraphDetector  # noqa: E402
-from kavach.detectors.repository import ModelRepository  # noqa: E402
+from kavach.detectors import features as F
+from kavach.detectors.network import FlowAnnDetector, FlowRandomForestDetector, TrafficGraphDetector
+from kavach.detectors.repository import ModelRepository
 
 DATA = ROOT / "legacy" / "prototype" / "datasets"
 C = F.FLOW_COLUMNS
@@ -69,11 +68,11 @@ def live(args) -> None:
     for name, det, s in (("flow_ann", ann, ann_scores(ann, df)), ("flow_random_forest", rf, rf_scores(rf, df))):
         out[name] = {"threshold": round(float(det._threshold), 4), "score min/median/max":
                      [round(float(x), 4) for x in (s.min(), np.median(s), s.max())],
-                     "distinct scores": int(len(np.unique(np.round(s, 6)))),
+                     "distinct scores": len(np.unique(np.round(s, 6))),
                      "share flagged": round(float((s > det._threshold).mean()), 4)}
     frame = F.flows_to_frame(flows)
     p, _ = gnn_scores(gnn, frame)
-    out["traffic_gnn_lstm"] = {"windows": int(len(p)), "threshold": round(float(gnn._threshold), 4),
+    out["traffic_gnn_lstm"] = {"windows": len(p), "threshold": round(float(gnn._threshold), 4),
                                "scores": [round(float(x), 4) for x in p]}
     print(json.dumps(out, indent=1))
     (ROOT / "runs" / "network_models_live_check.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
@@ -110,7 +109,7 @@ def offline(args) -> None:
         raw = load(f, a, b)
         sample = raw.sample(n=min(300_000, len(raw)), random_state=42)
         real = F.flow_features(sample)
-        hub = F.flow_features(sample.assign(**{c: 0 for c in HUBBLE_ZERO}))
+        hub = F.flow_features(sample.assign(**dict.fromkeys(HUBBLE_ZERO, 0)))
         y, y_hub = F.flow_labels(real), F.flow_labels(hub)  # zeroing makes more rows duplicates (dropped)
         r = {"flows": len(real), "malicious": int(y.sum()), "flows as Hubble sees them": len(hub)}
         for name, fn, det in (("flow_ann", ann_scores, ann), ("flow_random_forest", rf_scores, rf)):
@@ -118,13 +117,13 @@ def offline(args) -> None:
             r[name] = {"AUC with real inputs": auc(y, s_real), "AUC as Hubble sees it (bytes, duration = 0)": auc(y_hub, s_hub),
                        "flagged share real / Hubble": [round(float((s_real > det._threshold).mean()), 4),
                                                       round(float((s_hub > det._threshold).mean()), 4)],
-                       "distinct scores real / Hubble": [int(len(np.unique(np.round(s_real, 6)))),
-                                                        int(len(np.unique(np.round(s_hub, 6))))]}
+                       "distinct scores real / Hubble": [len(np.unique(np.round(s_real, 6))),
+                                                        len(np.unique(np.round(s_hub, 6)))]}
         g_real, gy = gnn_scores(gnn, raw)
         g_hub, _ = gnn_scores(gnn, raw.assign(**{C["bytes"]: 0}))
         r["traffic_gnn_lstm (per minute)"] = {"AUC with real inputs": auc(gy, g_real),
                                               "AUC as Hubble sees it (bytes = 0)": auc(gy, g_hub),
-                                              "minutes": int(len(gy)), "attack minutes": int(gy.sum())}
+                                              "minutes": len(gy), "attack minutes": int(gy.sum())}
         out[cap] = r
         print(cap, json.dumps(r, indent=1), flush=True)
     est = rf._pipe.steps[-1][1] if hasattr(rf._pipe, "steps") else rf._pipe

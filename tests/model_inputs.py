@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import List, Optional
 
 import numpy as np
 import pandas as pd
@@ -20,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 T0 = 1_700_000_000.0
 
 
-def datasets_dir() -> Optional[Path]:
+def datasets_dir() -> Path | None:
     for d in (os.environ.get("KAVACH_LEGACY_DATASETS"), ROOT / "legacy" / "prototype" / "datasets"):
         if d and (Path(d) / "elastic_february2022_data.csv").exists():
             return Path(d)
@@ -31,9 +30,9 @@ def _flow(src, dst, dport, ts, proto="tcp", nbytes=600.0, sport=40000, duration=
     return FlowRecord(f"{src}-{dst}-{dport}-{sport}-{ts}", src, dst, sport, dport, proto, nbytes, duration, ts, packets)
 
 
-def scenario_flows(minutes: int = 6) -> List[FlowRecord]:
+def scenario_flows(minutes: int = 6) -> list[FlowRecord]:
     """Shop traffic every 20 s for `minutes`, then attacks in the last two minutes."""
-    out: List[FlowRecord] = []
+    out: list[FlowRecord] = []
     for m in range(minutes):
         for s in (0, 20, 40):
             ts = T0 + 60 * m + s
@@ -49,7 +48,7 @@ def scenario_flows(minutes: int = 6) -> List[FlowRecord]:
     return out
 
 
-def scenario_pods() -> List[PodSample]:
+def scenario_pods() -> list[PodSample]:
     rows = [("cart-0", "Running", 0, 1, 0.05, 120.0), ("cart-1", "Running", 6, 1, 0.04, 110.0),
             ("leaky-0", "Running", 9, 2, 0.9, 2100.0), ("crash-0", "CrashLoopBackOff", 7, 1, 0.0, 0.0),
             ("oom-0", "OOMKilled", 4, 1, 1.4, 2190.0), ("new-0", "Pending", 0, 3, 0.0, 0.0),
@@ -58,7 +57,7 @@ def scenario_pods() -> List[PodSample]:
             for n, st, r, c, cpu, mem in rows]
 
 
-def scenario_resources() -> List[ResourceSample]:
+def scenario_resources() -> list[ResourceSample]:
     out = []
     for k in range(6):
         ts = T0 + 15 * k
@@ -73,8 +72,12 @@ def run_scenario_detectors(repo) -> dict:
     import dataclasses
 
     from kavach.detectors.base import FlowBatch, PodBatch, ResourceBatch
-    from kavach.detectors.network import (FlowAnnDetector, FlowIsolationForestDetector, FlowRandomForestDetector,
-                                          TrafficGraphDetector)
+    from kavach.detectors.network import (
+        FlowAnnDetector,
+        FlowIsolationForestDetector,
+        FlowRandomForestDetector,
+        TrafficGraphDetector,
+    )
     from kavach.detectors.workload import PodFailureDetector, ResourceAnomalyDetector
 
     flows, pods, res = scenario_flows(), scenario_pods(), scenario_resources()
@@ -101,7 +104,7 @@ def _log_uniform(rng, hi: float, n: int) -> np.ndarray:
 def random_flow_features(rng: np.random.Generator, n: int) -> pd.DataFrame:
     """Raw flow features (F.FLOW_FEATURES) as the feature pipeline makes them: IPv4 and IPv6 integers, ports,
     protocol code -1/0/1, bytes up to 10 GB, durations up to 1e15 ns, a few legacy "missing" (-2) values."""
-    ip = lambda: np.where(rng.random(n) < 0.8, rng.uniform(0, 2.0**32, n), rng.uniform(0, 2.0**128, n))  # noqa: E731
+    ip = lambda: np.where(rng.random(n) < 0.8, rng.uniform(0, 2.0**32, n), rng.uniform(0, 2.0**128, n))
     nbytes, dur = _log_uniform(rng, 1e10, n), _log_uniform(rng, 1e15, n)
     df = pd.DataFrame({
         "source_ip_numeric": ip(),
@@ -133,7 +136,7 @@ def random_resource_features(rng: np.random.Generator, n: int) -> pd.DataFrame:
     cpu_lim, mem_lim = rng.uniform(0.5, 4.5, n), rng.uniform(256, 8400, n)
     cpu_req, mem_req = cpu_lim * rng.uniform(0.1, 1, n), mem_lim * rng.uniform(0.1, 1, n)
     cpu, mem = cpu_lim * rng.uniform(0, 1.3, n), mem_lim * rng.uniform(0, 1.2, n)
-    hist = lambda v, s: v * rng.uniform(1 - s, 1 + s, n)  # noqa: E731
+    hist = lambda v, s: v * rng.uniform(1 - s, 1 + s, n)
     d = {"cpu_usage": cpu, "memory_usage": mem, "cpu_utilization": cpu / cpu_lim, "memory_utilization": mem / mem_lim,
          "cpu_request_diff": cpu - cpu_req, "memory_request_diff": mem - mem_req,
          "restart_count": rng.integers(0, 10, n).astype(float), "cpu_limit": cpu_lim, "memory_limit": mem_lim,
@@ -164,12 +167,12 @@ def empty_graph():
 
 
 # ------------------------------------------------------------------------ real rows
-def real_flow_frame(nrows: int = 20000) -> Optional[pd.DataFrame]:
+def real_flow_frame(nrows: int = 20000) -> pd.DataFrame | None:
     d = datasets_dir()
     return None if d is None else pd.read_csv(d / "elastic_february2022_data.csv", nrows=nrows, low_memory=False)
 
 
-def real_pod_features(nrows: int = 20000) -> Optional[np.ndarray]:
+def real_pod_features(nrows: int = 20000) -> np.ndarray | None:
     d = datasets_dir()
     if d is None or not (d / "k8s_raw_dataset.csv").exists():
         return None

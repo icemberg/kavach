@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import statistics
 from collections import defaultdict, deque
-from typing import Deque, Dict, List, Set, Tuple
 
 from kavach.detectors.base import Detector, PacketBatch
 from kavach.domain.models import Domain, PacketSample, Signal, Subject, SubjectKind
@@ -38,13 +37,13 @@ class PacketRateDetector(Detector):
         # A pod without a learned rate is learned first; it alarms only far above the floor (a busy new
         # server must not be flagged, and must not stay flagged because it was never learned).
         self.new_pod_floor = floor_pps * new_pod_factor
-        self._last: Dict[str, PacketSample] = {}
-        self._hist: Dict[str, Deque[float]] = defaultdict(lambda: deque(maxlen=60))
+        self._last: dict[str, PacketSample] = {}
+        self._hist: dict[str, deque[float]] = defaultdict(lambda: deque(maxlen=60))
 
     def _load(self) -> None:
         pass
 
-    def _rates(self, batch: PacketBatch) -> Dict[str, Tuple[float, float, PacketSample]]:
+    def _rates(self, batch: PacketBatch) -> dict[str, tuple[float, float, PacketSample]]:
         rates = {}
         for smp in batch.samples:
             prev = self._last.get(smp.ip)
@@ -58,8 +57,8 @@ class PacketRateDetector(Detector):
             rates[smp.ip] = (ds / dt, dr / dt, smp)
         return rates
 
-    def _detect(self, batch: PacketBatch) -> List[Signal]:
-        surging: Dict[str, Tuple[float, float, PacketSample, float, float]] = {}
+    def _detect(self, batch: PacketBatch) -> list[Signal]:
+        surging: dict[str, tuple[float, float, PacketSample, float, float]] = {}
         for ip, (rs, rr, smp) in self._rates(batch).items():
             hist = self._hist[ip]
             peak = max(rs, rr)
@@ -78,15 +77,15 @@ class PacketRateDetector(Detector):
                 hist.append(peak)  # learn only from normal polls
         if not surging:
             return []
-        started: Dict[str, Set[Tuple[str, str]]] = defaultdict(set)
-        into: Dict[str, Set[str]] = defaultdict(set)
+        started: dict[str, set[tuple[str, str]]] = defaultdict(set)
+        into: dict[str, set[str]] = defaultdict(set)
         for src, dst, proto in batch.initiators:
             started[src].add((dst, proto))
             into[dst].add(src)
 
-        out: List[Signal] = []
-        attackers: Set[str] = set()
-        answered: Set[str] = set()  # pods that only answer an attacker in the cluster
+        out: list[Signal] = []
+        attackers: set[str] = set()
+        answered: set[str] = set()  # pods that only answer an attacker in the cluster
         for ip, (rs, rr, smp, usual, limit) in surging.items():
             # The sender of a flood sends at flood rate itself: an attacked pod that only answers (echo
             # replies are not flows it starts; ICMP errors are, but the kernel rate-limits them) is no attacker.

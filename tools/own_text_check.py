@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
-from kavach.domain.models import Domain, Subject, SubjectKind  # noqa: E402
+from kavach.domain.models import Domain, Subject, SubjectKind
 
 N = Domain.NETWORK
 IP, POD, WL, NODE = SubjectKind.IP, SubjectKind.POD, SubjectKind.WORKLOAD, SubjectKind.NODE
@@ -91,13 +91,14 @@ def _cluster():
 
 def collect() -> list:
     """-> [{"case", "kind", "text"}]: every text Kavach wrote or screened, for every case."""
+    from conftest import normal_traffic
+
     from kavach.adapters.memory import MemoryAuditLog, StaticApproval
     from kavach.bootstrap import Settings, build_controller
     from kavach.controller import Sources
     from kavach.detectors.base import Detector, DetectorRegistry, FlowBatch
     from kavach.domain.models import Signal
     from kavach.ports import FlowSource
-    from conftest import normal_traffic
 
     class Flows(FlowSource):
         def poll(self):
@@ -189,7 +190,7 @@ def main() -> int:
         import train_injection_r4 as tr
 
         client = tr.sie()
-        embed = lambda ts: client.encode_many(ts)  # noqa: E731
+        embed = client.encode_many
     texts = collect()
     scr = InjectionScreen.load(Path(a.models), embed=embed)
     rows = []

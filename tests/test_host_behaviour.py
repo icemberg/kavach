@@ -53,10 +53,10 @@ def test_trained_on_normal_traffic_only_it_flags_a_workload_that_starts_probing(
     test = [r for r in rows if r["window"] >= 60]
     model = hb.HostBehaviourModel(budget=0.01).fit(train)
     scores = model.score(test)
-    probe = [s for r, s in zip(test, scores) if r["window"] == 80 and r["src"] == "shop/cart"][0]
+    probe = next(s for r, s in zip(test, scores) if r["window"] == 80 and r["src"] == "shop/cart")
     normal = [s for r, s in zip(test, scores) if not (r["window"] == 80 and r["src"] == "shop/cart")]
     assert probe >= model.threshold and probe > max(normal)
-    why = model.explain([r for r in test if r["window"] == 80 and r["src"] == "shop/cart"][0])
+    why = model.explain(next(r for r in test if r["window"] == 80 and r["src"] == "shop/cart"))
     assert any(w.startswith("new_ports=") for w in why) and any(w.startswith("resets=") for w in why)
     # normal minutes after training stay mostly below the threshold (the budget is 1 %)
     assert np.mean(np.array(normal) >= model.threshold) <= 0.1

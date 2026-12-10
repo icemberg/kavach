@@ -1,7 +1,7 @@
 """End-to-end loop with fake detectors and the in-memory cluster."""
 from __future__ import annotations
 
-from typing import List
+from conftest import flow, normal_traffic
 
 from kavach.adapters.memory import MemoryAuditLog, StaticApproval
 from kavach.bootstrap import Settings, build_controller
@@ -10,13 +10,11 @@ from kavach.detectors.base import Detector, DetectorRegistry, FlowBatch
 from kavach.domain.models import Domain, Incident, Signal, Subject, SubjectKind
 from kavach.ports import FlowSource
 
-from conftest import flow, normal_traffic
-
 ATTACKER = "10.0.0.66"  # batch-1, compromised
 
 
 class ScriptedFlows(FlowSource):
-    def __init__(self, ticks: List[list]):
+    def __init__(self, ticks: list[list]):
         self.ticks = list(ticks)
 
     def poll(self):
@@ -77,7 +75,7 @@ def test_port_scan_from_compromised_pod_is_isolated_and_verified(cluster):
     assert r1.executed, stages(audit)
     assert approval.asked, "isolate_pod is HIGH risk and must ask a human"
     assert cluster.get("NetworkPolicy", "kavach-quarantine", "shop") is not None
-    imm = [e for e in audit.entries() if e["stage"] == "verify_immediate"][0]
+    imm = next(e for e in audit.entries() if e["stage"] == "verify_immediate")
     assert imm["passed"] and imm["checks"]["attack_flows_denied"]
     c.tick()
     r3 = c.tick()
@@ -237,9 +235,9 @@ def test_incident_memory_refuses_to_repeat_a_fix_that_failed_for_the_same_kind_o
 
 
 def test_memory_summary_has_no_pod_names_so_the_sie_cache_works():
-    from kavach.incident_memory import summarize
-    from kavach.correlation import Diagnoser
     from kavach.adapters.local_ai import KeywordSie
+    from kavach.correlation import Diagnoser
+    from kavach.incident_memory import summarize
 
     def inc(pod):
         s = Subject(SubjectKind.POD, pod, "shop")
@@ -477,7 +475,7 @@ def test_syn_flood_alone_from_a_pod_is_isolated_after_a_person_approves(cluster)
     ticks = [normal_traffic() + scan(1_700_000_010), normal_traffic(1_700_000_020), normal_traffic(1_700_000_030)]
     c, audit, approval = build(cluster, ticks, detectors=[FakeDetector("tcp_handshake", "SynFlood")])
     r1 = c.tick()
-    diag = [e for e in audit.entries() if e["stage"] == "incident"][0]["diagnosis"]
+    diag = next(e for e in audit.entries() if e["stage"] == "incident")["diagnosis"]
     assert diag["category"] == "network_attack" and diag["attack_type"] == "SynFlood"
     assert r1.executed and approval.asked, stages(audit)
     assert cluster.get("NetworkPolicy", "kavach-quarantine", "shop") is not None

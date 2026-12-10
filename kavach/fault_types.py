@@ -7,9 +7,9 @@ A report that names one of these types can be routed and counted (eval §36).
 """
 from __future__ import annotations
 
-from typing import Dict, Iterable, List, Optional
+from typing import Iterable
 
-GROUPS: Dict[str, Dict[str, str]] = {
+GROUPS: dict[str, dict[str, str]] = {
     "admission (refused)": {
         "namespace_cpu_quota_exceeded": "CPU quota full", "namespace_memory_quota_exceeded": "memory quota full",
         "namespace_pod_quota_exceeded": "pod-count quota full", "namespace_service_quota_exceeded": "Service quota full",
@@ -57,14 +57,14 @@ GROUPS: Dict[str, Dict[str, str]] = {
     },
 }
 
-ALL: Dict[str, str] = {k: v for g in GROUPS.values() for k, v in g.items()}
+ALL: dict[str, str] = {k: v for g in GROUPS.values() for k, v in g.items()}
 
 
-def prompt(names: Optional[Iterable[str]] = None) -> str:
+def prompt(names: Iterable[str] | None = None) -> str:
     """The taxonomy as compact text for the system prompt (only the given names, if any; unknown names are listed
     without a meaning)."""
     keep = set(names) if names is not None else set(ALL)
-    lines: List[str] = []
+    lines: list[str] = []
     for group, items in GROUPS.items():
         part = [f"{k}={v}" for k, v in items.items() if k in keep]
         if part:

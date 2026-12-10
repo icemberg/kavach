@@ -79,7 +79,7 @@ class FakeRelay(observer_pb2_grpc.ObserverServicer):
         self.server.start()
         self.address = f"127.0.0.1:{self.port}"
 
-    def GetFlows(self, request, context):  # noqa: N802 - gRPC method name
+    def GetFlows(self, request, context):
         self.requests.append(request)
         responses, then = self.script(request, len(self.requests))
         for r in responses:
@@ -150,7 +150,7 @@ def test_relay_and_exec_sources_give_the_same_records(monkeypatch, relay):
         got = src.poll()
     finally:
         src.close()
-    key = lambda f: f.flow_id  # noqa: E731
+    key = lambda f: f.flow_id
     assert sorted(got, key=key) == sorted(expected, key=key)
     assert len(got) == 5  # 3 tcp tuples + udp + icmp; replies, drops, SCTP, ICMPv6, AUDIT left out
     assert src.last_dropped == expected_src.last_dropped and sum(src.last_dropped.values()) == 2

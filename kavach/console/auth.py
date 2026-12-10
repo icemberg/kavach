@@ -29,7 +29,6 @@ import time
 from dataclasses import asdict, dataclass
 from enum import IntEnum
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 ITERATIONS = 260_000
 MIN_PASSWORD = 10
@@ -43,7 +42,7 @@ class Role(IntEnum):
     ADMIN = 4
 
     @classmethod
-    def parse(cls, text: str) -> "Role":
+    def parse(cls, text: str) -> Role:
         try:
             return cls[str(text).strip().upper()]
         except KeyError:
@@ -72,7 +71,7 @@ class User:
     def level(self) -> Role:
         return Role.parse(self.role)
 
-    def public(self) -> Dict[str, object]:
+    def public(self) -> dict[str, object]:
         return {"name": self.name, "role": self.role, "created": self.created, "disabled": self.disabled}
 
 
@@ -95,13 +94,13 @@ class UserStore:
         self._lock = threading.Lock()
         self._dummy_salt = secrets.token_bytes(16)
 
-    def _load(self) -> Dict[str, User]:
+    def _load(self) -> dict[str, User]:
         if not self.path.exists():
             return {}
         raw = json.loads(self.path.read_text(encoding="utf-8"))
         return {u["name"]: User(**u) for u in raw.get("users", [])}
 
-    def _save(self, users: Dict[str, User]) -> None:
+    def _save(self, users: dict[str, User]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"version": 1, "users": [asdict(u) for u in users.values()]}, indent=2),
@@ -113,7 +112,7 @@ class UserStore:
             pass
 
     # ---------------------------------------------------------------- admin
-    def users(self) -> List[User]:
+    def users(self) -> list[User]:
         with self._lock:
             return sorted(self._load().values(), key=lambda u: u.name)
 
@@ -171,18 +170,18 @@ class UserStore:
             self._save(users)
 
     @staticmethod
-    def _require(users: Dict[str, User], name: str) -> User:
+    def _require(users: dict[str, User], name: str) -> User:
         if name not in users:
             raise AuthError(f"no user {name!r}")
         return users[name]
 
     @staticmethod
-    def _keep_one_admin(users: Dict[str, User], leaving: str) -> None:
+    def _keep_one_admin(users: dict[str, User], leaving: str) -> None:
         if not any(u.level is Role.ADMIN and not u.disabled and u.name != leaving for u in users.values()):
             raise AuthError("this is the last active admin: add another admin first")
 
     # ----------------------------------------------------------------- login
-    def verify(self, name: str, password: str) -> Optional[User]:
+    def verify(self, name: str, password: str) -> User | None:
         with self._lock:
             u = self._load().get(name)
         if u is None:  # same work as a real check: do not reveal which names exist
@@ -191,7 +190,7 @@ class UserStore:
         ok = hmac.compare_digest(_hash(password, bytes.fromhex(u.salt), u.iterations), u.hash)
         return u if ok and not u.disabled else None
 
-    def get(self, name: str) -> Optional[User]:
+    def get(self, name: str) -> User | None:
         with self._lock:
             return self._load().get(name)
 
@@ -212,11 +211,11 @@ class Sessions:
 
     SAVE_EVERY_S = 30.0  # how often a "last seen" change is written (sign-in and sign-out save at once)
 
-    def __init__(self, idle_s: float = 30 * 60, absolute_s: float = 8 * 3600, path: Optional[Path] = None):
+    def __init__(self, idle_s: float = 30 * 60, absolute_s: float = 8 * 3600, path: Path | None = None):
         self.idle_s, self.absolute_s = idle_s, absolute_s
         self.path = Path(path) if path else None
         self._lock = threading.Lock()
-        self._by_digest: Dict[str, Session] = {}  # digest -> record (record.sid holds the digest)
+        self._by_digest: dict[str, Session] = {}  # digest -> record (record.sid holds the digest)
         self._saved_at = 0.0
         if self.path and self.path.exists():
             now = time.time()
@@ -246,7 +245,7 @@ class Sessions:
             pass
         self._saved_at = time.time()
 
-    def create(self, user: str, now: Optional[float] = None) -> Session:
+    def create(self, user: str, now: float | None = None) -> Session:
         now = time.time() if now is None else now
         sid = secrets.token_urlsafe(32)
         rec = Session(self._digest(sid), secrets.token_urlsafe(24), user, now, now)
@@ -255,7 +254,7 @@ class Sessions:
             self._save(force=True)
         return Session(sid, rec.csrf, user, now, now)
 
-    def get(self, sid: str, now: Optional[float] = None, touch: bool = True) -> Optional[Session]:
+    def get(self, sid: str, now: float | None = None, touch: bool = True) -> Session | None:
         now = time.time() if now is None else now
         d = self._digest(sid)
         with self._lock:
@@ -291,16 +290,16 @@ class LoginThrottle:
     def __init__(self, max_failures: int = 5, window_s: float = 300, lock_s: float = 300):
         self.max_failures, self.window_s, self.lock_s = max_failures, window_s, lock_s
         self._lock = threading.Lock()
-        self._fails: Dict[str, List[float]] = {}
-        self._locked_until: Dict[str, float] = {}
+        self._fails: dict[str, list[float]] = {}
+        self._locked_until: dict[str, float] = {}
 
-    def locked(self, keys: Tuple[str, ...], now: Optional[float] = None) -> float:
+    def locked(self, keys: tuple[str, ...], now: float | None = None) -> float:
         """Seconds left on the longest lock among keys (0 = free)."""
         now = time.time() if now is None else now
         with self._lock:
             return max([0.0] + [self._locked_until.get(k, 0.0) - now for k in keys])
 
-    def failed(self, keys: Tuple[str, ...], now: Optional[float] = None) -> None:
+    def failed(self, keys: tuple[str, ...], now: float | None = None) -> None:
         now = time.time() if now is None else now
         with self._lock:
             for k in keys:
@@ -310,7 +309,7 @@ class LoginThrottle:
                     self._locked_until[k] = now + self.lock_s
                     self._fails[k] = []
 
-    def succeeded(self, keys: Tuple[str, ...]) -> None:
+    def succeeded(self, keys: tuple[str, ...]) -> None:
         with self._lock:
             for k in keys:
                 self._fails.pop(k, None)
@@ -330,7 +329,7 @@ class ConsoleAudit:
             with open(self.path, "a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, default=str) + "\n")
 
-    def tail(self, n: int = 200) -> List[Dict[str, object]]:
+    def tail(self, n: int = 200) -> list[dict[str, object]]:
         if not self.path.exists():
             return []
         with self._lock, open(self.path, encoding="utf-8") as fh:

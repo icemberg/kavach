@@ -18,6 +18,7 @@ import importlib.util
 import json
 from pathlib import Path
 
+import model_inputs as mi
 import numpy as np
 import pandas as pd
 import pytest
@@ -26,8 +27,6 @@ from kavach.detectors import features as F
 from kavach.detectors import onnx_runtime
 from kavach.detectors.base import FlowBatch, PodBatch
 from kavach.detectors.repository import ArtefactError, ModelRepository
-
-import model_inputs as mi
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = ROOT / "models"
@@ -142,7 +141,7 @@ def test_replay_joblib_models_predict_as_on_py38(repo, ref):
     _check("flow_random_forest replay", ref["flow"]["flow_random_forest"], rf.predict_proba(flows[no_ip])[:, 1],
            repo.spec("flow_random_forest").threshold, tol=1e-12)
     iso = joblib.load(repo.path("flow_isolation_forest", "model"))
-    sq = lambda d: 1.0 / (1.0 + np.exp(-(-np.asarray(d)) * 10.0))  # noqa: E731  FlowIsolationForestDetector._scores
+    sq = lambda d: 1.0 / (1.0 + np.exp(-(-np.asarray(d)) * 10.0))  # noqa: B002  FlowIsolationForestDetector._scores (the double minus mirrors the detector)
     _check("flow_isolation_forest replay", sq(ref["flow"]["flow_isolation_forest_decision"]),
            sq(iso.decision_function(flows[no_ip])), repo.spec("flow_isolation_forest").threshold, tol=1e-12)
     res = pd.DataFrame(ref["resource"]["rows"], columns=ref["resource"]["columns"])

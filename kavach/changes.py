@@ -15,14 +15,14 @@ Read-only; Secret objects are not passed in (their data is never read).
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Iterable
 
 WATCHED = ("image", "env", "ports", "livenessProbe", "readinessProbe", "startupProbe", "resources", "command", "args",
            "volumeMounts")
 POD_FIELDS = ("nodeSelector", "affinity", "tolerations", "serviceAccountName", "volumes", "imagePullSecrets")
 
 
-def _ts(v: Any) -> Optional[float]:
+def _ts(v: Any) -> float | None:
     if v is None:
         return None
     if isinstance(v, (int, float)):
@@ -40,7 +40,7 @@ def _short(v: Any, n: int = 80) -> str:
     return s if len(s) <= n else s[: n - 3] + "..."
 
 
-def template_diff(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
+def template_diff(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     """The pod-template fields a person changes, old -> new."""
     out = []
     os_, ns_ = (old or {}).get("spec") or {}, (new or {}).get("spec") or {}
@@ -59,11 +59,11 @@ def template_diff(old: Dict[str, Any], new: Dict[str, Any]) -> List[str]:
     return out
 
 
-def recent_changes(objects: Iterable[Dict[str, Any]], replicasets: Iterable[Dict[str, Any]] = (),
-                   now: Optional[float] = None, window_s: float = 3600,
-                   gitops: Iterable[Dict[str, Any]] = ()) -> Dict[str, Any]:
+def recent_changes(objects: Iterable[dict[str, Any]], replicasets: Iterable[dict[str, Any]] = (),
+                   now: float | None = None, window_s: float = 3600,
+                   gitops: Iterable[dict[str, Any]] = ()) -> dict[str, Any]:
     now = now if now is not None else datetime.now(timezone.utc).timestamp()
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for o in objects:
         meta = o.get("metadata") or {}
         ref = f"{o.get('kind', '?')}/{meta.get('name', '?')}"
@@ -74,7 +74,7 @@ def recent_changes(objects: Iterable[Dict[str, Any]], replicasets: Iterable[Dict
             top = sorted(((m.get("fieldsV1") or {}).get("f:spec") or {}).keys())[:6] if m.get("fieldsV1") else []
             rows.append({"when": t, "object": ref, "by": m.get("manager", "?"), "operation": m.get("operation", ""),
                          "fields": [k.replace("f:", "") for k in top]})
-    by_dep: Dict[str, List[Dict[str, Any]]] = {}
+    by_dep: dict[str, list[dict[str, Any]]] = {}
     for rs in replicasets:
         owners = [r.get("name") for r in (rs.get("metadata") or {}).get("ownerReferences") or [] if r.get("kind") == "Deployment"]
         if owners:
@@ -100,8 +100,8 @@ def recent_changes(objects: Iterable[Dict[str, Any]], replicasets: Iterable[Dict
     return {"changes": rows[:30], "problems": problems or [f"no new revision in the last {int(window_s // 60)} minutes"]}
 
 
-def deploys(argo_apps: Iterable[Dict[str, Any]] = (), flux: Iterable[Dict[str, Any]] = (), namespace: str = "",
-            now: Optional[float] = None, window_s: float = 3600) -> List[Dict[str, Any]]:
+def deploys(argo_apps: Iterable[dict[str, Any]] = (), flux: Iterable[dict[str, Any]] = (), namespace: str = "",
+            now: float | None = None, window_s: float = 3600) -> list[dict[str, Any]]:
     """GitOps deploys into `namespace` in the window: which Git revision was synced, and when.
 
     Argo CD Application: spec.destination.namespace, status.history[] {revision, deployedAt, source{repoURL, path}}.
@@ -109,7 +109,7 @@ def deploys(argo_apps: Iterable[Dict[str, Any]] = (), flux: Iterable[Dict[str, A
     Ready condition's lastTransitionTime. Field names as in the Argo CD and Flux APIs; checked with unit tests, not yet
     against a live Argo CD or Flux."""
     now = now if now is not None else datetime.now(timezone.utc).timestamp()
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for app in argo_apps:
         spec, status = app.get("spec") or {}, app.get("status") or {}
         if namespace and (spec.get("destination") or {}).get("namespace") not in (namespace, None, ""):

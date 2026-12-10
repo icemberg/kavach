@@ -33,9 +33,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "model_audit"))
 
-from audit import metrics  # noqa: E402  (one metrics helper for audit + training: DRY)
-from kavach.detectors import features as F  # noqa: E402
-from kavach.detectors.repository import ArtefactSpec, ModelRepository  # noqa: E402
+from audit import metrics
+
+from kavach.detectors import features as F
+from kavach.detectors.repository import ArtefactSpec, ModelRepository
 
 LEGACY = ROOT / "legacy" / "prototype"
 DATA = LEGACY / "datasets"
@@ -81,7 +82,7 @@ def flow_ann() -> None:
     shutil.copy2(LEGACY / "src/models/trained_ann_model.keras", dst / "flow_ann.keras")
     shutil.copy2(LEGACY / "src/scalars/ann_model_scaler.pkl", dst / "flow_ann_scaler.pkl")
     model, scaler = load_model(dst / "flow_ann.keras"), joblib.load(dst / "flow_ann_scaler.pkl")
-    score = lambda df: model.predict(scaler.transform(df[list(F.FLOW_FEATURES)]), verbose=0).ravel()  # noqa: E731
+    score = lambda df: model.predict(scaler.transform(df[list(F.FLOW_FEATURES)]), verbose=0).ravel()
     cal, test = calibration(), holdout()
     t = best_threshold(F.flow_labels(cal), score(cal))
     p = score(test)
@@ -123,7 +124,7 @@ def flow_isolation_forest() -> None:
     feats = list(F.FLOW_FEATURES_NO_IP)
     pipe = make_pipeline(StandardScaler(), IsolationForest(contamination=0.05, random_state=SEED, n_jobs=-1))
     pipe.fit(benign[feats])
-    squash = lambda df: 1.0 / (1.0 + np.exp(-(-pipe.decision_function(df[feats])) * 10.0))  # noqa: E731  same as detector
+    squash = lambda df: 1.0 / (1.0 + np.exp(-(-pipe.decision_function(df[feats])) * 10.0))  # noqa: B002  same as detector (the double minus mirrors the detector)
     cal, test = calibration(), holdout()
     # A novelty detector is calibrated by its false-alarm budget, not max-F1
     # (max-F1 collapsed to "flag everything"): 1% FPR on benign Feb-2022 flows.
@@ -176,12 +177,12 @@ def traffic_gnn_lstm() -> None:
 
 
 def pod_failure_lstm() -> None:
+    import tensorflow as tf
     from sklearn.model_selection import train_test_split
     from sklearn.preprocessing import MinMaxScaler
     from tensorflow.keras import Sequential
     from tensorflow.keras.layers import LSTM, Dense, Dropout, Input
     from tensorflow.keras.optimizers import Adam
-    import tensorflow as tf
 
     tf.random.set_seed(SEED)
     df = pd.read_csv(DATA / "k8s_raw_dataset.csv")
@@ -189,7 +190,7 @@ def pod_failure_lstm() -> None:
     X, y = df[feats].to_numpy(dtype="float32"), df["label"].to_numpy()
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.15, stratify=y, random_state=SEED)
     scaler = MinMaxScaler().fit(Xtr)
-    shape = lambda a: scaler.transform(a).reshape(len(a), 1, len(feats))  # noqa: E731
+    shape = lambda a: scaler.transform(a).reshape(len(a), 1, len(feats))
     model = Sequential([Input(shape=(1, len(feats))), LSTM(64, return_sequences=True), Dropout(0.4),
                         LSTM(32), Dropout(0.3), Dense(16, activation="relu"), Dense(1, activation="sigmoid")])
     model.compile(optimizer=Adam(learning_rate=0.0008), loss="binary_crossentropy", metrics=["accuracy"])

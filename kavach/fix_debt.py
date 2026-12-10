@@ -17,7 +17,7 @@ import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable
 
 from kavach.domain.models import RemedyPlan, ResourceChange, Risk
 from kavach.remedies.base import Remedy, RemedyError
@@ -37,17 +37,17 @@ class Debt:
     raised: float                 # the value after the fix
     applied_at: float
     review_at: float
-    restore: Dict[str, Any]       # the merge patch that restores the original value
+    restore: dict[str, Any]       # the merge patch that restores the original value
     peak: float = 0.0             # highest use seen since the fix (same unit as original)
     state: str = "open"           # open -> proposed -> reverted | needed | kept
-    history: List[str] = field(default_factory=list)
+    history: list[str] = field(default_factory=list)
 
 
 class FixDebt:
-    def __init__(self, path: Optional[Path] = None, review_after_s: float = 24 * 3600, safe_share: float = 0.7,
+    def __init__(self, path: Path | None = None, review_after_s: float = 24 * 3600, safe_share: float = 0.7,
                  clock: Callable[[], float] = time.time):
         self.path, self.review_after_s, self.safe_share, self.clock = path, review_after_s, safe_share, clock
-        self.items: Dict[str, Debt] = {}
+        self.items: dict[str, Debt] = {}
         if path is not None and path.exists():
             self.items = {d["id"]: Debt(**d) for d in json.loads(path.read_text(encoding="utf-8"))}
 
@@ -57,8 +57,8 @@ class FixDebt:
             self.path.write_text(json.dumps([asdict(d) for d in self.items.values()], indent=1), encoding="utf-8")
 
     # ---------------------------------------------------------------- recording
-    def register(self, incident: str, plan: RemedyPlan, before: Optional[Dict[str, Any]],
-                 after: Optional[Dict[str, Any]]) -> Optional[Debt]:
+    def register(self, incident: str, plan: RemedyPlan, before: dict[str, Any] | None,
+                 after: dict[str, Any] | None) -> Debt | None:
         """After a VERIFIED fix: record it if it is temporary. `before`/`after` are the Deployment objects."""
         if plan.remedy not in TEMPORARY or not before or not after:
             return None
@@ -88,7 +88,7 @@ class FixDebt:
                 d.peak = max(d.peak, float(value))
 
     # ---------------------------------------------------------------- review
-    def due(self) -> List[Debt]:
+    def due(self) -> list[Debt]:
         now = self.clock()
         out = []
         for d in self.items.values():
@@ -110,13 +110,13 @@ class FixDebt:
             d.history.append(f"{state}: {note}" if note else state)
             self.save()
 
-    def report(self) -> List[Dict[str, Any]]:
+    def report(self) -> list[dict[str, Any]]:
         return [{"id": d.id, "deployment": f"{d.namespace}/{d.deployment}", "what": f"{d.resource} {d.original:g} -> {d.raised:g}",
                  "peak": round(d.peak, 2), "state": d.state, "last": d.history[-1] if d.history else ""}
                 for d in self.items.values()]
 
 
-def _sum_limit(containers: List[Dict[str, Any]], resource: str) -> float:
+def _sum_limit(containers: list[dict[str, Any]], resource: str) -> float:
     from kavach.adapters.k8s_sources import cpu_cores, memory_mib
 
     total = 0.0
@@ -137,7 +137,7 @@ class RevertTemporaryFix(Remedy):
     def __init__(self, debts: FixDebt):
         self.debts = debts
 
-    def changes(self, cluster, plan: RemedyPlan) -> List[ResourceChange]:
+    def changes(self, cluster, plan: RemedyPlan) -> list[ResourceChange]:
         d = self.debts.items.get(plan.params["debt"])
         if d is None or d.state not in ("open", "proposed"):
             raise RemedyError(f"no open fix debt {plan.params['debt']}")

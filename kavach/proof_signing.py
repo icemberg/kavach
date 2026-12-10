@@ -39,7 +39,7 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
+from typing import Any, Iterable, Mapping, Union
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -81,7 +81,7 @@ def load_public_key(key: PublicKeyLike) -> Ed25519PublicKey:
 
 
 class Signer:
-    def __init__(self, private_key: Ed25519PrivateKey, key_id: Optional[str] = None):
+    def __init__(self, private_key: Ed25519PrivateKey, key_id: str | None = None):
         if not isinstance(private_key, Ed25519PrivateKey):
             raise ValueError("proof bundles are signed with an Ed25519 key")
         self._key = private_key
@@ -90,7 +90,7 @@ class Signer:
         self.key_id = (key_id or "").strip() or f"kavach-{self.fingerprint[:16]}"
 
     @classmethod
-    def from_file(cls, path: Union[str, Path], key_id: Optional[str] = None) -> "Signer":
+    def from_file(cls, path: str | Path, key_id: str | None = None) -> Signer:
         key = serialization.load_pem_private_key(Path(path).expanduser().read_bytes(), password=None)
         if not isinstance(key, Ed25519PrivateKey):
             raise ValueError(f"{path} is not an Ed25519 private key")
@@ -100,7 +100,7 @@ class Signer:
         return self._key.sign(data)
 
 
-def signer_from_env(env: Optional[Mapping[str, str]] = None) -> Optional[Signer]:
+def signer_from_env(env: Mapping[str, str] | None = None) -> Signer | None:
     """The signer named by KAVACH_PROOF_KEY (and KAVACH_PROOF_KEY_ID), or None when it is not set."""
     env = os.environ if env is None else env
     path = env.get(KEY_ENV, "").strip()
@@ -119,8 +119,8 @@ def _write_private(path: Path, data: bytes) -> None:
         pass
 
 
-def keygen(private_path: Union[str, Path], public_path: Union[str, Path, None] = None,
-           key_id: Optional[str] = None) -> Dict[str, str]:
+def keygen(private_path: str | Path, public_path: str | Path | None = None,
+           key_id: str | None = None) -> dict[str, str]:
     """Make a new Ed25519 key pair. Refuses to overwrite a key that exists."""
     private_path = Path(private_path).expanduser()
     public_path = Path(public_path).expanduser() if public_path else private_path.with_name(private_path.stem + ".pub.pem")
@@ -142,7 +142,7 @@ def _dump(path: Path, data: Any) -> None:
     path.write_bytes(json.dumps(data, indent=1, sort_keys=True).encode("utf-8"))
 
 
-def sign_bundle(bundle: Union[str, Path], signer: Signer) -> Dict[str, str]:
+def sign_bundle(bundle: str | Path, signer: Signer) -> dict[str, str]:
     """Sign the bundle's manifest.json as it is on disk. Writes manifest.sig and signer.json."""
     bundle = Path(bundle)
     signature = signer.sign((bundle / MANIFEST).read_bytes())
@@ -153,21 +153,21 @@ def sign_bundle(bundle: Union[str, Path], signer: Signer) -> Dict[str, str]:
     return {"fingerprint": signer.fingerprint, "key_id": signer.key_id}
 
 
-def remove_signature(bundle: Union[str, Path]) -> None:
+def remove_signature(bundle: str | Path) -> None:
     for name in (SIG, SIGNER):
         p = Path(bundle) / name
         if p.exists():
             p.unlink()
 
 
-def verify_bundle(bundle: Union[str, Path], trusted: Iterable[PublicKeyLike] = ()) -> Dict[str, Any]:
+def verify_bundle(bundle: str | Path, trusted: Iterable[PublicKeyLike] = ()) -> dict[str, Any]:
     """{"status": "unsigned" | "valid" | "invalid", "fingerprint", "key_id", "trusted", "reason"}.
 
     Without `trusted` keys, the signature is checked with the public key in signer.json: that shows that
     manifest.json was not changed after signing, and by which key; compare the fingerprint with your own.
     With `trusted` keys, the signer must be one of them ("trusted": True), else the result is invalid."""
     bundle = Path(bundle)
-    out: Dict[str, Any] = {"status": "invalid", "fingerprint": None, "key_id": None, "trusted": None, "reason": ""}
+    out: dict[str, Any] = {"status": "invalid", "fingerprint": None, "key_id": None, "trusted": None, "reason": ""}
     has_sig, has_signer = (bundle / SIG).exists(), (bundle / SIGNER).exists()
     if not has_sig and not has_signer:
         out.update(status="unsigned", reason="no manifest.sig")
@@ -206,7 +206,7 @@ def verify_bundle(bundle: Union[str, Path], trusted: Iterable[PublicKeyLike] = (
     return out
 
 
-def signature_line(sig: Dict[str, Any]) -> str:
+def signature_line(sig: dict[str, Any]) -> str:
     """One line for `kavach proof`: signed by <fingerprint>: valid | INVALID (...) | unsigned."""
     if sig["status"] == "unsigned":
         return "signature: unsigned (no manifest.sig; the proof above does not depend on it)"
@@ -221,9 +221,9 @@ def signature_line(sig: Dict[str, Any]) -> str:
 
 
 # ---------------------------------------------------------------------------------------------- command line
-def find_bundles(paths: Iterable[Union[str, Path]]) -> List[Path]:
+def find_bundles(paths: Iterable[str | Path]) -> list[Path]:
     """Bundle folders (with manifest.json), or every bundle one level below (a proofs/ folder)."""
-    out: List[Path] = []
+    out: list[Path] = []
     for b in map(Path, paths):
         if b.name == MANIFEST:
             b = b.parent
@@ -231,7 +231,7 @@ def find_bundles(paths: Iterable[Union[str, Path]]) -> List[Path]:
     return out
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="kavach proof", description="sign proof bundles and check their signatures")
     sub = p.add_subparsers(dest="cmd", required=True)
     kg = sub.add_parser("keygen", help="make an Ed25519 key pair for signing proof bundles")

@@ -20,11 +20,11 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.adapters.k8s_sources import KubernetesNodeSource  # noqa: E402
-from kavach.adapters.kubernetes import KubernetesCluster  # noqa: E402
-from kavach.adapters.memory import MemoryAuditLog, StaticApproval  # noqa: E402
-from kavach.bootstrap import Settings, build_controller  # noqa: E402
-from kavach.controller import Sources  # noqa: E402
+from kavach.adapters.k8s_sources import KubernetesNodeSource
+from kavach.adapters.kubernetes import KubernetesCluster
+from kavach.adapters.memory import MemoryAuditLog, StaticApproval
+from kavach.bootstrap import Settings, build_controller
+from kavach.controller import Sources
 
 
 def sh(*cmd: str) -> str:

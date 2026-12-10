@@ -91,7 +91,7 @@ def main() -> int:
 
     http = FakeHttp(route)
     tmp = Path(tempfile.mkdtemp(prefix="kavach-gitops-"))
-    git = lambda *a, cwd=None: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)  # noqa: E731
+    git = lambda *a, cwd=None: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
     git("init", "--quiet", "--bare", "--initial-branch=main", str(tmp / "remote.git"))
     git("clone", "--quiet", str(tmp / "remote.git"), str(tmp / "work"))
     (tmp / "work" / "README.md").write_text("infra\n")

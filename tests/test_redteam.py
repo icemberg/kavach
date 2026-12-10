@@ -5,7 +5,7 @@ import json
 import time
 
 from kavach.domain.models import Risk
-from kavach.redteam import (COMMANDS, GuardHealth, GuardHealthGate, RedTeam, make_canaries)
+from kavach.redteam import COMMANDS, GuardHealth, GuardHealthGate, RedTeam, make_canaries
 from kavach.safety.autonomy import ApprovalPolicy
 
 

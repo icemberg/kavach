@@ -19,13 +19,11 @@ import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
-import real_resource_data as R  # noqa: E402
 
 TRAIN = ROOT / "legacy" / "prototype" / "datasets" / "kubernetes_resource_allocation_dataset.csv"
 STATUS = {"Failed": 0, "Pending": 1, "Running": 2, "Succeeded": 3, "Unknown": 4}  # LabelEncoder order (alphabetical)

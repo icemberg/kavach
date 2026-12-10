@@ -9,7 +9,7 @@ import time
 from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import dataclass
-from typing import Callable, Deque, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Sequence
 
 from kavach.domain.models import FlowRecord, GuardVerdict, RemedyPlan, ResourceChange
 from kavach.ports import ClusterPort, PodInfo, SiePort
@@ -21,7 +21,7 @@ from kavach.safety import netpol
 class GuardContext:
     plan: RemedyPlan
     remedy: Remedy
-    changes: List[ResourceChange]
+    changes: list[ResourceChange]
 
 
 class Guard(ABC):
@@ -60,11 +60,11 @@ class ActionBudgetGuard(Guard):
     name = "action_budget"
 
     def __init__(self, max_per_hour: int = 10, cooldown_s: float = 600, clock: Callable[[], float] = time.time,
-                 still_applied: Optional[Callable[[str], Optional[bool]]] = None):
+                 still_applied: Callable[[str], bool | None] | None = None):
         self.max_per_hour, self.cooldown_s, self.clock = max_per_hour, cooldown_s, clock
         self.still_applied = still_applied
-        self._recent: Deque[float] = deque()
-        self._last_by_subject: Dict[str, float] = {}
+        self._recent: deque[float] = deque()
+        self._last_by_subject: dict[str, float] = {}
 
     def check(self, ctx: GuardContext) -> GuardVerdict:
         now = self.clock()
@@ -79,7 +79,7 @@ class ActionBudgetGuard(Guard):
             if self.still_applied is not None:
                 try:
                     state = self.still_applied(key)
-                except Exception:  # noqa: BLE001 - not known: keep the cooldown
+                except Exception:
                     state = None
             if state is False:
                 return GuardVerdict(True, self.name, f"WARNING: {ctx.plan.remedy} ran on this subject {int(now - last)}s "
@@ -113,7 +113,7 @@ class BlastRadiusGuard(Guard):
 
     name = "blast_radius"
 
-    def __init__(self, cluster: ClusterPort, benign_flows: Callable[[], List[FlowRecord]], max_cut: int = 0):
+    def __init__(self, cluster: ClusterPort, benign_flows: Callable[[], list[FlowRecord]], max_cut: int = 0):
         self.cluster, self.benign_flows, self.max_cut = cluster, benign_flows, max_cut
 
     def check(self, ctx: GuardContext) -> GuardVerdict:
@@ -131,8 +131,8 @@ class BlastRadiusGuard(Guard):
         return self.ok(f"0 of {considered} recent benign flows affected")
 
 
-def simulate_cut(cluster: ClusterPort, flows: List[FlowRecord], new_policies: List[Dict],
-                 relabel: Dict[Tuple[str, str], Dict[str, str]] = None, exclude_ips: set = frozenset()):
+def simulate_cut(cluster: ClusterPort, flows: list[FlowRecord], new_policies: list[dict],
+                 relabel: dict[tuple[str, str], dict[str, str]] | None = None, exclude_ips: set = frozenset()):
     """Which of `flows` would the cluster's policies PLUS `new_policies` deny that
     they allow today? Shared by the blast-radius guard and `kavach whatif`.
     Returns (cut flows, number of distinct flows considered)."""
@@ -155,7 +155,7 @@ class ContentGuard(Guard):
 
     name = "content_guard"
 
-    def __init__(self, sie: SiePort, local: Optional[SiePort] = None, injection=None):
+    def __init__(self, sie: SiePort, local: SiePort | None = None, injection=None):
         """`injection` (Kavach's trained injection screen) runs first, then `local`
         (shell content blocks; structural cues warn), then `sie` (harm screen).
         Round-4 final independent test: 72/80 injections reach a person; Kavach's own fixed
@@ -211,11 +211,11 @@ def _plain(v) -> str:
 
 
 class GuardChain:
-    def __init__(self, guards: List[Guard]):
+    def __init__(self, guards: list[Guard]):
         self.guards = guards
 
-    def evaluate(self, ctx: GuardContext) -> Tuple[bool, List[GuardVerdict]]:
-        verdicts: List[GuardVerdict] = []
+    def evaluate(self, ctx: GuardContext) -> tuple[bool, list[GuardVerdict]]:
+        verdicts: list[GuardVerdict] = []
         for g in self.guards:
             v = g.check(ctx)
             verdicts.append(v)
@@ -225,11 +225,11 @@ class GuardChain:
 
 
 # --------------------------------------------------------------- helpers
-def to_netpol_flows(cluster: ClusterPort, flows: List[FlowRecord], extra_labels: Dict[Tuple[str, str], Dict[str, str]] = None) -> List[netpol.Flow]:
+def to_netpol_flows(cluster: ClusterPort, flows: list[FlowRecord], extra_labels: dict[tuple[str, str], dict[str, str]] | None = None) -> list[netpol.Flow]:
     """Policy decisions depend only on (src, dst, port, protocol), so duplicates
     are collapsed and each IP is resolved to a pod once."""
     extra_labels = extra_labels or {}
-    endpoints: Dict[str, netpol.Endpoint] = {}
+    endpoints: dict[str, netpol.Endpoint] = {}
 
     def ep(ip: str) -> netpol.Endpoint:
         if ip not in endpoints:
@@ -240,14 +240,14 @@ def to_netpol_flows(cluster: ClusterPort, flows: List[FlowRecord], extra_labels:
     return [netpol.Flow(ep(s), ep(d), port, proto) for s, d, port, proto in sorted(unique)]
 
 
-def _endpoint(cluster: ClusterPort, ip: str, extra: Dict[Tuple[str, str], Dict[str, str]]) -> netpol.Endpoint:
+def _endpoint(cluster: ClusterPort, ip: str, extra: dict[tuple[str, str], dict[str, str]]) -> netpol.Endpoint:
     pod = cluster.resolve_ip(ip)
     if pod is not None and (pod.namespace, pod.name) in extra:
         pod = PodInfo(pod.name, pod.namespace, pod.ip, {**pod.labels, **extra[(pod.namespace, pod.name)]}, pod.workload)
     return netpol.Endpoint(ip, pod)
 
 
-def _relabel(changes: List[ResourceChange]) -> Dict[Tuple[str, str], Dict[str, str]]:
+def _relabel(changes: list[ResourceChange]) -> dict[tuple[str, str], dict[str, str]]:
     """Pod label patches in the same plan (e.g. quarantine) must be applied
     when simulating, or the new policy would select nothing."""
     out = {}
@@ -257,7 +257,7 @@ def _relabel(changes: List[ResourceChange]) -> Dict[Tuple[str, str], Dict[str, s
     return out
 
 
-def _intended_ips(cluster: ClusterPort, plan: RemedyPlan, relabel: Dict[Tuple[str, str], Dict[str, str]]) -> set:
+def _intended_ips(cluster: ClusterPort, plan: RemedyPlan, relabel: dict[tuple[str, str], dict[str, str]]) -> set:
     ips = {plan.params["source_ip"]} if "source_ip" in plan.params else set()
     for pod in cluster.pods():
         if (pod.namespace, pod.name) in relabel:
@@ -265,7 +265,7 @@ def _intended_ips(cluster: ClusterPort, plan: RemedyPlan, relabel: Dict[Tuple[st
     return ips
 
 
-def _merge_policies(before: List[Dict], new: List[Dict]) -> List[Dict]:
+def _merge_policies(before: list[dict], new: list[dict]) -> list[dict]:
     names = {(p["metadata"]["namespace"], p["metadata"]["name"]) for p in new}
     return [p for p in before if (p["metadata"]["namespace"], p["metadata"]["name"]) not in names] + list(new)
 
@@ -288,6 +288,6 @@ class ApiDryRunGuard(Guard):
     def check(self, ctx: GuardContext) -> GuardVerdict:
         try:
             ctx.remedy.execute(self.cluster, ctx.plan, dry_run=True)
-        except Exception as e:  # noqa: BLE001 - any refusal is a reason not to ask a person
+        except Exception as e:
             return self.deny(f"the API server refused the change in a dry run: {type(e).__name__}: {str(e)[:200]}")
         return self.ok(f"the API server accepted {len(ctx.changes)} change(s) in a dry run")

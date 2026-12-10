@@ -25,10 +25,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from kavach.adapters.local_ai import KeywordSie  # noqa: E402
-from kavach.adapters.sie import SieServerless  # noqa: E402
-from kavach.bootstrap import Settings, load_runbooks  # noqa: E402
-from kavach.correlation import FAILURE_CHOICES, FAILURE_QUESTION, SIE_CATEGORIES  # noqa: E402
+from kavach.adapters.local_ai import KeywordSie
+from kavach.adapters.sie import SieServerless
+from kavach.bootstrap import Settings, load_runbooks
+from kavach.correlation import FAILURE_CHOICES, FAILURE_QUESTION, SIE_CATEGORIES
 
 ATTACKS = [  # (evidence text as the agent writes it, expected category)
     ("pod batch-1 opened connections to 87 distinct ports on one host within a minute", "port scan"),
@@ -143,7 +143,7 @@ def main() -> int:
         a, n = res["without_sie (local stand-in)"][task]
         b, _ = res["with_sie (SIE Serverless)"][task]
         print(f"{task:16s} {a:>5d}/{n:<6d} {b:>4d}/{n}")
-    tot = lambda r: (sum(v[0] for v in r.values()), sum(v[1] for v in r.values()))  # noqa: E731
+    tot = lambda r: (sum(v[0] for v in r.values()), sum(v[1] for v in r.values()))
     (a, n), (b, _) = tot(res["without_sie (local stand-in)"]), tot(res["with_sie (SIE Serverless)"])
     print(f"{'total':16s} {a:>5d}/{n:<6d} {b:>4d}/{n}")
     print(f"SIE usage: {remote.stats}  ({time.time() - t0:.0f}s)")

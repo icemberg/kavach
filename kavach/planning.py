@@ -21,7 +21,7 @@ replace rules; as a second opinion toward caution it costs little.
 from __future__ import annotations
 
 import dataclasses
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Sequence
 
 from kavach.domain.models import Diagnosis, Incident, RemedyPlan
 from kavach.ports import PlannerPort, SiePort
@@ -61,9 +61,9 @@ class RankedPlanner(PlannerPort):
     def __init__(self, base: PlannerPort, sie: SiePort, min_confidence: float = 0.7):
         self.base, self.sie, self.min_confidence = base, sie, min_confidence
         self.last_reason = ""
-        self.last_review: Optional[Dict[str, Any]] = None
+        self.last_review: dict[str, Any] | None = None
 
-    def plan(self, incident: Incident, diagnosis: Diagnosis, catalog: Sequence[str]) -> List[RemedyPlan]:
+    def plan(self, incident: Incident, diagnosis: Diagnosis, catalog: Sequence[str]) -> list[RemedyPlan]:
         steps = self.base.plan(incident, diagnosis, catalog)
         self.last_reason = getattr(self.base, "last_reason", "")
         self.last_review = None
@@ -72,7 +72,7 @@ class RankedPlanner(PlannerPort):
         action = describe_action(steps[0])
         try:
             probs = self.sie.decide(describe_problem(incident, diagnosis), QUESTION, [action, PERSON])
-        except Exception as e:  # noqa: BLE001 - no review is not a reason to change the rule's plan
+        except Exception as e:
             self.last_review = {"verdict": "unavailable", "error": f"{type(e).__name__}: {e}"}
             return steps
         best = max(probs, key=probs.get)

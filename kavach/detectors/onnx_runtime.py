@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Sequence, Tuple
 
 import numpy as np
 
@@ -45,7 +45,7 @@ class OnnxModel:
         opts.log_severity_level = 3
         self.path = Path(path)
         self._session = ort.InferenceSession(str(path), sess_options=opts, providers=["CPUExecutionProvider"])
-        self.inputs: List[str] = [i.name for i in self._session.get_inputs()]
+        self.inputs: list[str] = [i.name for i in self._session.get_inputs()]
 
     def run(self, *arrays: np.ndarray) -> np.ndarray:
         """First output of the graph."""
@@ -58,7 +58,7 @@ class OnnxModel:
         return self.run(np.ascontiguousarray(X, dtype=np.float32)).ravel()
 
 
-def path_if_present(repo: ModelRepository, artefact: str, role: str = "onnx") -> Optional[Path]:
+def path_if_present(repo: ModelRepository, artefact: str, role: str = "onnx") -> Path | None:
     """The checked path of the ONNX file, or None when onnxruntime or the file is not there."""
     if repo is None or not available():
         return None
@@ -68,7 +68,7 @@ def path_if_present(repo: ModelRepository, artefact: str, role: str = "onnx") ->
     return repo.path(artefact, role)  # sha256 check: a changed file raises ArtefactError
 
 
-def load(repo: ModelRepository, artefact: str, role: str = "onnx") -> Optional[OnnxModel]:
+def load(repo: ModelRepository, artefact: str, role: str = "onnx") -> OnnxModel | None:
     p = path_if_present(repo, artefact, role)
     return OnnxModel(p) if p is not None else None
 
@@ -83,7 +83,7 @@ class TrafficGraphOnnx:
         self.gnn, self.lstm = gnn, lstm
 
     @classmethod
-    def load(cls, repo: ModelRepository, artefact: str) -> Optional["TrafficGraphOnnx"]:
+    def load(cls, repo: ModelRepository, artefact: str) -> TrafficGraphOnnx | None:
         gnn, lstm = path_if_present(repo, artefact, "gnn_onnx"), path_if_present(repo, artefact, "lstm_onnx")
         if gnn is None or lstm is None:
             return None

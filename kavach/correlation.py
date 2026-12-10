@@ -10,7 +10,7 @@ it fired; otherwise SIE classifies a text description of the evidence.
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Dict, List, Optional, Sequence
+from typing import Sequence
 
 from kavach.domain.models import Diagnosis, Domain, Incident, Signal, Subject, SubjectKind
 from kavach.ports import ClusterPort, SiePort
@@ -104,12 +104,12 @@ class Correlator:
                 return Subject(SubjectKind.POD, pod.name, pod.namespace)
         return s
 
-    def group(self, signals: Sequence[Signal]) -> Dict[Subject, List[Signal]]:
+    def group(self, signals: Sequence[Signal]) -> dict[Subject, list[Signal]]:
         """All signals per canonical subject, unfiltered. Cluster-wide signals
         (traffic-graph model) are attached to every network subject and also
         kept under the cluster subject."""
-        by_subject: Dict[Subject, List[Signal]] = defaultdict(list)
-        cluster_wide: List[Signal] = []
+        by_subject: dict[Subject, list[Signal]] = defaultdict(list)
+        cluster_wide: list[Signal] = []
         for sig in signals:
             if sig.subject.kind is SubjectKind.CLUSTER:
                 cluster_wide.append(sig)
@@ -122,7 +122,7 @@ class Correlator:
             by_subject[Subject(SubjectKind.CLUSTER, "traffic")] = list(cluster_wide)
         return dict(by_subject)
 
-    def correlate(self, signals: Sequence[Signal]) -> List[Incident]:
+    def correlate(self, signals: Sequence[Signal]) -> list[Incident]:
         grouped = self.group(signals)
         cluster_key = Subject(SubjectKind.CLUSTER, "traffic")
         incidents = [Incident(s, sigs) for s, sigs in grouped.items() if s != cluster_key and self._actionable(sigs)]
@@ -133,7 +133,7 @@ class Correlator:
 
 
 class Diagnoser:
-    def __init__(self, sie: SiePort, runbooks: Optional[Dict[str, str]] = None, min_confidence: float = 0.5):
+    def __init__(self, sie: SiePort, runbooks: dict[str, str] | None = None, min_confidence: float = 0.5):
         self.sie = sie
         self.runbooks = runbooks or {}
         self.min_confidence = min_confidence
@@ -205,7 +205,7 @@ class Diagnoser:
 
     EVENT_FIELDS = ("container name", "exit code")
 
-    def _event_facts(self, anomalous: List[Signal]) -> Dict[str, object]:
+    def _event_facts(self, anomalous: list[Signal]) -> dict[str, object]:
         """Kubernetes event text (free text) -> facts the planner acts on.
         SIE decide answers "why is it failing" as a choice (measured: span
         extraction of a 'failure reason' got 1/12); SIE extract pulls named
@@ -216,7 +216,7 @@ class Diagnoser:
         text = " ".join(texts)[:1500]
         reported = _reported_reason(text)
         if reported:  # Kubernetes reported the reason as a field: a fact beats any model guess
-            facts: Dict[str, object] = {"failure reason": reported, "failure reason source": "kubernetes"}
+            facts: dict[str, object] = {"failure reason": reported, "failure reason source": "kubernetes"}
         else:  # free-text events only: SIE decide answers "why is it failing" as a choice
             probs = self.sie.decide(text, FAILURE_QUESTION, list(FAILURE_CHOICES))
             best = max(probs, key=probs.get)
@@ -226,7 +226,7 @@ class Diagnoser:
         facts.update({k: extracted[k] for k in self.EVENT_FIELDS if extracted.get(k)})  # only what was asked
         return facts
 
-    def _network(self, inc: Incident, anomalous: List[Signal]):
+    def _network(self, inc: Incident, anomalous: list[Signal]):
         typed = [ATTACK_ALIASES.get(s.label, s.label) for s in anomalous if s.label in ATTACK_LABELS or s.label in ATTACK_ALIASES]
         if typed:
             attack = max(set(typed), key=typed.count)
@@ -237,7 +237,7 @@ class Diagnoser:
         why = f"no rule matched; SIE classified evidence as '{best.split(':')[0]}' ({scores[best]:.2f})"
         return "network_attack" if attack else "network_anomaly", attack, scores[best] * inc.confidence, why
 
-    def _runbook(self, inc: Incident, category: str, attack: Optional[str], extra: str = "") -> Optional[str]:
+    def _runbook(self, inc: Incident, category: str, attack: str | None, extra: str = "") -> str | None:
         """SIE rerank picks the runbook that best matches the incident type. The
         query holds no per-incident numbers, so repeated incident types hit the
         adapter cache and cost no extra credits."""

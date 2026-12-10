@@ -1,46 +1,28 @@
 """Is a pod or a change already contained: quarantine checks, and whether an earlier Kavach change is still on the cluster."""
 from __future__ import annotations
 
-import enum
 import logging
 import time
-from collections import deque
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Callable, Deque, Dict, List, Optional, Set
+from typing import Any
 
-from kavach import telemetry
-from kavach.correlation import Correlator, Diagnoser
-from kavach.detectors.base import (
-    ConnectivityBatch, DetectorRegistry, EventBatch, FlowBatch, HandshakeBatch, PacketBatch, LogBatch, NodeBatch, PodBatch,
-    ResourceBatch, ServiceBatch, StorageBatch,
-)
-from kavach.detectors.health import ModelHealthMonitor
-from kavach.incident_memory import ESCALATED, FAILED, VERIFIED, IncidentMemory, summarize
-from kavach.domain.models import (Domain, FlowRecord, GuardVerdict, Incident, RemedyPlan, Signal, Subject,
-                                  SubjectKind)
-from kavach.ports import (
-    ApprovalPort, AuditLog, ClusterPort, EventSource, FlowSource, LogSource, NodeSource, PlannerPort, PodSource,
-    ResourceSource, ServiceSource, StorageSource,
-)
+from kavach.domain.models import Incident, SubjectKind
+from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa: F401
 from kavach.remedies.catalog import QUARANTINE_LABEL, QUARANTINE_POLICY
-from kavach.rootcause import RootCauseLocalizer
-from kavach.proof import write_bundle
-from kavach.remedies.base import RemedyError, _key as _change_key, undo_steps
-from kavach.remedies.catalog import RemedyCatalog
-from kavach.safety.autonomy import ApprovalPolicy
-from kavach.learning import PREFIX as LEARNED
-from kavach.safety.guards import ActionBudgetGuard, GuardChain, GuardContext, to_netpol_flows
-from kavach.verification import PolicySimulationVerifier, RescoreTracker
 
 log = logging.getLogger("kavach.controller")
 
 
-from kavach.loop.common import _contains, _labels, _pod_ips, _watch_key  # noqa: F401
-
-
 class ContainmentMixin:
-    def change_still_applied(self, key: str) -> Optional[bool]:
+    # Set by Controller.__init__ (kavach/controller.py); declared here so the mixin's contract is explicit.
+    _applied: Any
+    _contained_noted: Any
+    _quarantined_seen: Any
+    _released_seen: Any
+    audit: Any
+    cluster: Any
+    quarantine_grace_s: Any
+
+    def change_still_applied(self, key: str) -> bool | None:
         """Is the last fix with this budget key still in the cluster? True / False (someone undid it) / None (not
         known, or Kavach undid it itself because it failed)."""
         changes = self._applied.get(key)
@@ -64,7 +46,7 @@ class ContainmentMixin:
             return False
         try:
             live = self.cluster.get("Pod", subj.name, subj.namespace) or {}
-        except Exception:  # noqa: BLE001 - not known: handle the incident as usual
+        except Exception:
             return False
         labelled = ((live.get("metadata") or {}).get("labels") or {}).get(QUARANTINE_LABEL) == "true"
         if not labelled or self.cluster.get("NetworkPolicy", QUARANTINE_POLICY, subj.namespace) is None:
@@ -78,7 +60,7 @@ class ContainmentMixin:
                                                       "contained problem, not a new one (a person lifts the quarantine)"})
         return True
 
-    def _not_quarantined(self, dropped, now: Optional[float] = None):
+    def _not_quarantined(self, dropped, now: float | None = None):
         """Traffic Kavach itself cut (quarantined pods) is a fix working, not an outage.
         That includes drops reported shortly AFTER the quarantine was lifted (found live)."""
         now = time.time() if now is None else now

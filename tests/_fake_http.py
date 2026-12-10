@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, Tuple
 from urllib.parse import parse_qs, urlsplit
 
 Route = Callable[[str, str, Dict[str, str], Any, Dict[str, str]], Tuple[int, Any]]
@@ -13,7 +13,7 @@ Route = Callable[[str, str, Dict[str, str], Any, Dict[str, str]], Tuple[int, Any
 class FakeHttp:
     def __init__(self, route: Route):
         self.route = route
-        self.requests: List[Dict[str, Any]] = []
+        self.requests: list[dict[str, Any]] = []
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -48,7 +48,7 @@ class FakeHttp:
         self.server.shutdown()
         self.server.server_close()
 
-    def __enter__(self) -> "FakeHttp":
+    def __enter__(self) -> FakeHttp:
         return self
 
     def __exit__(self, *exc: Any) -> None:

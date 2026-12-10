@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List
+from typing import Any
 
 from kavach.investigator import READ_TOOLS, FixtureReader, Investigator
 
@@ -21,7 +21,7 @@ class FakeLLM:
 
     model = "fake-llm"
 
-    def __init__(self, script: List[Dict[str, Any]]):
+    def __init__(self, script: list[dict[str, Any]]):
         self.script, self.seen = list(script), []
 
     def chat(self, messages, tools):
@@ -93,13 +93,14 @@ def test_step_limit_and_model_failure_end_without_a_guess():
 
 # ------------------------------------------------------------------ in the controller
 def _controller(cluster, investigator, mode="enforce", approve=True):
+    from conftest import normal_traffic
+
     from kavach.adapters.memory import MemoryAuditLog, StaticApproval
     from kavach.bootstrap import Settings, build_controller
     from kavach.controller import Sources
     from kavach.detectors.base import Detector, DetectorRegistry, FlowBatch
     from kavach.domain.models import Domain, Signal, Subject, SubjectKind
     from kavach.ports import FlowSource
-    from conftest import normal_traffic
 
     class Flows(FlowSource):
         def poll(self):
@@ -143,7 +144,7 @@ def test_a_proven_cause_replaces_a_guessed_restart(cluster):
     c.tick()
     stages = [e["stage"] for e in audit.entries()]
     assert "investigation" in stages and "execute" not in stages
-    esc = [e for e in audit.entries() if e["stage"] == "escalate"][0]["reason"]
+    esc = next(e for e in audit.entries() if e["stage"] == "escalate")["reason"]
     assert "selects app=kart" in esc
 
 
@@ -155,7 +156,7 @@ def test_a_catalogue_fix_from_the_investigator_still_needs_a_person(cluster):
                         unsure=False)])
     c, audit, approval = _controller(cluster, Investigator(llm, FixtureReader(SELECTOR)))
     c.tick()
-    guards = [e for e in audit.entries() if e["stage"] == "guards"][0]
+    guards = next(e for e in audit.entries() if e["stage"] == "guards")
     assert any("LLM investigator" in v["reason"] for v in guards["verdicts"])
     assert approval.asked  # rollout_restart is MEDIUM; under "risk" mode it would not ask, but an LLM plan always asks
 

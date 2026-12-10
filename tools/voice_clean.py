@@ -147,7 +147,7 @@ def clean(src: Path, dst: Path) -> dict:
     y = fades(y, sr)
     after = frame_db(y, sr, 20)
     write(dst, y, sr)
-    gap = lambda d: float(np.percentile(d, 90) - np.percentile(d, 10))  # noqa: E731
+    gap = lambda d: float(np.percentile(d, 90) - np.percentile(d, 10))
     return {"file": src.name, "end_click_cut_ms": round(cut_ms), "pauses_shortened_s": shortened,
             "seconds": (round(len(x) / sr, 2), round(len(y) / sr, 2)),
             "speech_minus_pauses_db": (round(gap(before), 1), round(gap(after), 1))}

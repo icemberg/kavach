@@ -46,7 +46,9 @@ def test_a_pod_without_limits_is_never_forecast():
 
 
 def test_predicted_memory_exhaustion_raises_the_limit_before_the_crash(cluster):
-    from test_remediation_coverage import run as run_case, remedies, change
+    from test_remediation_coverage import change, remedies
+    from test_remediation_coverage import run as run_case
+
     from kavach.domain.models import Domain, Subject, SubjectKind
 
     r = run_case(cluster, "exhaustion_forecast", Domain.RESOURCE, Subject(SubjectKind.POD, "cart-1", "shop"),
@@ -56,7 +58,9 @@ def test_predicted_memory_exhaustion_raises_the_limit_before_the_crash(cluster):
 
 
 def test_predicted_cpu_throttling_of_a_server_adds_a_replica(cluster):
-    from test_remediation_coverage import run as run_case, remedies
+    from test_remediation_coverage import remedies
+    from test_remediation_coverage import run as run_case
+
     from kavach.domain.models import Domain, Subject, SubjectKind
 
     r = run_case(cluster, "exhaustion_forecast", Domain.RESOURCE, Subject(SubjectKind.POD, "cart-1", "shop"),

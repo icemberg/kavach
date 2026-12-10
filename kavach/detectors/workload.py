@@ -3,13 +3,10 @@ from __future__ import annotations
 
 import dataclasses
 from collections import defaultdict, deque
-from typing import Deque, Dict, List
-
 
 from kavach.detectors import features as F
 from kavach.detectors.base import Detector, PodBatch, ResourceBatch
 from kavach.domain.models import Domain, ResourceSample, Signal, Subject, SubjectKind
-
 
 HEALTHY_STATUSES = ("Running", "Succeeded")
 
@@ -33,7 +30,7 @@ class PodFailureDetector(Detector):
     def __init__(self, repo, recent_samples: int = 20):
         super().__init__(repo)
         self.recent_samples = recent_samples
-        self._restarts: Dict[str, Deque[int]] = defaultdict(lambda: deque(maxlen=recent_samples + 1))
+        self._restarts: dict[str, deque[int]] = defaultdict(lambda: deque(maxlen=recent_samples + 1))
 
     def _active(self, key: str, status: str, restarts: int) -> bool:
         seen = self._restarts[key]
@@ -61,7 +58,7 @@ class PodFailureDetector(Detector):
         self._features = list(spec.features)
         self._threshold = spec.threshold
 
-    def _detect(self, batch: PodBatch) -> List[Signal]:
+    def _detect(self, batch: PodBatch) -> list[Signal]:
         df = F.pods_to_frame(batch.pods)
         X = self._scaler.transform(df[self._features].to_numpy(dtype="float32")).reshape(len(df), 1, len(self._features))
         p = self._predict(X)
@@ -103,8 +100,8 @@ class PodStatusRuleDetector(Detector):
     def _load(self) -> None:  # rule: no artefact
         pass
 
-    def _detect(self, batch: PodBatch) -> List[Signal]:
-        out: List[Signal] = []
+    def _detect(self, batch: PodBatch) -> list[Signal]:
+        out: list[Signal] = []
         for p in batch.pods:
             label = p.status
             if p.status == "Pending" and not p.node and p.uptime_seconds >= self.UNSCHEDULABLE_AFTER_S:
@@ -131,7 +128,7 @@ class ResourceAnomalyDetector(Detector):
 
     def __init__(self, repo, history: int = F.RESOURCE_WINDOW + 1):
         super().__init__(repo)
-        self._history: Dict[str, Deque[ResourceSample]] = defaultdict(lambda: deque(maxlen=history))
+        self._history: dict[str, deque[ResourceSample]] = defaultdict(lambda: deque(maxlen=history))
 
     def _load(self) -> None:
         import joblib
@@ -153,8 +150,8 @@ class ResourceAnomalyDetector(Detector):
             s, cpu_request=s.cpu_request * fc, cpu_limit=s.cpu_limit * fc, cpu_usage=s.cpu_usage * fc,
             memory_request=s.memory_request * fm, memory_limit=s.memory_limit * fm, memory_usage=s.memory_usage * fm)
 
-    def _detect(self, batch: ResourceBatch) -> List[Signal]:
-        latest: Dict[str, ResourceSample] = {}
+    def _detect(self, batch: ResourceBatch) -> list[Signal]:
+        latest: dict[str, ResourceSample] = {}
         for s in sorted(batch.samples, key=lambda s: s.timestamp):
             key = f"{s.namespace}/{s.pod}"
             s = self._rescaled(s)
@@ -167,7 +164,7 @@ class ResourceAnomalyDetector(Detector):
         if current.empty:
             return []
         X = current[list(F.RESOURCE_FEATURES)]
-        out: List[Signal] = []
+        out: list[Signal] = []
         for target in self.TARGETS:
             p = self._models[target].predict_proba(X)[:, 1]
             for row, score in zip(current.itertuples(index=False), p):

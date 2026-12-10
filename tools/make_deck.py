@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import make_video as mv  # noqa: E402
+import make_video as mv
 
 ROOT = mv.ROOT
 sys.path.insert(0, str(ROOT))

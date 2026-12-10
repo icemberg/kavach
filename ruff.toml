@@ -1,0 +1,50 @@
+# Lint rules for Kavach (ruff). Run: python -m ruff check .   CI runs the same command.
+target-version = "py38"   # the model-equivalence CI job imports Kavach on Python 3.8; the runtime is 3.12
+line-length = 120
+extend-exclude = [
+    "kavach/adapters/hubble_pb",  # generated protobuf code
+    "legacy",                     # the original models' code, kept as it was
+    "data", "runs", "models", "docs",
+]
+
+[lint]
+select = [
+    "E", "F", "W",   # pycodestyle and pyflakes: syntax, undefined names, unused code
+    "B",             # bugbear: likely bugs (loop closures, mutable defaults, ...)
+    "I",             # import order
+    "UP",            # modern Python 3.12 syntax
+    "SIM", "C4", "PIE", "RET", "PERF",  # simpler, faster code
+    "RUF",           # ruff's own checks
+    "S",             # security (bandit)
+    "PLE", "PLW",    # pylint errors and warnings
+    "LOG", "T10",    # logging misuse, debugger left in
+]
+ignore = [
+    "E501",     # long lines: data tables and messages; no formatter is enforced
+    "E741",     # short names such as l in small comprehensions
+    "S603", "S607",  # subprocess with fixed argument lists (kubectl, helm, ffmpeg), never a shell
+    "PLW1510",  # subprocess.run without check=True: the return code is read
+    "S311",     # random is used for sampling, not for security
+    "RUF001", "RUF002", "RUF003",  # typographic characters in prose are intended
+    "PLW2901",  # rebinding a loop variable after cleaning it
+    "SIM105",   # try/except/pass is clearer than contextlib.suppress here
+    "SIM108",   # ternary only where it reads better
+    "RET504", "RET505", "RET506", "RET507", "RET508",  # return style
+    "PERF203",  # try in a loop: one bad item must not stop the rest
+    "RUF005",   # list concatenation reads better in argument lists
+    "PLC0415",  # imports inside functions keep optional dependencies optional
+    "UP042",    # str + Enum is kept for JSON compatibility
+    "B905",     # zip() over lists of the same length by construction
+    "RUF059",   # unused unpacked names document the shape
+    "S105", "S106", "S107",  # the flagged strings are NAMES of environment variables (GITHUB_TOKEN), not secrets
+    "PERF401",  # loops with a condition read clearer than an extend() with a generator here
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S", "PLW0603", "B017", "PLW0108", "RUF012", "E731", "B018"]
+"tools/**" = ["S", "PLW0603", "B023", "E402", "E731", "SIM115", "B007", "PLW0108"]  # scripts, run by hand
+"kavach/__main__.py" = ["F401"]   # re-exports for tests and the old entry points
+# Shipped byte-for-byte inside every proof bundle and run there by any Python 3: keep them as they are, so old
+# bundles still match Kavach's own evaluator (kavach/proof.py compares the hashes).
+"kavach/safety/netpol.py" = ["UP", "I", "F401"]
+"kavach/proof_verifier.py" = ["UP", "I", "F401"]

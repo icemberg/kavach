@@ -19,7 +19,7 @@ How ownership is read (checked against the Argo CD docs on 2026-12-09):
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable
 
 from kavach.domain.models import GuardVerdict
 from kavach.ports import ClusterPort
@@ -31,7 +31,7 @@ FLUX_PREFIXES = ("kustomize.toolkit.fluxcd.io/", "helm.toolkit.fluxcd.io/")
 FLUX_OPT_OUT = "kustomize.toolkit.fluxcd.io/reconcile"
 
 
-def owner(obj: Optional[Dict[str, Any]]) -> Optional[Tuple[str, str]]:
+def owner(obj: dict[str, Any] | None) -> tuple[str, str] | None:
     """("argocd", app) | ("flux-kustomize", name) | ("flux-helm", name) | None."""
     if not obj:
         return None
@@ -55,7 +55,7 @@ class GitOpsOwnerGuard(Guard):
 
     name = "gitops_owner"
 
-    def __init__(self, cluster: ClusterPort, argo_app: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None):
+    def __init__(self, cluster: ClusterPort, argo_app: Callable[[str], dict[str, Any] | None] | None = None):
         self.cluster, self.argo_app = cluster, argo_app
 
     def check(self, ctx: GuardContext) -> GuardVerdict:

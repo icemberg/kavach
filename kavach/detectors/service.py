@@ -25,7 +25,6 @@ import re
 import statistics
 import time
 from collections import defaultdict, deque
-from typing import Deque, Dict, List, Tuple
 
 from kavach.detectors.base import Detector, EventBatch, LogBatch, ServiceBatch
 from kavach.domain.models import Domain, Signal, Subject, SubjectKind
@@ -67,20 +66,20 @@ class EventStormDetector(Detector):
     def __init__(self, repo, min_repeats: int = 3, window_s: float = 300.0):
         super().__init__(repo)
         self.min_repeats, self.window_s = min_repeats, window_s
-        self._seen_count: Dict[str, int] = {}  # event uid -> last counter seen
-        self._growth: Dict[Tuple[str, str, str, str], Deque[Tuple[float, int]]] = defaultdict(deque)
+        self._seen_count: dict[str, int] = {}  # event uid -> last counter seen
+        self._growth: dict[tuple[str, str, str, str], deque[tuple[float, int]]] = defaultdict(deque)
         self._started = False
 
     def _load(self) -> None:
         pass
 
-    def _detect(self, batch: EventBatch) -> List[Signal]:
+    def _detect(self, batch: EventBatch) -> list[Signal]:
         now = time.time()
         first = not self._started  # the first poll only learns counters: old events are history
         self._started = True
-        alarms: Dict[Tuple[str, str, str], Dict] = {}
+        alarms: dict[tuple[str, str, str], dict] = {}
         for e in batch.events:
-            if e.type != "Warning" or e.reason not in CRITICAL_REASONS and e.reason not in REPEATING_REASONS:
+            if e.type != "Warning" or (e.reason not in CRITICAL_REASONS and e.reason not in REPEATING_REASONS):
                 continue
             key = e.uid or f"{e.namespace}/{e.kind}/{e.name}/{e.reason}"
             before = self._seen_count.get(key)
@@ -124,12 +123,12 @@ class ServiceEndpointsDetector(Detector):
 
     def __init__(self, repo):
         super().__init__(repo)
-        self._had_ready: Dict[Tuple[str, str], int] = {}  # service -> most ready endpoints seen
+        self._had_ready: dict[tuple[str, str], int] = {}  # service -> most ready endpoints seen
 
     def _load(self) -> None:
         pass
 
-    def _detect(self, batch: ServiceBatch) -> List[Signal]:
+    def _detect(self, batch: ServiceBatch) -> list[Signal]:
         out = []
         for s in batch.services:
             key = (s.namespace, s.name)
@@ -152,10 +151,10 @@ FATAL_LINE = re.compile(r"\bpanic:|\bFATAL\b|Traceback \(most recent call last\)
                         r"|SIGSEGV|\bout of memory\b", re.I)
 
 
-def count_errors(lines) -> Tuple[int, int, List[str]]:
+def count_errors(lines) -> tuple[int, int, list[str]]:
     """-> (error lines, fatal lines, up to 3 examples). Shared by the live source and the tests."""
     errors = fatal = 0
-    examples: List[str] = []
+    examples: list[str] = []
     for line in lines:
         f = bool(FATAL_LINE.search(line))
         e = f or bool(ERROR_LINE.search(line))
@@ -175,12 +174,12 @@ class LogErrorBurstDetector(Detector):
                  history: int = 40):
         super().__init__(repo)
         self.learn_polls, self.z, self.min_errors, self.min_fatal = learn_polls, z, min_errors, min_fatal
-        self._hist: Dict[Tuple[str, str], Deque[int]] = defaultdict(lambda: deque(maxlen=history))
+        self._hist: dict[tuple[str, str], deque[int]] = defaultdict(lambda: deque(maxlen=history))
 
     def _load(self) -> None:
         pass
 
-    def _detect(self, batch: LogBatch) -> List[Signal]:
+    def _detect(self, batch: LogBatch) -> list[Signal]:
         out = []
         for s in batch.logs:
             # per workload, not per pod: a restarted pod gets a new name but the same normal error rate
