@@ -110,3 +110,26 @@ def test_a_long_pause_between_polls_is_not_a_volume_surge():
     flood = normal() + [f("10.0.0.2", "10.0.0.53", 53, packets=400)]
     assert by_ip(d.detect(FlowBatch(flood, window_s=15.0)))["10.0.0.2"].is_anomaly
     assert by_ip(d.detect(FlowBatch(flood * 4, window_s=60.0)))["10.0.0.2"].is_anomaly
+
+
+def test_an_in_cluster_address_nobody_owns_is_not_a_new_or_outside_edge():
+    """Found on the production-app test (2026-12-11): after a rollout, old connections to the replaced pod's IP
+    (owned by nobody now) counted as new edges to an outside host, and a normal client looked like lateral
+    movement. A public address still counts as outside."""
+    d = learned()
+    gone = normal() + [f("10.0.0.4", "10.0.0.99", 8080), f("10.0.0.4", "10.0.0.98", 8080)]  # pods that are gone
+    s = by_ip(d.detect(FlowBatch(gone)))["10.0.0.4"]
+    assert not s.is_anomaly and s.evidence["new_edge_count"] == 0 and s.evidence["new_outside"] == 0
+    outside = normal() + [f("10.0.0.4", "203.0.113.10", 4444)]
+    s = by_ip(d.detect(FlowBatch(outside)))["10.0.0.4"]
+    assert s.is_anomaly and s.evidence["new_outside"] == 1
+
+
+def test_count_noise_is_not_a_volume_surge():
+    """A load generator's normal bursts reached z = 6.1 against a spread learned in 5 quiet minutes; counts vary
+    by about sqrt(mean) even when nothing changes."""
+    d = learned()
+    base = normal()
+    burst = base + base[: max(2, len(base) // 2)]  # half as many flows again: a burst, not an attack
+    s = by_ip(d.detect(FlowBatch(burst)))
+    assert not any(x.is_anomaly and x.label == "VolumeSurge" for x in s.values())

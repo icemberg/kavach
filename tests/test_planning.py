@@ -147,3 +147,22 @@ def test_new_edges_right_after_a_rollout_are_the_change_not_lateral_movement():
     assert remedies == [] and "new revision of frontend" in why and "cartservice:7071" in why
     assert plan(3 * 3600, "ContractViolation")[0] == ["isolate_pod"]  # no recent rollout: an attack, as before
     assert plan(120, "PortScan")[0] == ["isolate_pod"]  # a scan is not a contract-only change: acts as before
+
+
+def test_a_reused_replicaset_still_counts_as_a_recent_rollout_through_its_new_pods():
+    """Going back to a template used before, Kubernetes reuses the old ReplicaSet (old creation time). Found on the
+    production-app test (2026-12-11): the rollout looked hours old and the rollback was not planned."""
+    from datetime import datetime, timedelta, timezone
+
+    from kavach.adapters.local_ai import _rolled_out_within
+    from kavach.adapters.memory import InMemoryCluster
+
+    c = InMemoryCluster()
+    _rolled_out(c, "web", "shop", 3 * 86400)  # revision 2's ReplicaSet was created three days ago
+    c.add_pod("web-2-new", "shop", "10.0.0.9", {"app": "web"}, workload="web")
+    pod = c.objects[("Pod", "shop", "web-2-new")]["metadata"]
+    pod["ownerReferences"] = [{"kind": "ReplicaSet", "name": "web-2"}]
+    pod["creationTimestamp"] = (datetime.now(timezone.utc) - timedelta(seconds=90)).isoformat()
+    assert _rolled_out_within(c, "web", "shop", 900)  # its pods are 90 s old: the revision just started again
+    pod["creationTimestamp"] = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
+    assert not _rolled_out_within(c, "web", "shop", 900)  # old pods too: no recent rollout

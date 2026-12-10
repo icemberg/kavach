@@ -1,0 +1,220 @@
+{
+ "context": "kavach-prod",
+ "namespace": "boutique",
+ "app": "Online Boutique v0.10.3",
+ "faults": [
+  {
+   "name": "bad_rollout",
+   "expect": "the change is named; rollout_undo, verified",
+   "detected_after_s": 10,
+   "finished_after_s": null,
+   "stages": [
+    "signals",
+    "incident",
+    "escalate",
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "proof_bundle",
+    "signals",
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "signals",
+    "verify_eventual",
+    "signals",
+    "signals",
+    "verify_eventual",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "73de33478c29",
+     "subject": "pod:boutique/frontend-55d6d965db-kmbpz",
+     "detectors": "['tcp_handshake']",
+     "summary": "service unreachable, connection timeout, pod subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "73de33478c29",
+     "subject": "pod:boutique/frontend-55d6d965db-kmbpz",
+     "reason": "ConnectionTimeout on port 8080: most attempts get no answer at all (server hung, node or network problem) (0 refused and 10 unanswered of 14 attempts; clients ['10.244.0.123', '10.244.0.77']). Next check: the server does not answer: check whether the pod is hung (kubectl describe, logs) and its node"
+    },
+    {
+     "stage": "incident",
+     "incident": "bc35ba19b789",
+     "subject": "pod:boutique/loadgenerator-d7ff57dcc-kgpm4",
+     "detectors": "['service_contract']",
+     "summary": "network attack, lateral movement, volume surge, pod subject"
+    },
+    {
+     "stage": "guards",
+     "incident": "bc35ba19b789",
+     "remedy": "isolate_pod"
+    },
+    {
+     "stage": "approval",
+     "incident": "bc35ba19b789",
+     "remedy": "isolate_pod"
+    },
+    {
+     "stage": "execute",
+     "incident": "bc35ba19b789",
+     "remedy": "isolate_pod"
+    },
+    {
+     "stage": "verify_immediate",
+     "incident": "bc35ba19b789"
+    },
+    {
+     "stage": "incident",
+     "incident": "7396777c80a6",
+     "subject": "pod:boutique/productcatalogservice-c689df695-n8cc9",
+     "detectors": "['k8s_events', 'pod_status_rules']",
+     "summary": "pod failure, err image pull, event:failed, failure reason imagepullbackoff, pod subject"
+    },
+    {
+     "stage": "guards",
+     "incident": "7396777c80a6",
+     "remedy": "rollout_undo"
+    },
+    {
+     "stage": "approval",
+     "incident": "7396777c80a6",
+     "remedy": "rollout_undo"
+    },
+    {
+     "stage": "execute",
+     "incident": "7396777c80a6",
+     "remedy": "rollout_undo"
+    },
+    {
+     "stage": "verify_immediate",
+     "incident": "7396777c80a6"
+    },
+    {
+     "stage": "verify_eventual",
+     "incident": "bc35ba19b789"
+    },
+    {
+     "stage": "verify_eventual",
+     "incident": "7396777c80a6"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": -1,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": -1,
+    "pages_of": 5
+   },
+   "quarantines_lifted": [
+    "pod/loadgenerator-d7ff57dcc-kgpm4"
+   ]
+  },
+  {
+   "name": "selector_typo",
+   "expect": "the exact cause (selector) to a person; no blind restart",
+   "detected_after_s": 20,
+   "finished_after_s": 20,
+   "stages": [
+    "signals",
+    "incident",
+    "escalate",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "973765252522",
+     "subject": "workload:boutique/currencyservice",
+     "detectors": "['service_endpoints']",
+     "summary": "service disruption, no ready endpoints, workload subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "973765252522",
+     "subject": "workload:boutique/currencyservice",
+     "reason": "NoReadyEndpoints: every request to this Service fails: none of its pods is ready. Next check: no pod behind the Service is ready: check readiness probes and pod status (kubectl get endpoints). (Service boutique/currencyservice selects app=currencysvc, which matches no pod; pods here have app=adservi"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": -1,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": -1,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": -1,
+    "pages_of": 5
+   },
+   "quarantines_lifted": [
+    "pod/loadgenerator-d7ff57dcc-kgpm4"
+   ]
+  }
+ ],
+ "started": "20261211-035632",
+ "audit": "runs\\live-20261211-035636\\audit.jsonl",
+ "normal": {
+  "minutes": 10.0,
+  "rows": [],
+  "health": {
+   "ready": 12,
+   "of": 12,
+   "not_ready": [],
+   "pages_ok": 5,
+   "pages_of": 5
+  }
+ }
+}

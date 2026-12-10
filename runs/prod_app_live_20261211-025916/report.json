@@ -1,0 +1,19 @@
+{
+ "context": "kavach-prod",
+ "namespace": "boutique",
+ "app": "Online Boutique v0.10.3",
+ "faults": [],
+ "started": "20261211-025916",
+ "audit": "runs\\live-20261211-025921\\audit.jsonl",
+ "normal": {
+  "minutes": 10.0,
+  "rows": [],
+  "health": {
+   "ready": 12,
+   "of": 12,
+   "not_ready": [],
+   "pages_ok": 5,
+   "pages_of": 5
+  }
+ }
+}

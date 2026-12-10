@@ -72,8 +72,10 @@ class KubernetesCluster(ClusterPort):
 
         now = time.time()
         if now - getattr(self, "_svc_at", 0) > 30:  # one list per 30 s, not one call per IP
-            self._svc = {s.spec.cluster_ip: (s.metadata.namespace, dict(s.spec.selector or {}))
-                         for s in self._api("Service").get().items if s.spec.cluster_ip not in (None, "None")}
+            # the dynamic client keeps the JSON field names (clusterIP, not cluster_ip): found on the production-app
+            # test (2026-12-11), every Service IP was unresolved on a live cluster
+            self._svc = {s.spec.clusterIP: (s.metadata.namespace, dict(s.spec.selector or {}))
+                         for s in self._api("Service").get().items if s.spec.clusterIP not in (None, "None", "")}
             self._svc_at = now
         return self._svc.get(ip)
 

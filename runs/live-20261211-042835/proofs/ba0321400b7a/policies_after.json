@@ -1,0 +1,54 @@
+[
+ {
+  "apiVersion": "networking.k8s.io/v1",
+  "kind": "NetworkPolicy",
+  "metadata": {
+   "annotations": {
+    "kavach.io/incident": "ba0321400b7a"
+   },
+   "creationTimestamp": "2026-12-10T23:28:59Z",
+   "generation": 1,
+   "labels": {
+    "app.kubernetes.io/managed-by": "kavach"
+   },
+   "managedFields": [
+    {
+     "apiVersion": "networking.k8s.io/v1",
+     "fieldsType": "FieldsV1",
+     "fieldsV1": {
+      "f:metadata": {
+       "f:annotations": {
+        "f:kavach.io/incident": {}
+       },
+       "f:labels": {
+        "f:app.kubernetes.io/managed-by": {}
+       }
+      },
+      "f:spec": {
+       "f:podSelector": {},
+       "f:policyTypes": {}
+      }
+     },
+     "manager": "kavach",
+     "operation": "Apply",
+     "time": "2026-12-10T23:28:59Z"
+    }
+   ],
+   "name": "kavach-quarantine",
+   "namespace": "boutique",
+   "resourceVersion": "20885",
+   "uid": "91f659c7-547c-4a6d-ace8-f162b066fc49"
+  },
+  "spec": {
+   "podSelector": {
+    "matchLabels": {
+     "kavach.io/quarantine": "true"
+    }
+   },
+   "policyTypes": [
+    "Ingress",
+    "Egress"
+   ]
+  }
+ }
+]

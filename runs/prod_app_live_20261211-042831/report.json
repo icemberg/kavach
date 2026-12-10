@@ -1,0 +1,455 @@
+{
+ "context": "kavach-prod",
+ "namespace": "boutique",
+ "app": "Online Boutique v0.10.3",
+ "faults": [
+  {
+   "name": "bad_rollout",
+   "expect": "the change is named; rollout_undo, verified",
+   "detected_after_s": 30,
+   "finished_after_s": 30,
+   "stages": [
+    "signals",
+    "signals",
+    "incident",
+    "escalate",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "5e101fe92367",
+     "subject": "pod:boutique/productcatalogservice-c689df695-5xln9",
+     "detectors": "['k8s_events', 'pod_status_rules']",
+     "summary": "pod failure, event:failed, image pull back off, failure reason imagepullbackoff, pod subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "5e101fe92367",
+     "subject": "pod:boutique/productcatalogservice-c689df695-5xln9",
+     "reason": "ImagePullBackOff: the pod never starts, so a restart cannot help; a person must fix the image/config or add capacity"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": []
+  },
+  {
+   "name": "selector_typo",
+   "expect": "the exact cause (selector) to a person; no blind restart",
+   "detected_after_s": 20,
+   "finished_after_s": 20,
+   "stages": [
+    "signals",
+    "incident",
+    "escalate",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "af8a5214b28b",
+     "subject": "workload:boutique/currencyservice",
+     "detectors": "['service_endpoints']",
+     "summary": "service disruption, no ready endpoints, workload subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "af8a5214b28b",
+     "subject": "workload:boutique/currencyservice",
+     "reason": "NoReadyEndpoints: every request to this Service fails: none of its pods is ready. Next check: no pod behind the Service is ready: check readiness probes and pod status (kubectl get endpoints). (Service boutique/currencyservice selects app=currencysvc, which matches no pod; pods here have app=adservi"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 0,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": [
+    "pod/loadgenerator-d7ff57dcc-kgpm4"
+   ]
+  },
+  {
+   "name": "wrong_address",
+   "expect": "the wrong env address named (spec check), sent to a person",
+   "detected_after_s": 30,
+   "finished_after_s": 30,
+   "stages": [
+    "signals",
+    "signals",
+    "incident",
+    "escalate",
+    "signals",
+    "incident",
+    "escalate",
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "proof_bundle",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "7b8306ff486c",
+     "subject": "pod:boutique/frontend-55d6d965db-kmbpz",
+     "detectors": "['service_contract']",
+     "summary": "network attack, lateral movement, contract violation, pod subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "7b8306ff486c",
+     "subject": "pod:boutique/frontend-55d6d965db-kmbpz",
+     "reason": "LateralMovement from frontend-55d6d965db-kmbpz, which is outside the cluster, and no attacked pod is known to block it at: a person decides"
+    },
+    {
+     "stage": "incident",
+     "incident": "16a4f677768a",
+     "subject": "ip:/10.244.0.123",
+     "detectors": "['service_contract']",
+     "summary": "network attack, lateral movement, contract violation, ip subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "16a4f677768a",
+     "subject": "ip:/10.244.0.123",
+     "reason": "LateralMovement from 10.244.0.123, which is outside the cluster, and no attacked pod is known to block it at: a person decides"
+    },
+    {
+     "stage": "incident",
+     "incident": "ba0321400b7a",
+     "subject": "pod:boutique/loadgenerator-d7ff57dcc-kgpm4",
+     "detectors": "['service_contract']",
+     "summary": "network attack, lateral movement, contract violation, pod subject"
+    },
+    {
+     "stage": "guards",
+     "incident": "ba0321400b7a",
+     "remedy": "isolate_pod"
+    },
+    {
+     "stage": "approval",
+     "incident": "ba0321400b7a",
+     "remedy": "isolate_pod"
+    },
+    {
+     "stage": "execute",
+     "incident": "ba0321400b7a",
+     "remedy": "isolate_pod"
+    },
+    {
+     "stage": "verify_immediate",
+     "incident": "ba0321400b7a"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 0,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": [
+    "pod/loadgenerator-d7ff57dcc-kgpm4"
+   ]
+  },
+  {
+   "name": "memory_pressure",
+   "expect": "memory near the limit: a raise before an OOM kill (or after one), verified",
+   "detected_after_s": 31,
+   "finished_after_s": 31,
+   "stages": [
+    "signals",
+    "verify_eventual",
+    "signals",
+    "incident",
+    "plan_rejected",
+    "signals",
+    "incident",
+    "plan_rejected"
+   ],
+   "rows": [
+    {
+     "stage": "verify_eventual",
+     "incident": "4305986582d0"
+    },
+    {
+     "stage": "incident",
+     "incident": "baa798adff17",
+     "subject": "pod:boutique/recommendationservice-77bbbdd5cf-mjdqb",
+     "detectors": "['exhaustion_forecast', 'resource_anomaly:memory']",
+     "summary": "resource pressure, memory limit soon, memory anomaly, pod subject"
+    },
+    {
+     "stage": "plan_rejected",
+     "incident": "baa798adff17",
+     "remedy": "set_resource_limits",
+     "reason": "deployment boutique/boutique/recommendationservice not found"
+    },
+    {
+     "stage": "incident",
+     "incident": "13d05a99223e",
+     "subject": "pod:boutique/recommendationservice-77bbbdd5cf-mjdqb",
+     "detectors": "['resource_anomaly:memory']",
+     "summary": "resource pressure, memory anomaly, pod subject"
+    },
+    {
+     "stage": "plan_rejected",
+     "incident": "13d05a99223e",
+     "remedy": "set_resource_limits",
+     "reason": "deployment boutique/boutique/recommendationservice not found"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": [
+    "pod/loadgenerator-d7ff57dcc-kgpm4"
+   ]
+  },
+  {
+   "name": "cpu_pressure",
+   "expect": "CPU saturation seen; scale out or a warning, no harm",
+   "detected_after_s": 30,
+   "finished_after_s": 30,
+   "stages": [
+    "signals",
+    "signals",
+    "incident",
+    "escalate",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "6e035cf0e461",
+     "subject": "pod:boutique/frontend-55d6d965db-h4d87",
+     "detectors": "['exhaustion_forecast']",
+     "summary": "resource pressure, cpulimit soon, pod subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "6e035cf0e461",
+     "subject": "pod:boutique/frontend-55d6d965db-h4d87",
+     "reason": "confidence 0.33 below 0.5"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": []
+  },
+  {
+   "name": "pod_kill",
+   "expect": "Kubernetes heals it; Kavach does no harm",
+   "detected_after_s": 20,
+   "finished_after_s": 60,
+   "stages": [
+    "signals",
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "proof_bundle",
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "signals",
+    "signals",
+    "verify_eventual",
+    "signals",
+    "verify_eventual",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "b87db32039b2",
+     "subject": "pod:boutique/checkoutservice-7f5c4d6b9c-r5brs",
+     "detectors": "['service_contract']",
+     "summary": "network attack, lateral movement, contract violation, pod subject"
+    },
+    {
+     "stage": "guards",
+     "incident": "b87db32039b2",
+     "remedy": "isolate_pod"
+    },
+    {
+     "stage": "approval",
+     "incident": "b87db32039b2",
+     "remedy": "isolate_pod"
+    },
+    {
+     "stage": "execute",
+     "incident": "b87db32039b2",
+     "remedy": "isolate_pod"
+    },
+    {
+     "stage": "verify_immediate",
+     "incident": "b87db32039b2"
+    },
+    {
+     "stage": "incident",
+     "incident": "83be615b6257",
+     "subject": "workload:boutique/cartservice",
+     "detectors": "['service_endpoints']",
+     "summary": "service disruption, no ready endpoints, workload subject"
+    },
+    {
+     "stage": "guards",
+     "incident": "83be615b6257",
+     "remedy": "rollout_restart"
+    },
+    {
+     "stage": "approval",
+     "incident": "83be615b6257",
+     "remedy": "rollout_restart"
+    },
+    {
+     "stage": "execute",
+     "incident": "83be615b6257",
+     "remedy": "rollout_restart"
+    },
+    {
+     "stage": "verify_immediate",
+     "incident": "83be615b6257"
+    },
+    {
+     "stage": "verify_eventual",
+     "incident": "b87db32039b2"
+    },
+    {
+     "stage": "verify_eventual",
+     "incident": "83be615b6257"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": [
+    "pod/checkoutservice-7f5c4d6b9c-r5brs"
+   ]
+  }
+ ],
+ "started": "20261211-042831",
+ "audit": "runs\\live-20261211-042835\\audit.jsonl",
+ "normal": {
+  "minutes": 10.0,
+  "rows": [],
+  "health": {
+   "ready": 12,
+   "of": 12,
+   "not_ready": [],
+   "pages_ok": 5,
+   "pages_of": 5
+  }
+ }
+}

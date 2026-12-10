@@ -258,3 +258,27 @@ def test_a_service_whose_selector_matches_no_pod_is_not_restarted(shop):
     r = run(shop, "service_endpoints", Domain.SERVICE, Subject(WL, "redis", "shop"), "NoReadyEndpoints",
             {"service": "redis", "meaning": "no ready pod", "ready": 0, "not_ready": 0})
     assert remedies(r) == [] and "matches no pod" in r["escalate"][0] and "app=redis" in r["escalate"][0]
+
+
+def test_a_service_whose_pods_are_still_starting_is_not_restarted(shop):
+    """Found on the production-app test (2026-12-11): after a pod kill, the replacement pod was restarted while it
+    was still starting."""
+    from datetime import datetime, timedelta, timezone
+
+    for (kind, _ns, _name), o in shop.objects.items():
+        if kind == "Pod" and o.get("_workload") == "redis":
+            o["metadata"]["creationTimestamp"] = (datetime.now(timezone.utc) - timedelta(seconds=20)).isoformat()
+    r = run(shop, "service_endpoints", Domain.SERVICE, Subject(WL, "redis", "shop"), "NoReadyEndpoints",
+            {"service": "redis", "meaning": "no ready pod", "ready": 0, "not_ready": 1})
+    assert remedies(r) == [] and "Kubernetes is replacing them" in r["escalate"][0]
+
+
+def test_the_workload_name_never_carries_the_namespace():
+    from kavach.adapters.local_ai import _workload_of
+    from kavach.domain.models import Incident
+
+    pod = Subject(POD, "rec-1", "shop")
+    normal = Signal("service_contract", Domain.NETWORK, pod, 0.0, False, "WithinContract", {"workload": "shop/rec"})
+    anomalous = Signal("resource_anomaly:memory", Domain.RESOURCE, pod, 1.0, True, "memory_anomaly", {"workload": "rec"})
+    assert _workload_of(Incident(pod, [normal, anomalous])) == "rec"
+    assert _workload_of(Incident(pod, [normal])) == "rec"  # the prefix is stripped even then

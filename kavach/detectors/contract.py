@@ -23,15 +23,26 @@ import logging
 import statistics
 from collections import defaultdict
 from pathlib import Path
-from typing import Callable, Tuple
+from typing import Callable, Sequence, Tuple, TypedDict
 
 from kavach.detectors.base import Detector, FlowBatch
 from kavach.domain.models import Domain, FlowRecord, Signal, Subject, SubjectKind
+from kavach.ipranges import in_cluster_range
 
 log = logging.getLogger(__name__)
 
 Edge = Tuple[str, int]  # (destination identity, destination port)
 EPHEMERAL = 32768
+
+
+class SourceStats(TypedDict):
+    """One source workload's requests in one batch."""
+
+    ip: str
+    edges: set[tuple[str, int]]
+    ports: set[int]
+    hosts: set[str]
+    flows: int
 
 
 def _looks_like_ip(identity: str) -> bool:
@@ -95,14 +106,20 @@ class ServiceContractDetector(Detector):
         return ip
 
     # --------------------------------------------------------------- learn
-    def _per_source(self, flows: list[FlowRecord]) -> dict[str, dict[str, object]]:
-        out: dict[str, dict[str, object]] = {}
+    def _per_source(self, flows: Sequence[FlowRecord]) -> dict[str, SourceStats]:
+        out: dict[str, SourceStats] = {}
         for f in flows:
             if not is_request(f):
                 continue
             src = self.identity(f.src_ip)
-            s = out.setdefault(src, {"ip": f.src_ip, "edges": set(), "ports": set(), "hosts": set(), "flows": 0})
+            s = out.setdefault(src, SourceStats(ip=f.src_ip, edges=set(), ports=set(), hosts=set(), flows=0))
             dst = self.identity(f.dst_ip)
+            if self.resolve is not None and dst == f.dst_ip and in_cluster_range(f.dst_ip):
+                # an in-cluster address nobody owns now: a pod that is gone (a rollout replaced it, the old
+                # connections linger) or a Service with no backend. Not a new edge, and not "outside" (found on the
+                # production-app test, 2026-12-11: a normal rollout looked like lateral movement)
+                s["flows"] += max(1, int(f.packets or 1))
+                continue
             s["edges"].add((dst, int(f.dst_port)))
             s["ports"].add(int(f.dst_port))
             s["hosts"].add(dst)
@@ -117,7 +134,10 @@ class ServiceContractDetector(Detector):
                 xs = xs + [0] * max(0, pad)
                 med = statistics.median(xs)
                 mad = statistics.median([abs(x - med) for x in xs]) * 1.4826
-                self.baseline[src][m] = (med, max(mad, 1.0, 0.1 * med))
+                # counts (flows, ports, hosts per tick) vary by about sqrt(mean) even when nothing changes (Poisson):
+                # a load generator's normal bursts reached z = 6.1 against a spread learned in 5 quiet minutes
+                # (production-app test, 2026-12-11)
+                self.baseline[src][m] = (med, max(mad, 1.0, 0.1 * med, med ** 0.5))
         self.learned = True
         if self.contract_path:
             self.save()

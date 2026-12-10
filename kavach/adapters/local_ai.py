@@ -308,6 +308,10 @@ class RulePlanner(PlannerPort):
             if unmatched is not None:  # found on the production-app test (2026-12-11): a selector typo got a restart
                 self._service_note = unmatched
                 return []
+            starting = _all_pods_starting(self.cluster, workload, subj.namespace)
+            if starting:  # found on the production-app test: a killed pod's replacement was restarted while it started
+                self._service_note = starting
+                return []
         if labels & RESTART_ON:
             return [_p("rollout_restart", inc, params, d)]
         return []
@@ -369,6 +373,32 @@ def _changed_by_rollout(cluster: ClusterPort, inc: Incident, subj) -> str:
             f"the last {CHANGE_WINDOW_S // 60} min){': ' + ', '.join(edges) if edges else ''}. This is most likely the "
             "change itself (a new address or dependency), not an attack: check the change (kavach changes) and "
             "roll it back if it is wrong; Kavach does not quarantine a workload for its own new release")
+
+
+STARTUP_GRACE_S = 120
+
+
+def _all_pods_starting(cluster: ClusterPort, workload: str, namespace: str) -> str:
+    """When every pod of the workload started within STARTUP_GRACE_S, Kubernetes is replacing them (a node or a
+    person killed one, a rollout): a restart would only start them again. Returns the note, or ""."""
+    from datetime import datetime, timezone
+
+    ages = []
+    for p in cluster.pods(namespace):
+        if p.workload != workload:
+            continue
+        ts = ((cluster.get("Pod", p.name, namespace) or {}).get("metadata") or {}).get("creationTimestamp")
+        if not ts:
+            return ""
+        if isinstance(ts, str):
+            ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        ages.append((datetime.now(timezone.utc) - ts).total_seconds())
+    if not ages or max(ages) > STARTUP_GRACE_S:
+        return ""
+    return (f" (every pod of {workload} started in the last {int(max(ages))} s: Kubernetes is replacing them, so a "
+            "restart would only start them again; Kavach waits and checks again)")
 
 
 def _selector_matches_nothing(cluster: ClusterPort, service: str, namespace: str) -> str | None:
@@ -434,7 +464,10 @@ ROLLBACK_WINDOW_S = 3600
 
 
 def _rolled_out_within(cluster, deployment: str, namespace: str, window_s: float) -> bool:
-    """True when the Deployment's newest ReplicaSet (its current revision) was created within `window_s`."""
+    """True when the Deployment's current revision started within `window_s`: its ReplicaSet was created then, or
+    (going back to a template used before, Kubernetes REUSES the old ReplicaSet) its pods were. Found on the
+    production-app test (2026-12-11): a bad image tag used in an earlier run brought back a ReplicaSet created
+    hours before, the rollout looked old, and the rollback was not planned."""
     from datetime import datetime, timezone
 
     sets = cluster.replica_sets(deployment, namespace) or []
@@ -446,14 +479,32 @@ def _rolled_out_within(cluster, deployment: str, namespace: str, window_s: float
         except (TypeError, ValueError):
             return 0
     newest = max(sets, key=rev)
-    ts = (newest.get("metadata") or {}).get("creationTimestamp")
-    if not ts:
-        return False
-    if isinstance(ts, str):
-        ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-    if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
-    return (datetime.now(timezone.utc) - ts).total_seconds() <= window_s
+
+    def age(ts) -> float | None:
+        if not ts:
+            return None
+        if isinstance(ts, str):
+            ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - ts).total_seconds()
+
+    meta = newest.get("metadata") or {}
+    ages = [age(meta.get("creationTimestamp"))]
+    rs_name = meta.get("name", "")
+    oldest_pod = None
+    for p in cluster.pods(namespace):  # the pods of this revision: new pods when it was rolled out again
+        if p.workload != deployment:
+            continue
+        obj = cluster.get("Pod", p.name, namespace) or {}
+        pmeta = obj.get("metadata") or {}
+        if any(o.get("name") == rs_name for o in pmeta.get("ownerReferences") or []):
+            a = age(pmeta.get("creationTimestamp"))
+            if a is not None:
+                oldest_pod = a if oldest_pod is None else max(oldest_pod, a)
+    ages.append(oldest_pod)
+    known = [a for a in ages if a is not None]
+    return bool(known) and min(known) <= window_s
 
 
 def _p(remedy: str, inc: Incident, params: dict[str, Any], d: Diagnosis) -> RemedyPlan:
@@ -461,10 +512,14 @@ def _p(remedy: str, inc: Incident, params: dict[str, Any], d: Diagnosis) -> Reme
 
 
 def _workload_of(inc: Incident) -> str:
-    for s in inc.signals:
-        w = s.evidence.get("workload")
+    """The workload named by the incident's anomalous signals (a Deployment name, never "namespace/name"). Found on
+    the production-app test (2026-12-11): a normal service-contract signal in the same incident carried
+    "boutique/recommendationservice", and the memory fix was rejected for "boutique/boutique/recommendationservice"."""
+    for s in sorted(inc.signals, key=lambda s: not s.is_anomaly):
+        w = str(s.evidence.get("workload") or "")
         if w:
-            return str(w)
+            ns = inc.subject.namespace
+            return w[len(ns) + 1:] if ns and w.startswith(ns + "/") else w.rsplit("/", 1)[-1]
     return ""
 
 
