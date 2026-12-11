@@ -126,7 +126,9 @@ Rules:
 9. For slowness, ask service_dependencies where it STARTS: a service that is slow only because it waits for another is a symptom. A "single origin X" problems line names the culprit X itself (its Deployment), never its node: if X's CPU rose it is a CPU overload; if X's CPU did not rise and source_changes shows no change for X, the delay is on X's own pod network, and code that did not change (a sleep in an idle loop, a slow helper) is not the cause. Quote that line and set unsure=false. Name a NODE only when node_health or the latency view points at the node (its retransmissions, or several independent origins on it).
 10. When pods, wiring, nodes and resources are healthy but a service misbehaves, suspect its code: if source tools are offered, look first at source_changes (new code is the usual cause), then search and read the source of the services on the failing path, and name it as a code defect (the function, and what is wrong in it). Code that did NOT change is not the cause, even if it looks slow: when source_changes shows no change for a service, its fault is not in its code. Also when CPU, memory or errors jumped right after a new revision and the load did not grow: the new code is the likely cause, not the limit.
 11. Your memory: save each finding with note (one short line). Old answers are shortened in this window; recall(id, query) gives back the lines you need. Recall at most twice, with a query: your notes already hold your findings.
-12. A FULL quota (check_workload_specs: "<resource> is full") explains any object of that kind that is missing, broken or never created (a missing Service, a pod that never appears): the quota refused it, so the quota is the cause, not DNS or the callers. An image pull refused with 401, 403, "unauthorized", "denied" or "authentication required" means missing or wrong registry credentials (imagePullSecrets), not a wrong image name; "not found" or "manifest unknown" means a wrong name or tag."""
+12. A FULL quota (check_workload_specs: "<resource> is full") explains any object of that kind that is missing, broken or never created (a missing Service, a pod that never appears): the quota refused it, so the quota is the cause, not DNS or the callers. An image pull refused with 401, 403, "unauthorized", "denied" or "authentication required" means missing or wrong registry credentials (imagePullSecrets), not a wrong image name; "not found" or "manifest unknown" means a wrong name or tag.
+13. Follow the evidence to the cause. Prefer the condition that the failing pods, the callers' errors and the recent changes or events point to. A problem on an object that nothing points to (no error names it, no failing caller uses it, no recent change touched it) is usually an older, unrelated condition: name it only when nothing else explains the alarm. Ages and "last changed" times, where shown, tell new from old.
+14. The culprit is the WORKLOAD whose pods fail or misbehave, not the object it is missing: when a pod cannot start because a Secret, ConfigMap, volume or Service it needs is missing or wrong, name the pod's workload as the culprit and the missing object in root_cause."""
 
 
 @dataclass
@@ -427,7 +429,7 @@ class Investigator:
         if self.fault_types:
             from kavach.fault_types import prompt as _types
 
-            rules += ("\n13. Name the fault type in conclude.fault_type: exactly one NAME from this list (name=meaning):\n"
+            rules += ("\n15. Name the fault type in conclude.fault_type: exactly one NAME from this list (name=meaning):\n"
                       + _types(self.fault_types))
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": rules},
@@ -577,7 +579,8 @@ class Investigator:
     def _triage(self, ns: str, report: InvestigationReport) -> str:
         """Run every wide view this reader has; return their problems lines (full answers: in memory and steps)."""
         avail = self._available()
-        lines = []
+        lines: list[str] = []
+        results: list[tuple[str, str, list[str], Any]] = []
         views = [(name, {} if name in ("node_health", "source_changes") else {"namespace": ns})
                  for name in self.TRIAGE if name in avail]
         # The wide views only read, and each one waits on the API server: fetch them together (a live triage took
@@ -603,6 +606,8 @@ class Investigator:
             if not probs:
                 continue
             real = [str(p)[:170] for p in probs if not self.QUIET.search(str(p))]
+            results.append((name, mid, real, full))
+        for name, mid, real, _full in results:
             lines.append(f"- {name} ({mid}): " + ("; ".join(real[:5]) if real else "nothing found"))
         if not lines:
             return ""

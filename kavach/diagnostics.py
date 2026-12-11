@@ -28,21 +28,47 @@ _ERROR = re.compile(r"\b(error|exception|fail(ed|ure)?|refused|timed? ?out|timeo
 
 # A line that says it is info or debug is not an error, even if a word in it is "failed" or "error".
 _NOT_ERROR = re.compile(r'"(severity|level)"\s*:\s*"(info|debug|trace)"|\blevel=(info|debug|trace)\b|^\S*\s*(INFO|DEBUG|TRACE)\b'
+                        # MySQL/MariaDB print their own severity: a [Note] about an aborted connection is not an error
+                        # (found on the benchmark's second application, 2026-12-11: 1,070 such lines ranked first)
+                        r'|\[(Note|Warning|System)\]'
                         r'|\[(info|debug)\]|\t(info|debug)\t', re.I)
 # A settings line is not an error either (found on the public benchmark, 2026-12-09: Redis prints "bf-error-rate : 0.01"
 # and "query timeout (ms): 10000" at start, and these lines ranked first while the real start failure ranked last).
-_CONFIG = re.compile(r"\w-(error|timeout)|(error|timeout)-\w|(error|timeout)\s*\((ms|s|sec|seconds)\)\s*:"
+_CONFIG = re.compile(r"-XX:[+-]?\w+|\w-(error|timeout)|(error|timeout)-\w|(error|timeout)\s*\((ms|s|sec|seconds)\)\s*:"
                      r"|(error|timeout)\s+(policy|rate|threshold|limit)\s*:|\btimeout\s*:\s*\d+\s*(ms|s)\b", re.I)
+# Messages of the log COLLECTOR about itself (kubectl asked for a container the pod does not have, or picked a default
+# one): they say nothing about the application (found on the benchmark's second application, 2026-12-11)
+_COLLECTOR = re.compile(r"container \S+ is not valid for pod|^(Error: )?Defaulted container ")
 # Lines that say a container could not start or crashed: these are shown first, whatever their count.
 _SEVERE = re.compile(r"can't be pulled|cannot be pulled|ImagePullBackOff|ErrImagePull|waiting to start|CrashLoopBackOff"
                      r"|OOMKilled|\bpanic:|Traceback \(most recent|\bfatal error\b|segmentation fault", re.I)
+
+
+def _duration(value) -> str:
+    if isinstance(value, (int, float)):
+        s = int(value)
+        return f"{s // 86400}d" if s >= 86400 else f"{s // 3600}h" if s >= 3600 else f"{s // 60}m" if s >= 60 else f"{s}s"
+    return str(value)
+
+
+def age_text(obj: dict[str, Any], key: str = "age", words: str = "age") -> str:
+    """" (age 8d)" from a field in seconds (or kubectl's own text such as "4m55s"); "" when not known. A failing POD's
+    age is when it started; for a Service, only the time of its LAST CHANGE says anything (key "changed"): an old
+    Service edited a minute ago is a new fault (found on the public benchmark, 2026-12-11)."""
+    value = obj.get(key)
+    if value in (None, ""):
+        return ""
+    return f" ({words} {_duration(value)})"
 
 
 def _selects(selector: dict[str, str], labels: dict[str, str]) -> bool:
     return bool(selector) and all(labels.get(k) == v for k, v in selector.items())
 
 
-def service_wiring(services: list[dict[str, Any]], pods: list[dict[str, Any]]) -> dict[str, Any]:
+def service_wiring(services: list[dict[str, Any]], pods: list[dict[str, Any]],
+                   workloads: set[str] | None = None) -> dict[str, Any]:
+    """`workloads`: the names of the Deployments, StatefulSets and DaemonSets here, when known; with them a Service
+    that selects nothing and has no workload of its name is called out as unused (not claimed without them)."""
     out, problems = [], []
     for s in services:
         sel = s.get("selector") or {}
@@ -54,11 +80,18 @@ def service_wiring(services: list[dict[str, Any]], pods: list[dict[str, Any]]) -
         row = {"service": s["name"], "selector": sel, "selected_pods": [p["name"] for p in chosen][:6],
                "ready_endpoints": s.get("ready_endpoints"), "ports": [], "problems": []}
         if not sel:
-            row["problems"].append("no selector (endpoints are managed by hand)")
+            row["problems"].append("no selector (endpoints are managed by hand)" + age_text(s, "changed", "last changed"))
         elif not chosen:
             near = sorted({f"{k}={v}" for p in pods for k, v in (p.get("labels") or {}).items()
                            if p["name"].startswith(s["name"]) or v == s["name"]})[:4]
-            row["problems"].append(f"selector {sel} matches no pod" + (f"; pods of this app have labels {near}" if near else ""))
+            # No pod of this name exists at all: an unused Service (an optional feature, a leftover), which is rarely
+            # the cause of an outage elsewhere. Found on the benchmark's second application (2026-12-11): such a
+            # Service was blamed for unrelated faults; a Service whose workload exists but is not selected is a fault.
+            orphan = workloads is not None and not near and not any(
+                w == s["name"] or w.startswith(s["name"] + "-") or s["name"].startswith(w + "-") for w in workloads)
+            row["problems"].append(f"selector {sel} matches no pod" + age_text(s, "changed", "last changed")
+                                   + (f"; pods of this app have labels {near}" if near else "")
+                                   + ("; no workload of this name exists here (an unused Service?)" if orphan else ""))
         for sp in s.get("ports", []):
             tp = sp.get("targetPort", sp.get("port"))
             proto = (sp.get("protocol") or "TCP").upper()
@@ -70,8 +103,15 @@ def service_wiring(services: list[dict[str, Any]], pods: list[dict[str, Any]]) -
                                            f"(they declare {sorted(nums)})")
                     elif nums[int(tp)] != proto:
                         port["problem"] = f"protocol {proto} but the pods declare {tp}/{nums[int(tp)]}"
-                elif tp and tp not in names:
-                    port["problem"] = f"targetPort name {tp!r} is not a port name of the selected pods ({sorted(names)})"
+                elif tp and tp not in names and (names or s.get("ready_endpoints") == 0 or s.get("portless_endpoints")):
+                    # When the pods' port NAMES are not in the source (kubectl describe shows numbers only), the
+                    # Endpoints decide: Kubernetes resolves the name itself, so 0 endpoints means it does not resolve,
+                    # and endpoints mean it does (found 2026-12-11: four healthy database Services of the second
+                    # application were reported broken, while on the first a real wrong name left endpoints with no
+                    # port: Kubernetes adds the port only when the name resolves)
+                    port["problem"] = (f"targetPort name {tp!r} is not a port name of the selected pods ({sorted(names)})"
+                                       if names else f"targetPort name {tp!r} resolves to no pod port: Kubernetes lists "
+                                       "the pods as endpoints WITHOUT a port")
             elif chosen and not declared:
                 port["note"] = "the selected pods declare no ports: the target port cannot be checked from the spec"
             if port.get("problem"):
@@ -83,7 +123,7 @@ def service_wiring(services: list[dict[str, Any]], pods: list[dict[str, Any]]) -
         for p in chosen:
             if not p.get("ready"):
                 why = p.get("reason") or p.get("phase") or "not ready"
-                row["problems"].append(f"selected pod {p['name']} is not ready ({why})")
+                row["problems"].append(f"selected pod {p['name']} is not ready ({why}){age_text(p)}")
         if chosen and ready and s.get("ready_endpoints") == 0:
             row["problems"].append(f"0 ready endpoints although {len(ready)} selected pods are ready")
         if row["problems"]:
@@ -211,6 +251,7 @@ def error_summary(logs: dict[str, str], service_of=None, per_service: int = 3) -
     agg: dict[str, dict[str, Any]] = {}
     for pod, text in logs.items():
         lines = str(text or "").splitlines()
+        lines = [line for line in lines if not _COLLECTOR.search(line)]
         errs = [line for line in lines if _SEVERE.search(line) or (_ERROR.search(line) and not _NOT_ERROR.search(line)
                                                                  and not _CONFIG.search(line))]
         a = agg.setdefault(svc(pod), {"lines": 0, "error_lines": 0, "forms": Counter(), "exceptions": Counter(),
@@ -250,14 +291,19 @@ def latency_origin(usage: dict[str, Any], deps: dict[str, list[str]], pod_nodes:
     wait for it are symptoms. When the degraded services share one node, or a node retransmits, that node is named."""
     # live rows are per pod and carry their service (app label); the dependency graph is per service
     flagged = {r.get("service") or r["pod"]: r.get("problems", []) for r in usage.get("pods", []) if r.get("problems")}
-    nodes_bad = [n for n, p in flagged.items() if any("retransmissions" in x for x in p)]
+    # A node's retransmissions count only when they rose clearly (>= 0.5/s, as for the leader below): a pod's own
+    # network delay adds a few retransmissions on its node too (found on the benchmark's second application,
+    # 2026-12-11: a rise of 0.10/s hid the single-origin verdict, and one slow pod was blamed on its node)
+    rise_of = {r["pod"]: (r.get("tcp_retransmits") or 0) - (r.get("tcp_retransmits_base") or 0)
+               for r in usage.get("pods", []) if r.get("tcp_retransmits") is not None}
+    nodes_bad = [n for n, p in flagged.items() if any("retransmissions" in x for x in p) and rise_of.get(n, 0) >= 0.5]
     if usage.get("retransmit_leader"):  # one node stands out: only it is named
         nodes_bad = [usage["retransmit_leader"]]
     retrans = {n for n, p in flagged.items() if any("retransmissions" in x for x in p)}
     services = {s: p for s, p in flagged.items() if s not in retrans}
     origins, symptoms = [], []
     for s, problems in services.items():
-        down = [d for d in deps.get(s, []) if d in services]
+        down = [d for d in deps.get(s, []) if d in services and d != s]  # never its own dependency (a self-loop)
         own = [p for p in problems if "throttled" in p or "CPU" in p or "success rate" in p or "memory" in p]
         if not down or own:
             origins.append({"service": s, "why": problems + ([f"its dependencies {deps.get(s)} are healthy"] if not down and deps.get(s) else [])})

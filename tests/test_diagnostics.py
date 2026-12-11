@@ -267,3 +267,79 @@ def test_the_live_reader_takes_its_inputs_by_name_and_the_registry_has_a_getter(
     reg = DetectorRegistry()
     reg.register(det)
     assert reg.get("tcp_handshake") is det and reg.get("nope") is None
+
+
+def test_an_unknown_port_name_is_not_a_mismatch():
+    """Port names were not in the source (kubectl describe shows numbers only): the named targetPort cannot be
+    checked, and must not be reported as broken. A known, different name still is."""
+    from kavach import diagnostics as dg
+
+    svc = [{"name": "db", "selector": {"app": "db"}, "ports": [{"port": 3306, "targetPort": "mysql"}]}]
+    unnamed = [{"name": "db-0", "labels": {"app": "db"}, "ready": True, "phase": "Running",
+                "containers": [{"name": "mysql", "ports": [{"containerPort": 3306, "protocol": "TCP"}]}]}]
+    assert not any("port name" in p for p in dg.service_wiring(svc, unnamed)["problems"])  # endpoints unknown
+    served = [{**svc[0], "ready_endpoints": 1}]
+    assert not any("targetPort" in p for p in dg.service_wiring(served, unnamed)["problems"])  # the name resolves
+    broken = [{**svc[0], "ready_endpoints": 1, "portless_endpoints": 1}]  # listed WITHOUT a port: did not resolve
+    assert any("resolves to no pod port" in p for p in dg.service_wiring(broken, unnamed)["problems"])
+    named = [{**unnamed[0], "containers": [{"name": "mysql", "ports": [{"containerPort": 3306, "protocol": "TCP", "name": "sql"}]}]}]
+    assert any("targetPort name 'mysql'" in p for p in dg.service_wiring(svc, named)["problems"])
+
+
+def test_log_lines_that_are_not_application_errors_are_not_counted():
+    """Found on the benchmark's second application (2026-12-11): MySQL [Note] lines, a JVM option and the log
+    collector's own messages ranked as the top "errors"; a real error is still counted."""
+    from kavach import diagnostics as dg
+
+    db = "\n".join(["2026-03-08T17:22:04 366 [Note] Aborted connection 366 to db: 'app' (Got an error reading communication packets)"] * 50)
+    jvm = "+ JAVA_OPT=' -server -Xms1g -XX:+HeapDumpOnOutOfMemoryError'"
+    collector = "Error: error: container istio-proxy is not valid for pod db-0\nDefaulted container 'db' out of: db, init"
+    real = "2026-03-08T17:22:05 ERROR could not connect to orders: connection refused"
+    out = dg.error_summary({"db-0": db + "\n" + jvm + "\n" + collector, "web-6d9f8b6c4d-abcde": real})
+    with_errors = {r["service"]: r for r in out["services_with_errors"]}
+    assert "db" not in with_errors and "db-0" not in with_errors  # [Note], a JVM option, collector messages
+    assert with_errors["web"]["error_lines"] == 1 and "connection refused" in with_errors["web"]["most_common"][0]
+
+
+def test_a_service_shows_its_last_change_not_its_creation_age():
+    """An old Service edited a minute ago is a new fault: only the last change time is shown for a Service."""
+    from kavach import diagnostics as dg
+
+    svc = [{"name": "cart", "selector": {"app": "crat"}, "ports": [], "age": 8 * 86400, "changed": 60}]
+    problems = dg.service_wiring(svc, [])["problems"]
+    assert problems == ["Service cart: selector {'app': 'crat'} matches no pod (last changed 1m)"]
+
+
+def test_an_unused_service_is_told_apart_from_a_broken_one():
+    """A Service that selects nothing and has no workload of its name is unused (it was blamed for unrelated faults on
+    the benchmark's second application); one whose workload exists is a real fault; with no workload list, no claim."""
+    from kavach import diagnostics as dg
+
+    svc = [{"name": "flags", "selector": {"app": "flags"}, "ports": []},
+           {"name": "payment", "selector": {"app": "payment"}, "ports": []}]
+    out = dg.service_wiring(svc, [], workloads={"payment", "cart"})["problems"]
+    assert "unused Service" in out[0] and "unused" not in out[1]  # payment's Deployment exists: its pods are missing
+    assert not any("unused" in p for p in dg.service_wiring(svc, [])["problems"])
+
+
+def test_a_service_is_never_its_own_dependency():
+    """A dependency source that lists the service itself (a tree with its root) made a slow service a "symptom" of
+    itself, and no origin was found (benchmark, 2026-12-11)."""
+    from kavach import diagnostics as dg
+
+    usage = {"pods": [{"pod": "users", "problems": ["latency 3409 ms, usually 38 ms"]}]}
+    out = dg.latency_origin(usage, {"users": ["users", "auth"]})
+    assert any(p.startswith("single origin users") for p in out["problems"])
+
+
+def test_a_small_retransmission_rise_does_not_blame_the_node():
+    """A pod's own network delay adds a few retransmissions on its node; only a clear rise names the node."""
+    from kavach import diagnostics as dg
+
+    slow = {"pod": "price", "problems": ["latency 3394 ms, usually 10 ms"]}
+    node = {"pod": "worker-1", "problems": ["TCP retransmissions 0.12/s, usually 0.02/s"], "tcp_retransmits": 0.12,
+            "tcp_retransmits_base": 0.02}
+    out = dg.latency_origin({"pods": [slow, node]}, {"price": []})
+    assert any(p.startswith("single origin price") for p in out["problems"]) and not any("worker-1" in p for p in out["problems"])
+    big = {**node, "problems": ["TCP retransmissions 1.80/s, usually 0.02/s"], "tcp_retransmits": 1.8}
+    assert any("node worker-1" in p for p in dg.latency_origin({"pods": [slow, big]}, {"price": []})["problems"])

@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="tests" src="https://img.shields.io/badge/tests-680%20passing-2ea44f">
+  <img alt="tests" src="https://img.shields.io/badge/tests-675%20passing%2C%2016%20skipped-2ea44f">
   <a href="#-benchmark"><img alt="Cloud-OpsBench joint accuracy 0.90 on unseen cases" src="https://img.shields.io/badge/Cloud--OpsBench-0.90%20on%20unseen%20cases-3fb68b"></a>
   <a href="https://github.com/icemberg/kavach/pkgs/container/kavach"><img alt="image" src="https://img.shields.io/badge/ghcr.io-kavach%3A0.8.1-2496ed?logo=docker&logoColor=white"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
@@ -78,6 +78,9 @@ of them.
 faulty component and the exact fault type, from a list of 57. Kavach used one open model (Qwen3.8-27B on Superlinked
 SIE) and about 18 s per case. Read it fairly: Kavach ran 40-case sets, the paper ran its full set; some rules of
 Kavach were added after benchmark misses; the cleanest number is the first and only run on a new unseen set, **0.90**.
+**On the benchmark's second application** (TrainTicket, about 40 services), which Kavach was never tuned on, it scores
+**0.41** on unseen cases after general fixes (0.17 before them): the rules generalize only partly, and routing,
+database-state and sidecar faults there are still mostly missed ([eval §41](docs/DETECTION_EVAL.md)).
 Details: [results and comparison](docs/RESULTS.md#how-it-compares).
 
 ## 🧪 Tested on a production-grade application
@@ -253,7 +256,8 @@ They also lead in years of use by real teams. Kavach leads where a fix must be s
 - Some attacks are invisible to it: HTTP floods inside one allowed connection, slowloris, ARP spoofing.
 - Slow networks were simulated with dropped packets, because the test kernel has no `netem`.
 - Slack, PagerDuty, single sign-on, Flux and the GitHub and GitLab APIs were tested against local stand-ins; Argo CD was tested live.
-- Some rules were added after benchmark misses on one application.
+- **Generalization is partial.** The rules were built on one application (OnlineBoutique: 0.90 on unseen cases). On the benchmark's second, larger application (TrainTicket), never tuned on, Kavach scored 0.17 at first and **0.41** after general fixes, measured on unseen cases each time (eval §41). Routing, database-state and sidecar faults there are still mostly missed.
+- A 3-node cluster did not fit on this laptop (Docker's VM filled up); live multi-node tests stay at two nodes.
 
 Full list: [docs/RESULTS.md](docs/RESULTS.md#limitations).
 

@@ -111,6 +111,15 @@ def _volumes(spec) -> list[str]:
     return out
 
 
+def _age_s(ts) -> int | None:
+    """Seconds since a Kubernetes timestamp (a datetime from the client), or None."""
+    import datetime as _dt
+
+    if ts is None:
+        return None
+    return int((_dt.datetime.now(_dt.timezone.utc) - ts).total_seconds())
+
+
 class LiveReader:
     def __init__(self, in_cluster: bool = False, source_roots: dict[str, str] | None = None,
                  previous_source_roots: dict[str, str] | None = None):
@@ -310,7 +319,7 @@ class LiveReader:
             sts = p.status.container_statuses or []
             waiting = [s.state.waiting.reason for s in sts if s.state and s.state.waiting and s.state.waiting.reason]
             rows.append({"name": p.metadata.name, "labels": dict(p.metadata.labels or {}), "phase": p.status.phase,
-                         "reason": waiting[0] if waiting else "",
+                         "reason": waiting[0] if waiting else "", "age": _age_s(p.metadata.creation_timestamp),
                          "ready": bool(sts) and all(s.ready for s in sts), "node": p.spec.node_name or "",
                          "containers": [{"name": c.name, "ports": [{"name": cp.name, "containerPort": cp.container_port,
                                                                     "protocol": cp.protocol} for cp in c.ports or []]}
@@ -421,17 +430,30 @@ class LiveReader:
 
         services = []
         for s in self.core.list_namespaced_service(namespace).items:
-            ready = None
+            ready, portless = None, 0
             try:
                 ep = self.core.read_namespaced_endpoints(s.metadata.name, namespace)
                 ready = sum(len(sub.addresses or []) for sub in ep.subsets or [])
+                portless = sum(len(sub.addresses or []) for sub in ep.subsets or [] if not sub.ports)
             except Exception:
                 log.debug("ignored a failed best-effort step", exc_info=True)
             services.append({"name": s.metadata.name, "selector": dict(s.spec.selector or {}), "ready_endpoints": ready,
+                             "portless_endpoints": portless,
+                             "changed": _age_s(max((m.time for m in s.metadata.managed_fields or [] if m.time),
+                                                   default=s.metadata.creation_timestamp)),
                              "ports": [{"name": sp.name or "", "port": sp.port, "protocol": sp.protocol,
                                         "targetPort": sp.target_port if sp.target_port is not None else sp.port}
                                        for sp in s.spec.ports or []]})
-        return service_wiring(services, self._pod_rows(namespace))
+        names: set[str] = set()
+        known = True
+        try:
+            for fn in (self.apps.list_namespaced_deployment, self.apps.list_namespaced_stateful_set,
+                       self.apps.list_namespaced_daemon_set):
+                names |= {o.metadata.name for o in fn(namespace).items}
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
+            known = False  # unknown: no "unused Service" claim
+        return service_wiring(services, self._pod_rows(namespace), names if known else None)
 
     def node_health(self) -> dict[str, Any]:
         import datetime as _dt

@@ -1588,3 +1588,48 @@ incident in the audit log now records its signals and their evidence, so every a
 **No wrong quarantine and no wrong rollback.** One frontend restart for handshake timeouts during the memory
 fault was allowed by the rules and verified, but was probably a symptom of the stressed recommendation service.
 Limits: one node, one application, faults injected one at a time, automatic approval in place of a person.
+
+## 41. Does it generalize? A second application on the public benchmark, and a larger cluster (2026-12-11)
+
+**Question.** Kavach's rules and views were built and measured on one application (OnlineBoutique). Are they general,
+or fitted to it? The benchmark's second system, TrainTicket (about 40 services, MySQL per service, Nacos, an Istio
+sidecar), answers that. Three slices were downloaded (with approval) and each was run once, before it was studied.
+
+**First run, never tuned on TrainTicket: joint accuracy 0.17** (CA 0.28, FA 0.42; 7/40;
+`runs/cloud_opsbench_eval_20261211-092939.json`). The rules were partly fitted to the first application. An audit
+found no benchmark service name in any decision code (only in comments, the console's demo data and one red-team
+text), so the fit was in the reasoning, not in names. The misses showed general gaps, each fixed for any cluster:
+
+| Gap (general) | Fix |
+|---|---|
+| A named targetPort was reported broken when the source shows no port names (kubectl describe) | Kubernetes decides: an endpoint listed WITHOUT a port means the name did not resolve; an endpoint with `IP:port` means it did |
+| A Service with no pods and no workload (an unused, optional Service) was blamed for unrelated outages | the view says "no workload of this name exists here (an unused Service?)", from the namespace's Deployments, StatefulSets and DaemonSets (no claim when they are not known) |
+| MySQL `[Note]` lines (1,070 per case), JVM options (`-XX:+HeapDumpOnOutOfMemoryError`) and the log collector's own messages counted as application errors | not errors |
+| A Service showed its creation age; an old Service edited a minute ago looked old | a Service shows only its LAST CHANGE (from managedFields, live); a failing pod shows its age |
+| A small retransmission rise on a slow pod's node (0.10/s) named the node | a node needs a clear rise (>= 0.5/s) or must stand out |
+| A dependency source that lists the service itself (a tree) made a slow service a symptom of itself | a service is never its own dependency |
+| The culprit was the missing Secret's name, not the failing workload | rule 14: the culprit is the workload whose pods fail |
+
+One of these first went wrong and was corrected before measuring: an "unknown port name is never a mismatch" rule
+removed the real evidence on the first application (development set 0.95 -> 0.90); the Endpoints test above
+restored it (0.95).
+
+**Measured on cases never seen, one run each:**
+
+| Set | CA | FA | JRA |
+|---|---|---|---|
+| TrainTicket slice 1, before the fixes | 0.28 | 0.42 | 0.17 |
+| TrainTicket slice 2 (unseen), after the first fixes | 0.60 | 0.40 | 0.38 |
+| TrainTicket slice 3 (unseen, 34 cases), after all fixes | 0.65 | 0.47 | **0.41** |
+| OnlineBoutique development set, after all fixes (no regression) | 0.97 | 0.97 | 0.95 |
+
+**Read it plainly:** Kavach now partly generalizes, but on a second, larger application it is far below its
+first-application score. Start-up faults carry over (slice 3: 4/4); service routing (a misrouted gateway), database
+states (read-only mode, credentials) and sidecar port conflicts mostly do not (service 0/10, runtime 1/10 on slice 3).
+These need reasoning about application configuration that the views do not give yet. The README states this.
+
+**A larger cluster on this laptop: not possible.** A 3-node minikube (3 x 1.8 GB, the minimum) with Online Boutique
+and Chaos Mesh started, spread the shop over two workers, then filled Docker's 6.2 GB VM: the API server stopped
+answering (TLS handshake timeout) and Docker's engine itself failed; the user restarted Docker Desktop. The live
+multi-node evidence stays at two nodes (§33, the cordon test) and 3,000 simulated pods (§21). A real cloud cluster
+is the next step for this.
