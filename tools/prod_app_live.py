@@ -116,6 +116,17 @@ def short(row: dict) -> dict:
     return {k: (str(v)[:300] if not isinstance(v, (int, float, bool)) else v) for k, v in row.items() if k in keep}
 
 
+def keep_awake(on: bool) -> None:
+    """Ask Windows not to sleep while the test runs (a laptop slept for 46 min in the middle of a run, 2026-12-11,
+    and the timeline was useless). A per-process request, like a video player's: it ends when this process exits
+    and changes no power setting."""
+    if sys.platform == "win32":
+        import ctypes
+
+        es_continuous, es_system_required = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(es_continuous | (es_system_required if on else 0))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--context", default="kavach-prod")
@@ -131,6 +142,7 @@ def main() -> int:
     if subprocess.run(["kubectl", "config", "current-context"], capture_output=True, text=True).stdout.strip() != ctx:
         print(f"set the kubectl context to {ctx} first")
         return 2
+    keep_awake(True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out_dir = RUNS / f"prod_app_live_{stamp}"
     out_dir.mkdir(parents=True)
@@ -218,6 +230,7 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             proc.kill()
         log.close()
+        keep_awake(False)
         (out_dir / "report.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
     print("wrote", out_dir / "report.json")
     return 0

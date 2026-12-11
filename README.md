@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="tests" src="https://img.shields.io/badge/tests-661%20passing-2ea44f">
+  <img alt="tests" src="https://img.shields.io/badge/tests-680%20passing-2ea44f">
   <a href="#-benchmark"><img alt="Cloud-OpsBench joint accuracy 0.90 on unseen cases" src="https://img.shields.io/badge/Cloud--OpsBench-0.90%20on%20unseen%20cases-3fb68b"></a>
   <a href="https://github.com/icemberg/kavach/pkgs/container/kavach"><img alt="image" src="https://img.shields.io/badge/ghcr.io-kavach%3A0.8.1-2496ed?logo=docker&logoColor=white"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
@@ -79,6 +79,17 @@ faulty component and the exact fault type, from a list of 57. Kavach used one op
 SIE) and about 18 s per case. Read it fairly: Kavach ran 40-case sets, the paper ran its full set; some rules of
 Kavach were added after benchmark misses; the cleanest number is the first and only run on a new unseen set, **0.90**.
 Details: [results and comparison](docs/RESULTS.md#how-it-compares).
+
+## 🧪 Tested on a production-grade application
+
+Kavach was run through its real CLI against Google's [Online Boutique](https://github.com/GoogleCloudPlatform/microservices-demo)
+(11 microservices and a load generator) on a Cilium cluster, with faults from kubectl and
+[Chaos Mesh](https://chaos-mesh.org): a bad release, a Service selector typo, a wrong dependency address, memory and CPU
+pressure, and a killed pod. The first runs found 13 real defects (among them: Service IPs were never resolved on a
+live cluster, and a stale rollback could bring a bad image back); each was fixed with a test and run again. In the
+last run: **0 false alarms in 10 minutes of normal traffic, no wrong quarantine and no wrong rollback**; the bad
+release rolled back and verified, memory raised before the OOM kill and verified, the rest sent to a person with the
+exact cause. Details: [eval §40](docs/DETECTION_EVAL.md), driver `tools/prod_app_live.py`.
 
 ## 👩‍💻 Why it matters to you
 
@@ -238,7 +249,7 @@ They also lead in years of use by real teams. Kavach leads where a fix must be s
 
 ## ⚠️ Limitations
 
-- Tested on a laptop cluster (minikube, one or two nodes); scale was measured with 3,000 simulated pods.
+- Tested on laptop clusters (minikube, one or two nodes), including Online Boutique under Chaos Mesh faults; scale was measured with 3,000 simulated pods.
 - Some attacks are invisible to it: HTTP floods inside one allowed connection, slowloris, ARP spoofing.
 - Slow networks were simulated with dropped packets, because the test kernel has no `netem`.
 - Slack, PagerDuty, single sign-on, Flux and the GitHub and GitLab APIs were tested against local stand-ins; Argo CD was tested live.

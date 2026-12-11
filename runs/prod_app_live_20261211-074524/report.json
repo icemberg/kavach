@@ -1,0 +1,437 @@
+{
+ "context": "kavach-prod",
+ "namespace": "boutique",
+ "app": "Online Boutique v0.10.3",
+ "faults": [
+  {
+   "name": "bad_rollout",
+   "expect": "the change is named; rollout_undo, verified",
+   "detected_after_s": 20,
+   "finished_after_s": 20,
+   "stages": [
+    "signals",
+    "incident",
+    "escalate",
+    "signals",
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "5977aa3925e4",
+     "subject": "workload:boutique/productcatalogservice",
+     "detectors": "['k8s_events']",
+     "summary": "service disruption, event:failed create, workload subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "5977aa3925e4",
+     "subject": "workload:boutique/productcatalogservice",
+     "reason": "Event:FailedCreate: the controller cannot create pods (quota, admission webhook or invalid spec). Next check: the controller cannot create pods: check ResourceQuota, admission webhooks and the pod spec."
+    },
+    {
+     "stage": "incident",
+     "incident": "d43ffd7eb844",
+     "subject": "pod:boutique/productcatalogservice-c689df695-4l656",
+     "detectors": "['k8s_events', 'pod_status_rules']",
+     "summary": "pod failure, event:failed, image pull back off, failure reason imagepullbackoff, pod subject"
+    },
+    {
+     "stage": "guards",
+     "incident": "d43ffd7eb844",
+     "remedy": "rollout_undo"
+    },
+    {
+     "stage": "approval",
+     "incident": "d43ffd7eb844",
+     "remedy": "rollout_undo"
+    },
+    {
+     "stage": "execute",
+     "incident": "d43ffd7eb844",
+     "remedy": "rollout_undo"
+    },
+    {
+     "stage": "verify_immediate",
+     "incident": "d43ffd7eb844"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": []
+  },
+  {
+   "name": "selector_typo",
+   "expect": "the exact cause (selector) to a person; no blind restart",
+   "detected_after_s": 20,
+   "finished_after_s": 20,
+   "stages": [
+    "signals",
+    "incident",
+    "escalate",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "922a735f71fd",
+     "subject": "workload:boutique/currencyservice",
+     "detectors": "['service_endpoints']",
+     "summary": "service disruption, no ready endpoints, workload subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "922a735f71fd",
+     "subject": "workload:boutique/currencyservice",
+     "reason": "NoReadyEndpoints: every request to this Service fails: none of its pods is ready. Next check: no pod behind the Service is ready: check readiness probes and pod status (kubectl get endpoints). (Service boutique/currencyservice selects app=currencysvc, which matches no pod; pods here have app=adservi"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 0,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": []
+  },
+  {
+   "name": "wrong_address",
+   "expect": "the wrong env address named (spec check), sent to a person",
+   "detected_after_s": 30,
+   "finished_after_s": 30,
+   "stages": [
+    "signals",
+    "signals",
+    "incident",
+    "escalate",
+    "signals",
+    "incident",
+    "escalate",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "66ad3e45fb11",
+     "subject": "pod:boutique/frontend-57967c4487-dtd8s",
+     "detectors": "['service_contract']",
+     "summary": "network attack, lateral movement, contract violation, pod subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "66ad3e45fb11",
+     "subject": "pod:boutique/frontend-57967c4487-dtd8s",
+     "reason": "new traffic from boutique/frontend-57967c4487-dtd8s started with a new revision of frontend (rolled out in the last 15 min): 169.254.169.254:80, boutique/cartservice:7071. This is most likely the change itself (a new address or dependency), not an attack: check the change (kavach changes) and roll i"
+    },
+    {
+     "stage": "incident",
+     "incident": "2800c25f1858",
+     "subject": "pod:boutique/loadgenerator-d7ff57dcc-kgpm4",
+     "detectors": "['service_contract']",
+     "summary": "network attack, lateral movement, volume surge, pod subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "2800c25f1858",
+     "subject": "pod:boutique/loadgenerator-d7ff57dcc-kgpm4",
+     "reason": "confidence 0.49 below 0.5"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 0,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": []
+  },
+  {
+   "name": "memory_pressure",
+   "expect": "memory near the limit: a raise before an OOM kill (or after one), verified",
+   "detected_after_s": 20,
+   "finished_after_s": 60,
+   "stages": [
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "signals",
+    "incident",
+    "guards",
+    "approval",
+    "execute",
+    "verify_immediate",
+    "signals",
+    "verify_eventual",
+    "incident",
+    "escalate",
+    "signals",
+    "signals",
+    "fix_debt",
+    "verify_eventual",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "guards",
+     "incident": "469efc7803bd",
+     "remedy": "rollout_restart"
+    },
+    {
+     "stage": "approval",
+     "incident": "469efc7803bd",
+     "remedy": "rollout_restart"
+    },
+    {
+     "stage": "execute",
+     "incident": "469efc7803bd",
+     "remedy": "rollout_restart"
+    },
+    {
+     "stage": "verify_immediate",
+     "incident": "469efc7803bd"
+    },
+    {
+     "stage": "incident",
+     "incident": "81f7f956ceb1",
+     "subject": "pod:boutique/recommendationservice-77bbbdd5cf-dc92t",
+     "detectors": "['exhaustion_forecast']",
+     "summary": "resource pressure, memory limit soon, pod subject"
+    },
+    {
+     "stage": "guards",
+     "incident": "81f7f956ceb1",
+     "remedy": "set_resource_limits"
+    },
+    {
+     "stage": "approval",
+     "incident": "81f7f956ceb1",
+     "remedy": "set_resource_limits"
+    },
+    {
+     "stage": "execute",
+     "incident": "81f7f956ceb1",
+     "remedy": "set_resource_limits"
+    },
+    {
+     "stage": "verify_immediate",
+     "incident": "81f7f956ceb1"
+    },
+    {
+     "stage": "verify_eventual",
+     "incident": "469efc7803bd"
+    },
+    {
+     "stage": "incident",
+     "incident": "970a0b0299b4",
+     "subject": "pod:boutique/frontend-6648685766-6bzbd",
+     "detectors": "['service_contract']",
+     "summary": "network attack, lateral movement, contract violation, pod subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "970a0b0299b4",
+     "subject": "pod:boutique/frontend-6648685766-6bzbd",
+     "reason": "new traffic from boutique/frontend-6648685766-6bzbd started with a new revision of frontend (rolled out in the last 15 min): 169.254.169.254:80. This is most likely the change itself (a new address or dependency), not an attack: check the change (kavach changes) and roll it back if it is wrong; Kava"
+    },
+    {
+     "stage": "verify_eventual",
+     "incident": "81f7f956ceb1"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": []
+  },
+  {
+   "name": "cpu_pressure",
+   "expect": "CPU saturation seen; scale out or a warning, no harm",
+   "detected_after_s": 90,
+   "finished_after_s": 90,
+   "stages": [
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "signals",
+    "incident",
+    "escalate",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "1337dbbdf721",
+     "subject": "pod:boutique/frontend-f6585445c-86n6p",
+     "detectors": "['exhaustion_forecast', 'resource_anomaly:cpu']",
+     "summary": "resource pressure, cpulimit soon, cpu anomaly, pod subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "1337dbbdf721",
+     "subject": "pod:boutique/frontend-f6585445c-86n6p",
+     "reason": "scale_deployment failed for a very similar incident (0a4080348135, similarity 1.0) and never worked for one: not repeating a known-bad fix"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": []
+  },
+  {
+   "name": "pod_kill",
+   "expect": "Kubernetes heals it; Kavach does no harm",
+   "detected_after_s": 10,
+   "finished_after_s": 10,
+   "stages": [
+    "signals",
+    "incident",
+    "escalate",
+    "signals"
+   ],
+   "rows": [
+    {
+     "stage": "incident",
+     "incident": "99f92d614cc3",
+     "subject": "workload:boutique/cartservice",
+     "detectors": "['service_endpoints']",
+     "summary": "service disruption, no ready endpoints, workload subject"
+    },
+    {
+     "stage": "escalate",
+     "incident": "99f92d614cc3",
+     "subject": "workload:boutique/cartservice",
+     "reason": "NoReadyEndpoints: every request to this Service fails: none of its pods is ready. Next check: no pod behind the Service is ready: check readiness probes and pod status (kubectl get endpoints). (every pod of cartservice started in the last 9 s: Kubernetes is replacing them, so a restart would only st"
+    }
+   ],
+   "health_before": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "health_during": {
+    "ready": 11,
+    "of": 12,
+    "not_ready": [
+     "cartservice"
+    ],
+    "pages_ok": 0,
+    "pages_of": 5
+   },
+   "health_after_revert": {
+    "ready": 12,
+    "of": 12,
+    "not_ready": [],
+    "pages_ok": 5,
+    "pages_of": 5
+   },
+   "quarantines_lifted": []
+  }
+ ],
+ "started": "20261211-074524",
+ "audit": "runs\\live-20261211-074528\\audit.jsonl",
+ "normal": {
+  "minutes": 10.0,
+  "rows": [],
+  "health": {
+   "ready": 12,
+   "of": 12,
+   "not_ready": [],
+   "pages_ok": 5,
+   "pages_of": 5
+  }
+ }
+}

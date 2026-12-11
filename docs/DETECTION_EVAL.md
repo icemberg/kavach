@@ -1534,3 +1534,57 @@ a stopped kube-scheduler named as a cordon, and two slow pods blamed on the wron
 | Kavach now: the new unseen set, first and only run | 0.93 | 0.93 | **0.90** |
 | Kavach before (§37): the earlier fresh set, first run | 0.85 | 0.85 | 0.85 |
 | GLM-5.1, best agent in the paper (full set, Table 5) | 0.88 | 0.79 | 0.78 |
+
+## 40. A production-grade application: Google's Online Boutique under real faults (2026-12-11)
+
+**Set-up.** A second cluster (`kavach-prod`: minikube, 4 GB, 4 CPUs, Cilium with Hubble, Kubernetes 1.30) running
+Google's Online Boutique v0.10.3 (11 microservices plus its load generator; the application Cloud-OpsBench, RCAEval
+and R2Act use) and Chaos Mesh 2.8.9. Kavach ran through its real CLI (`python -m kavach live --mode enforce
+--approve`, the automatic approval standing in for the person), after `kavach calibrate` on the healthy shop. The
+driver (`tools/prod_app_live.py`) injects one fault at a time, reads Kavach's audit log, checks the shop through the
+API server's service proxy (from outside the shop's pods), and puts the fault back. Network delay could not be
+injected: this kernel (WSL2) has no `netem`.
+
+**Faults:** a bad image tag (bad rollout), a Service selector typo, a wrong dependency address in the frontend's env,
+memory pressure (Chaos Mesh StressChaos, 380 MB in a 450 Mi container), CPU pressure (StressChaos on the frontend),
+and a killed pod (PodChaos). First 10 minutes of normal traffic: every incident there is a false alarm.
+
+**What the runs found** (six runs; each defect fixed in the product with a test, then run again):
+
+| # | Defect seen live | Fix |
+|---|---|---|
+| 1 | A client retrying a stalled server looked like lateral movement and was quarantined | retries toward a server that does not answer (same tick) do not vote |
+| 2 | `rollout_undo` ran after someone else had fixed the image, and went back to the bad image | the plan carries the failing pod-template-hash; the remedy refuses if another version runs |
+| 3 | A selector typo got a restart | no restart when the Service's selector matches no pod; the exact cause and the pods' real labels go to the person |
+| 4 | A release's new address was called lateral movement; the frontend was quarantined | new edges right after a rollout of that workload (15 min), with contract-only evidence, go to a person |
+| 5 | Drops toward a replaced pod's IP looked like a lost connection | drops toward an in-cluster IP nobody owns now are old connections |
+| 6 | **Service ClusterIPs were never resolved on a live cluster** (the dynamic client field is `clusterIP`) | fixed in the adapter |
+| 7 | An unresolvable in-cluster IP counted as a new OUTSIDE host (double weight) | it is neither a new edge nor outside |
+| 8 | Going back to an image used before reuses an old ReplicaSet: the rollout looked hours old | the age of the revision's pods counts too |
+| 9 | A killed pod's replacement was restarted while it started | no restart while every pod of the workload is younger than 2 min |
+| 10 | The workload name came with its namespace ("boutique/boutique/...") and a memory fix was rejected | the name comes from anomalous signals, without a prefix |
+| 11 | An error burst rolled back a 45-minute-old release to an older, broken one | only a release younger than 15 min is blamed |
+| 12 | Volume alone (a load generator failing fast) was isolated as lateral movement; DNS counted as a new edge | volume-only evidence goes to a person; DNS is never a new dependency (DNS floods still count) |
+| 13 | A workload hanging on a dead dependency was restarted; a new release's errors were held back as "the same alarm"; an imminent memory limit was escalated at confidence 0.33 | dependency check before a restart; the cooldown is per revision; an imminent forecast is trusted |
+
+Also found and fixed in the test harness, not in Kavach: a health probe that ran inside the load generator (Kavach
+rightly saw a pod that suddenly made new connections), a revert that could undo Kavach's own rollback, and a laptop
+that slept for 46 minutes in the middle of a run (the driver now asks Windows to stay awake while it runs). Each
+incident in the audit log now records its signals and their evidence, so every action above could be checked.
+
+**The last run, with every fix** (`runs/prod_app_live_20261211-074524/report.json`, audit
+`runs/live-20261211-074528/audit.jsonl`):
+
+| Fault | What Kavach did |
+|---|---|
+| normal traffic, 10 min | 0 alarms |
+| bad rollout | `rollout_undo` to v0.10.3, verified |
+| selector typo | to a person: "selects app=currencysvc, which matches no pod; pods here have ... app=currencyservice"; the frontend's timeouts were tied to the dead dependency, no restart |
+| wrong address | the new release's edges (cartservice:7071) to a person, named as the change; the frontend's errors not blamed on an old release |
+| memory pressure | `set_resource_limits` memory x1.5 at once ("the limit is minutes away"), verified, recorded as fix debt |
+| CPU pressure | a scale-out that failed for the same incident earlier was not repeated; to a person |
+| killed pod | left to Kubernetes; to a person |
+
+**No wrong quarantine and no wrong rollback.** One frontend restart for handshake timeouts during the memory
+fault was allowed by the rules and verified, but was probably a symptom of the stressed recommendation service.
+Limits: one node, one application, faults injected one at a time, automatic approval in place of a person.
