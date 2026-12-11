@@ -133,3 +133,14 @@ def test_count_noise_is_not_a_volume_surge():
     burst = base + base[: max(2, len(base) // 2)]  # half as many flows again: a burst, not an attack
     s = by_ip(d.detect(FlowBatch(burst)))
     assert not any(x.is_anomaly and x.label == "VolumeSurge" for x in s.values())
+
+
+def test_dns_is_never_a_new_dependency_but_a_dns_flood_still_counts():
+    d = ServiceContractDetector(None, learn_ticks=5, resolve=WL.get)
+    quiet = [f("10.0.0.1", "10.0.0.2", 8080)]  # the frontend never resolved a name while learning
+    for _ in range(5):
+        d.detect(FlowBatch(quiet))
+    s = by_ip(d.detect(FlowBatch(quiet + [f("10.0.0.1", "10.0.0.53", 53)])))["10.0.0.1"]
+    assert s.evidence["new_edge_count"] == 0 and not s.is_anomaly
+    s = by_ip(d.detect(FlowBatch(quiet + [f("10.0.0.1", "10.0.0.53", 53, packets=400)])))["10.0.0.1"]
+    assert s.is_anomaly and s.label == "VolumeSurge"

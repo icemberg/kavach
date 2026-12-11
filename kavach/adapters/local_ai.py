@@ -184,6 +184,14 @@ class RulePlanner(PlannerPort):
                 return []
             if d.attack_type in VICTIM_SIDE or _role(inc) == "victim":
                 return self._protect_victim(inc, d, base, pod)
+            if d.attack_type in ATTACKER_SIDE and _volume_only(inc):
+                # Found on the production-app test (2026-12-11): a load generator sent more requests while the shop
+                # failed fast; the classifier's guess was "lateral movement" and the pod was quarantined. More
+                # traffic on its usual connections is a load change; floods and scans have their own detectors.
+                self.last_reason = (f"{subj.key()} sends more traffic on its usual connections ({_volume_text(inc)}), "
+                                    "with no new destination: a load change or retries, not lateral movement. A person "
+                                    "decides; floods and scans are caught by their own detectors")
+                return []
             if d.attack_type in ATTACKER_SIDE:
                 if pod is not None:  # attacker is inside the cluster
                     changed = _changed_by_rollout(self.cluster, inc, subj)
@@ -299,8 +307,16 @@ class RulePlanner(PlannerPort):
                 return [_p("scale_deployment", inc, {**params, "add": 1}, d)]
             return []
         if "LogErrorBurst" in labels and not labels & RESTART_ON:
-            if previous_template(self.cluster, workload, subj.namespace) is not None:
+            # Errors point at the release only when the release is recent. Found on the production-app test
+            # (2026-12-11): the frontend logged errors because a SERVICE it calls had no endpoints, and a revision
+            # 45 min old was rolled back to an older, broken one.
+            recent = _rolled_out_within(self.cluster, workload, subj.namespace, CHANGE_WINDOW_S)
+            if recent and previous_template(self.cluster, workload, subj.namespace) is not None:
                 return [_p("rollout_undo", inc, {**params, **_failing_hash(self.cluster, subj)}, d)]
+            if not recent:
+                self._service_note = (f" (the current revision of {workload} is older than {CHANGE_WINDOW_S // 60} "
+                                      "min, so its errors are not blamed on a release: check what it calls)")
+                return []
             self._service_note = " (no earlier version in the rollout history to go back to)"
             return []
         if "NoReadyEndpoints" in labels:
@@ -352,6 +368,18 @@ def _role(inc: Incident) -> str:
 
 
 CHANGE_WINDOW_S = 900
+
+
+def _volume_only(inc: Incident) -> bool:
+    """The incident's only network evidence is the service contract's VolumeSurge (no new edge, no other label)."""
+    network = [s for s in inc.signals if s.is_anomaly and s.domain is Domain.NETWORK]
+    return bool(network) and all(s.label in ("VolumeSurge", "RetrySurge") and not s.evidence.get("new_edge_count")
+                                 for s in network)
+
+
+def _volume_text(inc: Incident) -> str:
+    s = next((s for s in inc.signals if s.label == "VolumeSurge"), None)
+    return f"flows {s.evidence.get('values', {}).get('flows')}, z {s.evidence.get('z', {}).get('flows')}" if s else "more flows"
 CONTRACT_ONLY = {"ContractViolation", "VolumeSurge", "RetrySurge"}
 
 

@@ -166,3 +166,28 @@ def test_a_reused_replicaset_still_counts_as_a_recent_rollout_through_its_new_po
     assert _rolled_out_within(c, "web", "shop", 900)  # its pods are 90 s old: the revision just started again
     pod["creationTimestamp"] = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
     assert not _rolled_out_within(c, "web", "shop", 900)  # old pods too: no recent rollout
+
+
+def test_more_traffic_on_known_connections_is_not_isolated_as_lateral_movement():
+    """Found on the production-app test (2026-12-11): a load generator sent more requests while the shop failed
+    fast; the classifier said "lateral movement" and the pod was quarantined."""
+    from kavach.adapters.local_ai import RulePlanner
+    from kavach.adapters.memory import InMemoryCluster
+    from kavach.domain.models import Diagnosis, Domain, Incident, Signal
+
+    c = InMemoryCluster()
+    c.add_deployment("loadgen", "shop")
+    c.add_pod("loadgen-1", "shop", "10.0.0.77", {"app": "loadgen"}, workload="loadgen")
+    pod = Subject(SubjectKind.POD, "loadgen-1", "shop")
+
+    def plan(label, new_edges):
+        sig = Signal("service_contract", Domain.NETWORK, pod, 1.0, True, label,
+                     {"new_edge_count": new_edges, "values": {"flows": 48}, "z": {"flows": 7.1}})
+        inc = Incident(pod, [sig])
+        planner = RulePlanner(c)
+        d = Diagnosis(inc.id, "network_attack", "LateralMovement", 0.77, "SIE classified evidence as lateral movement")
+        return [p.remedy for p in planner.plan(inc, d, ["isolate_pod"])], planner.last_reason
+
+    remedies, why = plan("VolumeSurge", 0)
+    assert remedies == [] and "usual connections" in why and "flows 48" in why
+    assert plan("ContractViolation", 3)[0] == ["isolate_pod"]  # new destinations: acts as before

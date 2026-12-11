@@ -120,7 +120,10 @@ class ServiceContractDetector(Detector):
                 # production-app test, 2026-12-11: a normal rollout looked like lateral movement)
                 s["flows"] += max(1, int(f.packets or 1))
                 continue
-            s["edges"].add((dst, int(f.dst_port)))
+            if not (int(f.dst_port) == 53 and dst.startswith("kube-system/")):
+                # DNS is never a NEW dependency (every pod resolves names, at any time; found live: a lookup counted
+                # as a new edge). Its flows still count below, so a DNS flood is still a volume surge.
+                s["edges"].add((dst, int(f.dst_port)))
             s["ports"].add(int(f.dst_port))
             s["hosts"].add(dst)
             s["flows"] += max(1, int(f.packets or 1))

@@ -1,0 +1,1096 @@
+{
+ "attack": [
+  {
+   "dst": {
+    "ip": "10.244.0.121",
+    "pod": {
+     "labels": {
+      "k8s-app": "kube-dns",
+      "pod-template-hash": "7db6d8ff4d"
+     },
+     "name": "coredns-7db6d8ff4d-j2kbj",
+     "namespace": "kube-system"
+    }
+   },
+   "port": 53,
+   "protocol": "UDP",
+   "src": {
+    "ip": "10.244.0.77",
+    "pod": {
+     "labels": {
+      "app": "loadgenerator",
+      "kavach.io/quarantine": "true",
+      "pod-template-hash": "d7ff57dcc"
+     },
+     "name": "loadgenerator-d7ff57dcc-kgpm4",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.77",
+    "pod": {
+     "labels": {
+      "app": "loadgenerator",
+      "kavach.io/quarantine": "true",
+      "pod-template-hash": "d7ff57dcc"
+     },
+     "name": "loadgenerator-d7ff57dcc-kgpm4",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.218",
+    "pod": null
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.77",
+    "pod": {
+     "labels": {
+      "app": "loadgenerator",
+      "kavach.io/quarantine": "true",
+      "pod-template-hash": "d7ff57dcc"
+     },
+     "name": "loadgenerator-d7ff57dcc-kgpm4",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.222",
+    "pod": null
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.77",
+    "pod": {
+     "labels": {
+      "app": "loadgenerator",
+      "kavach.io/quarantine": "true",
+      "pod-template-hash": "d7ff57dcc"
+     },
+     "name": "loadgenerator-d7ff57dcc-kgpm4",
+     "namespace": "boutique"
+    }
+   }
+  }
+ ],
+ "benign": [
+  {
+   "dst": {
+    "ip": "10.244.0.129",
+    "pod": {
+     "labels": {
+      "app": "currencyservice",
+      "pod-template-hash": "68b456f767"
+     },
+     "name": "currencyservice-68b456f767-hdkhh",
+     "namespace": "boutique"
+    }
+   },
+   "port": 7000,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   },
+   "port": 5050,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.142",
+    "pod": {
+     "labels": {
+      "app": "redis-cart",
+      "pod-template-hash": "7ff8f4d6ff"
+     },
+     "name": "redis-cart-7ff8f4d6ff-8frt4",
+     "namespace": "boutique"
+    }
+   },
+   "port": 6379,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.163",
+    "pod": {
+     "labels": {
+      "app": "paymentservice",
+      "pod-template-hash": "8dd44969f"
+     },
+     "name": "paymentservice-8dd44969f-ljmcf",
+     "namespace": "boutique"
+    }
+   },
+   "port": 50051,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.212",
+    "pod": {
+     "labels": {
+      "app": "shippingservice",
+      "pod-template-hash": "9f8c7df8c"
+     },
+     "name": "shippingservice-9f8c7df8c-pjxxd",
+     "namespace": "boutique"
+    }
+   },
+   "port": 50051,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.218",
+    "pod": null
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.222",
+    "pod": null
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.23",
+    "pod": {
+     "labels": {
+      "app": "productcatalogservice",
+      "pod-template-hash": "88f4dcfdc"
+     },
+     "name": "productcatalogservice-88f4dcfdc-tjw68",
+     "namespace": "boutique"
+    }
+   },
+   "port": 3550,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.233",
+    "pod": {
+     "labels": {
+      "app": "cartservice",
+      "pod-template-hash": "7c7f5d5579"
+     },
+     "name": "cartservice-7c7f5d5579-mzltx",
+     "namespace": "boutique"
+    }
+   },
+   "port": 7070,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.249",
+    "pod": {
+     "labels": {
+      "app": "emailservice",
+      "pod-template-hash": "7854678679"
+     },
+     "name": "emailservice-7854678679-kzjvl",
+     "namespace": "boutique"
+    }
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.49",
+    "pod": {
+     "labels": {
+      "app": "recommendationservice",
+      "pod-template-hash": "77bbbdd5cf"
+     },
+     "name": "recommendationservice-77bbbdd5cf-mjdqb",
+     "namespace": "boutique"
+    }
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.5",
+    "pod": {
+     "labels": {
+      "app": "adservice",
+      "pod-template-hash": "5f766f85d7"
+     },
+     "name": "adservice-5f766f85d7-pktmt",
+     "namespace": "boutique"
+    }
+   },
+   "port": 9555,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.123",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.129",
+    "pod": {
+     "labels": {
+      "app": "currencyservice",
+      "pod-template-hash": "68b456f767"
+     },
+     "name": "currencyservice-68b456f767-hdkhh",
+     "namespace": "boutique"
+    }
+   },
+   "port": 7000,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.163",
+    "pod": {
+     "labels": {
+      "app": "paymentservice",
+      "pod-template-hash": "8dd44969f"
+     },
+     "name": "paymentservice-8dd44969f-ljmcf",
+     "namespace": "boutique"
+    }
+   },
+   "port": 50051,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.212",
+    "pod": {
+     "labels": {
+      "app": "shippingservice",
+      "pod-template-hash": "9f8c7df8c"
+     },
+     "name": "shippingservice-9f8c7df8c-pjxxd",
+     "namespace": "boutique"
+    }
+   },
+   "port": 50051,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.23",
+    "pod": {
+     "labels": {
+      "app": "productcatalogservice",
+      "pod-template-hash": "88f4dcfdc"
+     },
+     "name": "productcatalogservice-88f4dcfdc-tjw68",
+     "namespace": "boutique"
+    }
+   },
+   "port": 3550,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.233",
+    "pod": {
+     "labels": {
+      "app": "cartservice",
+      "pod-template-hash": "7c7f5d5579"
+     },
+     "name": "cartservice-7c7f5d5579-mzltx",
+     "namespace": "boutique"
+    }
+   },
+   "port": 7070,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.249",
+    "pod": {
+     "labels": {
+      "app": "emailservice",
+      "pod-template-hash": "7854678679"
+     },
+     "name": "emailservice-7854678679-kzjvl",
+     "namespace": "boutique"
+    }
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.121",
+    "pod": {
+     "labels": {
+      "k8s-app": "kube-dns",
+      "pod-template-hash": "7db6d8ff4d"
+     },
+     "name": "coredns-7db6d8ff4d-j2kbj",
+     "namespace": "kube-system"
+    }
+   },
+   "port": 53,
+   "protocol": "UDP",
+   "src": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.129",
+    "pod": {
+     "labels": {
+      "app": "currencyservice",
+      "pod-template-hash": "68b456f767"
+     },
+     "name": "currencyservice-68b456f767-hdkhh",
+     "namespace": "boutique"
+    }
+   },
+   "port": 7000,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   },
+   "port": 5050,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.212",
+    "pod": {
+     "labels": {
+      "app": "shippingservice",
+      "pod-template-hash": "9f8c7df8c"
+     },
+     "name": "shippingservice-9f8c7df8c-pjxxd",
+     "namespace": "boutique"
+    }
+   },
+   "port": 50051,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.23",
+    "pod": {
+     "labels": {
+      "app": "productcatalogservice",
+      "pod-template-hash": "88f4dcfdc"
+     },
+     "name": "productcatalogservice-88f4dcfdc-tjw68",
+     "namespace": "boutique"
+    }
+   },
+   "port": 3550,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.233",
+    "pod": {
+     "labels": {
+      "app": "cartservice",
+      "pod-template-hash": "7c7f5d5579"
+     },
+     "name": "cartservice-7c7f5d5579-mzltx",
+     "namespace": "boutique"
+    }
+   },
+   "port": 7070,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.49",
+    "pod": {
+     "labels": {
+      "app": "recommendationservice",
+      "pod-template-hash": "77bbbdd5cf"
+     },
+     "name": "recommendationservice-77bbbdd5cf-mjdqb",
+     "namespace": "boutique"
+    }
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.5",
+    "pod": {
+     "labels": {
+      "app": "adservice",
+      "pod-template-hash": "5f766f85d7"
+     },
+     "name": "adservice-5f766f85d7-pktmt",
+     "namespace": "boutique"
+    }
+   },
+   "port": 9555,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "169.254.169.254",
+    "pod": null
+   },
+   "port": 80,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.206",
+    "pod": {
+     "labels": {
+      "app": "frontend",
+      "pod-template-hash": "55d6d965db"
+     },
+     "name": "frontend-55d6d965db-lqx2d",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.109.217.248",
+    "pod": null
+   },
+   "port": 7071,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.218",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.121",
+    "pod": {
+     "labels": {
+      "k8s-app": "kube-dns",
+      "pod-template-hash": "7db6d8ff4d"
+     },
+     "name": "coredns-7db6d8ff4d-j2kbj",
+     "namespace": "kube-system"
+    }
+   },
+   "port": 53,
+   "protocol": "UDP",
+   "src": {
+    "ip": "10.244.0.218",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.129",
+    "pod": {
+     "labels": {
+      "app": "currencyservice",
+      "pod-template-hash": "68b456f767"
+     },
+     "name": "currencyservice-68b456f767-hdkhh",
+     "namespace": "boutique"
+    }
+   },
+   "port": 7000,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.218",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   },
+   "port": 5050,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.218",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.212",
+    "pod": {
+     "labels": {
+      "app": "shippingservice",
+      "pod-template-hash": "9f8c7df8c"
+     },
+     "name": "shippingservice-9f8c7df8c-pjxxd",
+     "namespace": "boutique"
+    }
+   },
+   "port": 50051,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.218",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.23",
+    "pod": {
+     "labels": {
+      "app": "productcatalogservice",
+      "pod-template-hash": "88f4dcfdc"
+     },
+     "name": "productcatalogservice-88f4dcfdc-tjw68",
+     "namespace": "boutique"
+    }
+   },
+   "port": 3550,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.218",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.49",
+    "pod": {
+     "labels": {
+      "app": "recommendationservice",
+      "pod-template-hash": "77bbbdd5cf"
+     },
+     "name": "recommendationservice-77bbbdd5cf-mjdqb",
+     "namespace": "boutique"
+    }
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.218",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.5",
+    "pod": {
+     "labels": {
+      "app": "adservice",
+      "pod-template-hash": "5f766f85d7"
+     },
+     "name": "adservice-5f766f85d7-pktmt",
+     "namespace": "boutique"
+    }
+   },
+   "port": 9555,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.218",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "169.254.169.254",
+    "pod": null
+   },
+   "port": 80,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.218",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.121",
+    "pod": {
+     "labels": {
+      "k8s-app": "kube-dns",
+      "pod-template-hash": "7db6d8ff4d"
+     },
+     "name": "coredns-7db6d8ff4d-j2kbj",
+     "namespace": "kube-system"
+    }
+   },
+   "port": 53,
+   "protocol": "UDP",
+   "src": {
+    "ip": "10.244.0.222",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.129",
+    "pod": {
+     "labels": {
+      "app": "currencyservice",
+      "pod-template-hash": "68b456f767"
+     },
+     "name": "currencyservice-68b456f767-hdkhh",
+     "namespace": "boutique"
+    }
+   },
+   "port": 7000,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.222",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.131",
+    "pod": {
+     "labels": {
+      "app": "checkoutservice",
+      "pod-template-hash": "7f5c4d6b9c"
+     },
+     "name": "checkoutservice-7f5c4d6b9c-r5brs",
+     "namespace": "boutique"
+    }
+   },
+   "port": 5050,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.222",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.212",
+    "pod": {
+     "labels": {
+      "app": "shippingservice",
+      "pod-template-hash": "9f8c7df8c"
+     },
+     "name": "shippingservice-9f8c7df8c-pjxxd",
+     "namespace": "boutique"
+    }
+   },
+   "port": 50051,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.222",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.23",
+    "pod": {
+     "labels": {
+      "app": "productcatalogservice",
+      "pod-template-hash": "88f4dcfdc"
+     },
+     "name": "productcatalogservice-88f4dcfdc-tjw68",
+     "namespace": "boutique"
+    }
+   },
+   "port": 3550,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.222",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.233",
+    "pod": {
+     "labels": {
+      "app": "cartservice",
+      "pod-template-hash": "7c7f5d5579"
+     },
+     "name": "cartservice-7c7f5d5579-mzltx",
+     "namespace": "boutique"
+    }
+   },
+   "port": 7070,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.222",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.49",
+    "pod": {
+     "labels": {
+      "app": "recommendationservice",
+      "pod-template-hash": "77bbbdd5cf"
+     },
+     "name": "recommendationservice-77bbbdd5cf-mjdqb",
+     "namespace": "boutique"
+    }
+   },
+   "port": 8080,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.222",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.5",
+    "pod": {
+     "labels": {
+      "app": "adservice",
+      "pod-template-hash": "5f766f85d7"
+     },
+     "name": "adservice-5f766f85d7-pktmt",
+     "namespace": "boutique"
+    }
+   },
+   "port": 9555,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.222",
+    "pod": null
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.142",
+    "pod": {
+     "labels": {
+      "app": "redis-cart",
+      "pod-template-hash": "7ff8f4d6ff"
+     },
+     "name": "redis-cart-7ff8f4d6ff-8frt4",
+     "namespace": "boutique"
+    }
+   },
+   "port": 6379,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.233",
+    "pod": {
+     "labels": {
+      "app": "cartservice",
+      "pod-template-hash": "7c7f5d5579"
+     },
+     "name": "cartservice-7c7f5d5579-mzltx",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.23",
+    "pod": {
+     "labels": {
+      "app": "productcatalogservice",
+      "pod-template-hash": "88f4dcfdc"
+     },
+     "name": "productcatalogservice-88f4dcfdc-tjw68",
+     "namespace": "boutique"
+    }
+   },
+   "port": 3550,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.49",
+    "pod": {
+     "labels": {
+      "app": "recommendationservice",
+      "pod-template-hash": "77bbbdd5cf"
+     },
+     "name": "recommendationservice-77bbbdd5cf-mjdqb",
+     "namespace": "boutique"
+    }
+   }
+  },
+  {
+   "dst": {
+    "ip": "10.244.0.184",
+    "pod": null
+   },
+   "port": 34452,
+   "protocol": "TCP",
+   "src": {
+    "ip": "10.244.0.5",
+    "pod": {
+     "labels": {
+      "app": "adservice",
+      "pod-template-hash": "5f766f85d7"
+     },
+     "name": "adservice-5f766f85d7-pktmt",
+     "namespace": "boutique"
+    }
+   }
+  }
+ ]
+}

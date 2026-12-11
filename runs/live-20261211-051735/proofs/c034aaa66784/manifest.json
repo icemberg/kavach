@@ -1,0 +1,12 @@
+{
+ "evaluator": "kavach/safety/netpol.py",
+ "files": {
+  "claims.json": "b479a3daa97c8bc8ce4e075c0dfacf5dc4e302c1be3be2c31be695115a8e8294",
+  "flows.json": "67411fab3007ba208a812a98b6d07429c3eee364371020baa03e584cc116bcaa",
+  "netpol.py": "83f905353a6494eb940caa7a7ca772239e6f836d9eeab992673c515d340e4123",
+  "policies_after.json": "f672ebabd4717f3175d46d654ded1ef61b3c6c6154557873cdb48053125abe93",
+  "policies_before.json": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "verify.py": "a72ae837b4d51ecc97fc9121694610ec054011e8f35c1e1a8eaf8e085b5d5ef1"
+ },
+ "verifier": "kavach/proof_verifier.py"
+}

@@ -148,8 +148,19 @@ def test_fatal_logs_restart_the_workload(shop):
     assert remedies(r) == ["rollout_restart"]
 
 
+def _released(shop, deployment: str, seconds_ago: float) -> None:
+    """The Deployment's current revision (the last ReplicaSet) was created `seconds_ago`."""
+    from datetime import datetime, timedelta, timezone
+
+    sets = [o for (kind, _ns, _n), o in shop.objects.items() if kind == "ReplicaSet"
+            and any(r.get("name") == deployment for r in o["metadata"].get("ownerReferences", []))]
+    newest = max(sets, key=lambda o: int(o["metadata"]["annotations"]["deployment.kubernetes.io/revision"]))
+    newest["metadata"]["creationTimestamp"] = (datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)).isoformat()
+
+
 def test_error_burst_after_a_rollout_rolls_back_to_the_previous_version(shop):
     shop.add_rollout_history("cart", "shop", [{"image": "cart:1.0"}, {"image": "cart:1.1"}])
+    _released(shop, "cart", 120)  # released two minutes ago
     r = run(shop, "log_errors", Domain.SERVICE, Subject(POD, "cart-1", "shop"), "LogErrorBurst",
             {"errors": 300, "fatal": 0, "workload": "cart", "meaning": "errors"})
     assert remedies(r) == ["rollout_undo"]
@@ -282,3 +293,13 @@ def test_the_workload_name_never_carries_the_namespace():
     anomalous = Signal("resource_anomaly:memory", Domain.RESOURCE, pod, 1.0, True, "memory_anomaly", {"workload": "rec"})
     assert _workload_of(Incident(pod, [normal, anomalous])) == "rec"
     assert _workload_of(Incident(pod, [normal])) == "rec"  # the prefix is stripped even then
+
+
+def test_error_burst_long_after_a_release_does_not_roll_back(shop):
+    """Found on the production-app test (2026-12-11): the frontend's errors came from a broken dependency, and a
+    revision 45 min old was rolled back to an older, broken one."""
+    shop.add_rollout_history("cart", "shop", [{"image": "cart:1.0"}, {"image": "cart:1.1"}])
+    _released(shop, "cart", 45 * 60)
+    r = run(shop, "log_errors", Domain.SERVICE, Subject(POD, "cart-1", "shop"), "LogErrorBurst",
+            {"errors": 300, "fatal": 0, "workload": "cart", "meaning": "errors"})
+    assert remedies(r) == [] and "not blamed on a release" in r["escalate"][0]
