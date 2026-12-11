@@ -303,3 +303,23 @@ def test_error_burst_long_after_a_release_does_not_roll_back(shop):
     r = run(shop, "log_errors", Domain.SERVICE, Subject(POD, "cart-1", "shop"), "LogErrorBurst",
             {"errors": 300, "fatal": 0, "workload": "cart", "meaning": "errors"})
     assert remedies(r) == [] and "not blamed on a release" in r["escalate"][0]
+
+
+def test_a_workload_whose_dependency_is_down_is_not_restarted(cluster):
+    """Found on the production-app test (2026-12-11): the frontend hung because currencyservice had no endpoints,
+    and the frontend was restarted. The person gets the dependency; with it healthy, the restart is planned."""
+    cluster.add_deployment("frontend", "shop", containers=[{"name": "server", "image": "fe:1",
+                                                            "env": [{"name": "CURRENCY_ADDR", "value": "currency:7000"}]}])
+    cluster.add_pod("frontend-1", "shop", "10.0.0.10", {"app": "frontend"}, workload="frontend")
+    cluster.add_service("frontend", "shop", {"app": "frontend"})
+    cluster.add_service("currency", "shop", {"app": "currencysvc"})  # selects nothing
+    cluster.add_pod("currency-1", "shop", "10.0.0.11", {"app": "currency"}, workload="currency")
+    r = run(cluster, "tcp_handshake", Domain.CONNECTIVITY, Subject(POD, "frontend-1", "shop"), "ConnectionTimeout",
+            {**CONN, "refused": 0, "unanswered": 9, "meaning": "no answer", "workload": "frontend",
+             "clients": ["10.0.0.77"]})
+    assert remedies(r) == [] and "calls currency" in r["escalate"][0]
+    cluster.add_service("currency", "shop", {"app": "currency"})  # fixed: the dependency has a pod again
+    r = run(cluster, "tcp_handshake", Domain.CONNECTIVITY, Subject(POD, "frontend-1", "shop"), "ConnectionTimeout",
+            {**CONN, "refused": 0, "unanswered": 9, "meaning": "no answer", "workload": "frontend",
+             "clients": ["10.0.0.77"]})
+    assert remedies(r) == ["rollout_restart"]

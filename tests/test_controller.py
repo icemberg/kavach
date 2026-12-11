@@ -555,3 +555,18 @@ def test_drops_to_a_pod_that_is_gone_are_stale_connections_not_a_loss():
                ("10.0.0.77", 40002, "203.0.113.7", 443, "TCP"): 4}  # outside the cluster: kept
     kept = Probe(c)._to_live_destinations(dropped)
     assert {k[2] for k in kept} == {"10.0.0.11", "203.0.113.7"}
+
+
+def test_a_new_revision_is_not_held_back_as_the_same_alarm():
+    """Found on the production-app test (2026-12-11): a new frontend release with a wrong address logged errors,
+    and the alarm was held back because a person had a LogErrorBurst on the frontend 9 minutes before."""
+    from kavach.controller import _revision
+    from kavach.domain.models import Domain, Incident, Signal, Subject, SubjectKind
+
+    def inc(pod):
+        subj = Subject(SubjectKind.POD, pod, "shop")
+        return Incident(subj, [Signal("log_errors", Domain.SERVICE, subj, 1.0, True, "LogErrorBurst", {"workload": "web"})])
+
+    old, new = inc("web-55d6d965db-kmbpz"), inc("web-57967c4487-jhlwm")
+    assert _revision(old) == "55d6d965db" and _revision(new) == "57967c4487"
+    assert _revision(inc("redis-0")) == ""  # a StatefulSet pod: no revision in its name

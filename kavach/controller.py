@@ -119,6 +119,15 @@ class FlowWindow:
         return [f for f in self._flows if f.src_ip in ips]
 
 
+def _revision(incident: Incident) -> str:
+    """The revision of a Deployment pod subject, from its name (<deployment>-<pod-template-hash>-<suffix>); "" else."""
+    subj = incident.subject
+    if subj.kind is not SubjectKind.POD:
+        return ""
+    parts = subj.name.rsplit("-", 2)
+    return parts[1] if len(parts) == 3 and parts[1].isalnum() and len(parts[1]) >= 8 else ""
+
+
 def _small(evidence: dict, limit: int = 300) -> dict:
     """Evidence for the audit log: scalars and short lists as they are, anything long cut (the log stays readable)."""
     out = {}
@@ -201,6 +210,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
         # subject key -> the alarm labels that person was told about. None (missing) = everything about
         # that subject waits for the cooldown (a fix failed or came back: a person must look first).
         self._escalated_labels: dict[str, set[str]] = {}
+        self._escalated_rev: dict[str, str] = {}  # subject key -> the revision (pod-template-hash) a person was told about
         self.health = ModelHealthMonitor()
         self._reported_drift: set[str] = set()
         self.escalation_cooldown_s = budget.cooldown_s
@@ -255,7 +265,10 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
                 continue  # Kavach quarantined this pod: it is contained and waits for a person
             if time.time() - self._escalated.get(key, float("-inf")) < self.escalation_cooldown_s:
                 told = self._escalated_labels.get(key)
-                if told is None or _labels(incident.signals) <= told:
+                # A new revision of the workload is new evidence (found on the production-app test, 2026-12-11: a
+                # frontend release with a wrong address was held back as "the same alarm" a person had 9 min before)
+                same_revision = self._escalated_rev.get(key, "") in ("", _revision(incident))
+                if same_revision and (told is None or _labels(incident.signals) <= told):
                     continue  # a person already has this one: do not repeat it (or spend SIE credits) every tick
                 # New evidence on the same workload (found live: BackOff first, OOMKilled a tick later):
                 # it can have a fix that the first alarm did not have, so it is handled.
@@ -395,7 +408,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
             if self.learner is not None and not known_bad:
                 self._learn_watch(incident, inv)
             report.escalated.append(incident.id)
-            self._note_escalated(_watch_key(incident.subject, incident.signals), _labels(incident.signals))
+            self._note_escalated_for(incident, _labels(incident.signals))
             if known_bad:
                 p, m = known_bad
                 reason = (f"{p.remedy} failed for a very similar incident ({m.incident}, similarity "
@@ -418,7 +431,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
                 # Suggest mode applies nothing, so no fix is "open" and the same plan came back every tick
                 # (found in the cluster: 10 identical dry runs in 3 minutes). A person has the suggestion
                 # now: the same alarms wait for the cooldown; new evidence is still handled.
-                self._note_escalated(_watch_key(incident.subject, incident.signals), _labels(incident.signals))
+                self._note_escalated_for(incident, _labels(incident.signals))
 
     def _run_plan(self, incident: Incident, plan: RemedyPlan, report: TickReport) -> bool:
         try:
@@ -448,7 +461,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
             if last.guard == "action_budget" and last.reason.startswith("cooldown"):
                 # The same remedy ran on this subject minutes ago and the problem is back:
                 # tell a person once instead of re-planning every tick.
-                self._note_escalated(_watch_key(incident.subject, incident.signals))
+                self._note_escalated_for(incident)
                 report.escalated.append(incident.id)
                 self.audit.record("escalate", {"incident": incident.id, "subject": incident.subject.key(),
                                                "reason": f"back again soon after {plan.remedy} ({last.reason}): "
@@ -459,7 +472,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
         if proof is not None:
             if proof["verdict"].startswith("NOT PROVEN: the fix did not"):
                 report.blocked.append(incident.id)
-                self._note_escalated(_watch_key(incident.subject, incident.signals))
+                self._note_escalated_for(incident)
                 report.escalated.append(incident.id)
                 self.audit.record("escalate", {"incident": incident.id, "subject": incident.subject.key(),
                                                "reason": f"{plan.remedy} was tried in a copy first and did not make it "
@@ -483,7 +496,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
             if not approved:
                 # A "no" is an answer: the same alarms must not bring the same request back every tick (found live,
                 # 2026-12-06: a rejected restart was asked again 10 times). New evidence is still handled.
-                self._note_escalated(_watch_key(incident.subject, incident.signals), _labels(incident.signals))
+                self._note_escalated_for(incident, _labels(incident.signals))
                 report.escalated.append(incident.id)
                 return False
         elif not dry_run:
@@ -509,7 +522,7 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
             prs = [p for p in getattr(self.cluster, "proposals", []) if p.get("incident") == incident.id]
             self.audit.record("proposed", {"incident": incident.id, "remedy": plan.remedy,
                                            "pull_requests": [p.get("url") for p in prs if p.get("url")]})
-            self._note_escalated(_watch_key(incident.subject, incident.signals), _labels(incident.signals))
+            self._note_escalated_for(incident, _labels(incident.signals))
             report.escalated.append(incident.id)
             return True
 
@@ -577,6 +590,12 @@ class Controller(InvestigationMixin, FollowUpMixin, ContainmentMixin):
             report.escalated.append(iid)
             self.audit.record("escalate", {"incident": iid, "subject": keys[0] if keys else "",
                                            "reason": "the automatic fix was applied, did not work, and was undone"})
+
+    def _note_escalated_for(self, incident: Incident, labels: set[str] | None = None) -> None:
+        """A person was told about this incident: its workload's alarms wait for the cooldown, for this revision."""
+        key = _watch_key(incident.subject, incident.signals)
+        self._note_escalated(key, labels)
+        self._escalated_rev[key] = _revision(incident)
 
     def _note_escalated(self, key: str, labels: set[str] | None = None) -> None:
         """A person was told about `key`. With labels: only those alarms wait for the cooldown.

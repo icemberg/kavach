@@ -217,6 +217,13 @@ class Diagnoser:
         elif Domain.RESOURCE in domains or not (domains & {Domain.CONNECTIVITY, Domain.SERVICE}):
             labels = sorted({s.label for s in anomalous if s.label})
             category, attack, conf, why = "resource_pressure", None, inc.confidence, f"resource model flagged {labels}"
+            # A forecast that the limit is minutes away, with use already near it, is a measured trend to a fixed
+            # limit: strong on its own (found on the production-app test, 2026-12-11: 417 of 450 MiB, 0.2 min to the
+            # limit, was sent to a person at confidence 0.33 because no other model had voted yet)
+            if any(s.label in ("MemoryLimitSoon", "CPULimitSoon") and float(s.evidence.get("used_ratio") or 0) >= 0.85
+                   and float(s.evidence.get("minutes_to_limit") or 99) <= 10 for s in anomalous):
+                conf = 1.0
+                why += " (the limit is minutes away)"
         elif Domain.CONNECTIVITY in domains:  # TCP handshakes: refused, unanswered or slow
             sig = next(s for s in anomalous if s.domain is Domain.CONNECTIVITY)
             ev = sig.evidence

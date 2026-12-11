@@ -54,3 +54,20 @@ def test_a_client_that_is_losing_its_server_is_retrying_too():
     incidents = Correlator(c).correlate([loss, surge])
     votes = {s.detector for i in incidents for s in i.signals if s.is_anomaly}
     assert "service_contract" not in votes  # the surge is the retries, not a second (attack) vote
+
+
+def test_an_imminent_limit_forecast_is_trusted_on_its_own():
+    """Found on the production-app test (2026-12-11): 417 of 450 MiB, 0.2 min to the limit, went to a person at
+    confidence 0.33 because no other model had voted yet."""
+    from kavach.adapters.local_ai import KeywordSie
+    from kavach.correlation import Diagnoser
+    from kavach.domain.models import Domain, Incident, Signal, Subject, SubjectKind
+
+    pod = Subject(SubjectKind.POD, "rec-7d9f8b6c4d-abcde", "shop")
+    soon = Signal("exhaustion_forecast", Domain.RESOURCE, pod, 1.0, True, "MemoryLimitSoon",
+                  {"used": 417, "limit": 450, "used_ratio": 0.927, "minutes_to_limit": 0.2, "workload": "rec"})
+    far = Signal("exhaustion_forecast", Domain.RESOURCE, pod, 1.0, True, "MemoryLimitSoon",
+                 {"used": 300, "limit": 450, "used_ratio": 0.66, "minutes_to_limit": 40, "workload": "rec"})
+    others = [Signal(d, Domain.RESOURCE, pod, 0.1, False, None, {}) for d in ("resource_anomaly:memory", "pod_failure_lstm")]
+    assert Diagnoser(KeywordSie()).diagnose(Incident(pod, [soon, *others])).confidence == 1.0
+    assert Diagnoser(KeywordSie()).diagnose(Incident(pod, [far, *others])).confidence < 1.0

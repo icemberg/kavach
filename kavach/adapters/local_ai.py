@@ -328,6 +328,11 @@ class RulePlanner(PlannerPort):
             if starting:  # found on the production-app test: a killed pod's replacement was restarted while it started
                 self._service_note = starting
                 return []
+        if labels & (RESTART_ON | {"LogErrorBurst"}):
+            broken = _broken_dependency(self.cluster, workload, subj.namespace)
+            if broken:  # found on the production-app test (2026-12-11): the frontend hung on a dependency, was restarted
+                self._service_note = broken
+                return []
         if labels & RESTART_ON:
             return [_p("rollout_restart", inc, params, d)]
         return []
@@ -401,6 +406,41 @@ def _changed_by_rollout(cluster: ClusterPort, inc: Incident, subj) -> str:
             f"the last {CHANGE_WINDOW_S // 60} min){': ' + ', '.join(edges) if edges else ''}. This is most likely the "
             "change itself (a new address or dependency), not an attack: check the change (kavach changes) and "
             "roll it back if it is wrong; Kavach does not quarantine a workload for its own new release")
+
+
+def _broken_dependency(cluster: ClusterPort, workload: str, namespace: str) -> str:
+    """A Service this workload is configured to call (a host:port in its env) whose selector matches no ready pod:
+    the workload times out or logs errors BECAUSE of it, and a restart of the workload cannot help. Returns the
+    note for the person, or ""."""
+    from kavach.spec_check import ADDR
+
+    dep = cluster.get("Deployment", workload, namespace) or {}
+    containers = (((dep.get("spec") or {}).get("template") or {}).get("spec") or {}).get("containers") or []
+    pods = cluster.pods(namespace)
+    for c in containers:
+        for e in c.get("env") or []:
+            m = ADDR.match(str(e.get("value", "")).strip())
+            if not m:
+                continue
+            host = m.group(1)
+            svc = cluster.get("Service", host, namespace)
+            sel = ((svc or {}).get("spec") or {}).get("selector") or {}
+            if not svc or not sel:
+                continue
+            ready = [p for p in pods if all(p.labels.get(k) == v for k, v in sel.items())
+                     and _pod_ready(cluster, p.name, namespace)]
+            if not ready:
+                return (f" ({workload} calls {host} (env {e.get('name')}), which has no ready pod behind it: fix "
+                        f"{host} first; restarting {workload} cannot help)")
+    return ""
+
+
+def _pod_ready(cluster: ClusterPort, pod: str, namespace: str) -> bool:
+    obj = cluster.get("Pod", pod, namespace) or {}
+    conds = (obj.get("status") or {}).get("conditions")
+    if conds is None:  # no status known (a stand-in cluster): the pod counts as ready
+        return True
+    return any(c.get("type") == "Ready" and c.get("status") == "True" for c in conds)
 
 
 STARTUP_GRACE_S = 120
