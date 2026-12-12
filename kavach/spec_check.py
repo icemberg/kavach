@@ -394,15 +394,16 @@ def _route_problems(name: str, spec: dict[str, Any], configmaps: dict[str, dict[
         if not t:
             continue
         label = f"route {r['id'] or r['path']!r}" + (f" (Path={r['path']})" if r["path"] else "")
-        if t not in services:
-            found.append(f"{name}: gateway {label} sends traffic to {t}, which is not a Service here "
-                         "(gateway misrouted)")
-            continue
         own = _tokens(r["id"], common) if r["id"] else frozenset()
         meant = by_tokens.get(own)
-        if own and meant and meant != t and meant not in routed:
-            found.append(f"{name}: gateway {label} sends traffic to {t}, but Service {meant} matches the route's "
-                         f"name and gets no route (gateway misrouted)")
+        # A route whose target matches its own name is consistent even when that Service is not deployed (an optional
+        # feature; found 2026-12-12: five admin routes of the second application point at Services it does not run).
+        # The fault is a route named for a Service that IS here, whose traffic goes elsewhere.
+        if not (own and meant and meant != t and meant not in routed):
+            continue
+        where = "which is not a Service here" if t not in services else "another Service"
+        found.append(f"{name}: gateway {label} sends traffic to {t} ({where}), but Service {meant} matches the "
+                     f"route's name and gets no route (gateway misrouted)")
     return found[:3]
 
 

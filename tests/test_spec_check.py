@@ -145,4 +145,10 @@ def test_a_gateway_route_to_the_wrong_backend_is_found():
     assert len(out) == 1 and "route 'order'" in out[0] and "shop-order-service" in out[0] and "gateway misrouted" in out[0]
     gone = ROUTES.replace("http://shop-user-service:8080", "lb://shop-nonexistent-user-backend")
     out = check_specs([gw], names=names, configmaps={"gw-config": {"application.yml": gone}})["problems"]
-    assert len(out) == 1 and "not a Service here" in out[0]
+    assert len(out) == 1 and "not a Service here" in out[0] and "shop-user-service" in out[0]
+    # a route to a Service that matches its own name but is not deployed (an optional feature) is not a fault
+    optional = ROUTES + """        - id: admin-order
+          uri: lb://shop-admin-order-service
+"""
+    assert check_specs([gw], names=names, configmaps={"gw-config": {"application.yml": optional}})["problems"] == [
+        "no spec problem found"]
