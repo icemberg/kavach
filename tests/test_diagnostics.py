@@ -39,7 +39,8 @@ def test_cpu_overload_failed_requests_and_retransmissions_are_found_against_the_
                              {"pod": "quiet", "cpu_m": 10, "cpu_base_m": 9}])
     text = " ".join(out["problems"])
     assert "redis: CPU 96m, usually 17m" in text and "throttled 43%" in text
-    assert "shipping: success rate 60%, usually 100%" in text and "worker-02: TCP retransmissions" in text
+    assert "shipping: success rate 60%, usually 100%" in text and "worker-02: TCP retransmissions" not in text
+    assert "worker-02: TCP retransmissions 0.22/s, usually 0.13/s (a small rise)" in out["notes"]  # a note, not a problem
     assert "quiet" not in text
 
 
@@ -317,9 +318,12 @@ def test_an_unused_service_is_told_apart_from_a_broken_one():
 
     svc = [{"name": "flags", "selector": {"app": "flags"}, "ports": []},
            {"name": "payment", "selector": {"app": "payment"}, "ports": []}]
-    out = dg.service_wiring(svc, [], workloads={"payment", "cart"})["problems"]
-    assert "unused Service" in out[0] and "unused" not in out[1]  # payment's Deployment exists: its pods are missing
-    assert not any("unused" in p for p in dg.service_wiring(svc, [])["problems"])
+    res = dg.service_wiring(svc, [], workloads={"payment", "cart"})
+    # the unused Service is only a note (as a problem it drew the blame); payment's Deployment exists: a real problem
+    assert res["problems"] == ["Service payment: selector {'app': 'payment'} matches no pod"]
+    assert "unused Service" in res["notes"][0] and "flags" in res["notes"][0]
+    without = dg.service_wiring(svc, [])
+    assert len(without["problems"]) == 2 and "notes" not in without  # with no workload list, no claim
 
 
 def test_a_service_is_never_its_own_dependency():
@@ -343,3 +347,40 @@ def test_a_small_retransmission_rise_does_not_blame_the_node():
     assert any(p.startswith("single origin price") for p in out["problems"]) and not any("worker-1" in p for p in out["problems"])
     big = {**node, "problems": ["TCP retransmissions 1.80/s, usually 0.02/s"], "tcp_retransmits": 1.8}
     assert any("node worker-1" in p for p in dg.latency_origin({"pods": [slow, big]}, {"price": []})["problems"])
+
+
+def test_database_and_port_signs_point_at_the_right_side():
+    """Database client errors: a database-side error that several services log points at the shared database; a
+    client-side error that one service logs points at that service's settings; a port in use points at its own pod."""
+    from kavach import diagnostics as dg
+
+    full = {f"svc{i}-7d9f8c6b5-abcde": "ERROR java.sql.SQLException: Too many connections" for i in range(3)}
+    full["tsdb-mysql"] = "[ERROR] Too many connections"
+    lines = dg.error_summary(full)["problems"]
+    assert lines[0].startswith("4 service(s) log: database refuses new connections") and "(tsdb-mysql)" in lines[0]
+    one = {"payment-7d9f8c6b5-abcde": "Caused by: java.sql.SQLException: Access denied for user 'ts'@'10.0.0.1'",
+           "order-7d9f8c6b5-abcde": "INFO started"}
+    assert dg.error_summary(one)["problems"][0].startswith("payment: database refuses this client's login")
+    port = {"user-7d9f8c6b5-abcde": "PortInUseException: Port 12342 is already in use"}
+    assert "already in use inside its own pod" in dg.error_summary(port)["problems"][0]
+    assert not any("database" in p for p in dg.error_summary({"a-7d9f8c6b5-abcde": "ERROR timeout calling b"})["problems"])
+
+
+def test_a_delay_on_the_callers_own_network_makes_the_caller_the_origin():
+    """All four services a caller calls look slower by about the same time, on two nodes, and the caller is slower
+    still: the delay is on the caller's network, not at the callees or at the node most of them share (2026-12-12)."""
+    from kavach import diagnostics as dg
+
+    rows = [{"pod": "basic", "latency_ms": 6309, "latency_base_ms": 85, "problems": ["latency 6309 ms, usually 85 ms"]}]
+    rows += [{"pod": n, "latency_ms": 1000 + i * 30, "latency_base_ms": 9, "problems": ["latency ~1 s, usually 9 ms"]}
+             for i, n in enumerate(["price", "route", "station", "train"])]
+    rows.append({"pod": "gateway", "latency_ms": 6208, "latency_base_ms": 1763, "problems": ["latency 6208 ms"]})
+    deps = {"basic": ["price", "route", "station", "train"],
+            "gateway": ["basic", "price", "route", "station", "train"]}  # a caller further up, through basic
+    nodes = {"price": "w1", "station": "w1", "train": "w1", "route": "w2", "basic": "w3"}
+    out = dg.latency_origin({"pods": rows}, deps, nodes)
+    assert [o["service"] for o in out["likely_origin"]] == ["basic"] and "node" not in out
+    assert out["problems"][0].startswith("single origin basic") and "own network" in out["likely_origin"][0]["why"][0]
+    # the same callees slow on ONE node, with no common caller slower still: they stay the origins (a node fault)
+    one_node = dg.latency_origin({"pods": rows[1:5]}, deps, dict.fromkeys(nodes, "w1"))
+    assert {o["service"] for o in one_node["likely_origin"]} == {"price", "route", "station", "train"}

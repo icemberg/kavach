@@ -423,7 +423,24 @@ class LiveReader:
                 quotas.append({"name": q.metadata.name, "hard": dict(q.status.hard or {}), "used": dict(q.status.used or {})})
         except Exception:
             log.debug("ignored a failed best-effort step", exc_info=True)
-        return check_specs(workloads, nodes, services, pods, names, quotas)
+        names["services"] = {(s.get("metadata") or {}).get("name") for s in services} - {None}
+        # the data of the ConfigMaps the workloads mount (an API gateway's route table); never Secrets
+        mounted = {(v.get("configMap") or {}).get("name") for w in workloads
+                   for v in (((w.get("spec") or {}).get("template") or {}).get("spec") or {}).get("volumes") or []} - {None}
+        configmaps = {}
+        for cm in sorted(mounted)[:20]:
+            try:
+                configmaps[cm] = dict(self.core.read_namespaced_config_map(cm, namespace).data or {})
+            except Exception:
+                log.debug("ignored a failed best-effort step", exc_info=True)
+        cluster_dns = []
+        try:
+            ip = self.core.read_namespaced_service("kube-dns", "kube-system").spec.cluster_ip
+            cluster_dns = [ip] if ip else []
+        except Exception:
+            log.debug("ignored a failed best-effort step", exc_info=True)
+        return check_specs(workloads, nodes, services, pods, names, quotas, configmaps=configmaps,
+                           cluster_dns=cluster_dns or None)
 
     def check_service_wiring(self, namespace: str) -> dict[str, Any]:
         from kavach.diagnostics import service_wiring

@@ -69,7 +69,7 @@ def service_wiring(services: list[dict[str, Any]], pods: list[dict[str, Any]],
                    workloads: set[str] | None = None) -> dict[str, Any]:
     """`workloads`: the names of the Deployments, StatefulSets and DaemonSets here, when known; with them a Service
     that selects nothing and has no workload of its name is called out as unused (not claimed without them)."""
-    out, problems = [], []
+    out, problems, notes = [], [], []
     for s in services:
         sel = s.get("selector") or {}
         chosen = [p for p in pods if _selects(sel, p.get("labels") or {})]
@@ -89,9 +89,11 @@ def service_wiring(services: list[dict[str, Any]], pods: list[dict[str, Any]],
             # Service was blamed for unrelated faults; a Service whose workload exists but is not selected is a fault.
             orphan = workloads is not None and not near and not any(
                 w == s["name"] or w.startswith(s["name"] + "-") or s["name"].startswith(w + "-") for w in workloads)
-            row["problems"].append(f"selector {sel} matches no pod" + age_text(s, "changed", "last changed")
-                                   + (f"; pods of this app have labels {near}" if near else "")
-                                   + ("; no workload of this name exists here (an unused Service?)" if orphan else ""))
+            msg = f"selector {sel} matches no pod" + age_text(s, "changed", "last changed")
+            if orphan:  # a note, not a problem: listed as a problem it drew the blame for unrelated faults (2026-12-12)
+                notes.append(f"Service {s['name']}: {msg}; no workload of this name exists here (an unused Service)")
+            else:
+                row["problems"].append(msg + (f"; pods of this app have labels {near}" if near else ""))
         for sp in s.get("ports", []):
             tp = sp.get("targetPort", sp.get("port"))
             proto = (sp.get("protocol") or "TCP").upper()
@@ -129,7 +131,10 @@ def service_wiring(services: list[dict[str, Any]], pods: list[dict[str, Any]],
         if row["problems"]:
             problems += [f"Service {s['name']}: {p}" for p in row["problems"]]
         out.append(row)
-    return {"problems": problems or ["no wiring problem found"], "services": out}
+    res = {"problems": problems or ["no wiring problem found"], "services": out}
+    if notes:
+        res["notes"] = notes[:5]
+    return res
 
 
 def node_health(nodes: list[dict[str, Any]], system_pods: list[dict[str, Any]],
@@ -192,7 +197,7 @@ def resource_usage(pods: list[dict[str, Any]], near: float = 0.9,
                    pod_nodes: dict[str, str] | None = None) -> dict[str, Any]:
     """pods: {pod, cpu_m, cpu_request_m, cpu_limit_m, mem_mi, mem_limit_mi, latency_ms?, latency_base_ms?,
     errors_per_min?} (any field may be missing)."""
-    problems, rows = [], []
+    problems, rows, small = [], [], []
     for p in pods:
         row = {k: v for k, v in p.items() if v is not None}
         flags = []
@@ -222,14 +227,20 @@ def resource_usage(pods: list[dict[str, Any]], near: float = 0.9,
         if lat is not None and base is not None and lat >= 3 * max(base, 1) and lat - base >= 10:
             flags.append(f"latency {lat:.0f} ms, usually {base:.0f} ms")
         rt, rtb = p.get("tcp_retransmits"), p.get("tcp_retransmits_base")
-        if rt is not None and rtb is not None and rt >= 1.5 * max(rtb, 0.01) and rt - rtb >= 0.05:
+        # a clear rise only (0.5/s, as latency_origin uses): a pod's own delay adds a few retransmissions on its node,
+        # and a 0.13/s line drew the blame to the node (found 2026-12-12)
+        if rt is not None and rtb is not None and rt >= 1.5 * max(rtb, 0.01) and rt - rtb >= 0.5:
             flags.append(f"TCP retransmissions {rt:.2f}/s, usually {rtb:.2f}/s")
+        elif rt is not None and rtb is not None and rt >= 1.5 * max(rtb, 0.01) and rt - rtb >= 0.05:
+            small.append(f"{p['pod']}: TCP retransmissions {rt:.2f}/s, usually {rtb:.2f}/s (a small rise)")
         if flags:
             row["problems"] = flags
             problems += [f"{p['pod']}: {f}" for f in flags]
         rows.append(row)
     rows.sort(key=lambda r: (-len(r.get("problems", [])), -(r.get("cpu_of_limit") or 0)))
-    out = {"problems": problems or ["no resource problem found"], "pods": rows[:20]}
+    out: dict[str, Any] = {"problems": problems or ["no resource problem found"], "pods": rows[:20]}
+    if small:
+        out["notes"] = small[:4]
     # One node's network losing packets: its retransmissions rise far more than the others' (found on the public
     # benchmark, 2026-12-09: all four nodes were "rising", worker-02 by 1.8/s, the others by at most 0.12/s).
     rise = sorted(((p.get("tcp_retransmits", 0) - p.get("tcp_retransmits_base", 0), p["pod"]) for p in pods
@@ -245,9 +256,64 @@ def resource_usage(pods: list[dict[str, Any]], near: float = 0.9,
     return out
 
 
+# Database client errors with a fixed meaning (MySQL, PostgreSQL and JDBC messages). The side says where the cause is:
+# "database" = the shared database itself (every client sees it), "client" = this client's own settings.
+_DB_SIGNS = (
+    ("database refuses this client's login (wrong user or password in its settings)",
+     re.compile(r"Access denied for user|password authentication failed for user|Login failed for user", re.I), "client"),
+    ("database refuses new connections: too many connections (the database's connection limit is used up)",
+     re.compile(r"Too many connections|too many clients already|remaining connection slots are reserved", re.I), "database"),
+    ("database is read-only: it refuses writes",
+     re.compile(r"--read-only option|read-only transaction|super[-_]read[-_]only|database is (?:in )?read[- ]only", re.I), "database"),
+    ("database not reachable at the address in this client's settings (communications link failure, connection refused)",
+     re.compile(r"Communications link failure|Can't connect to (?:MySQL |PostgreSQL )?server|could not connect to server", re.I),
+     "client"),
+    ("its port is already in use inside its own pod (another container there, such as a sidecar, holds the port)",
+     re.compile(r"already in use|EADDRINUSE|PortInUseException|address in use", re.I), "self"),
+)
+
+
+_DB_NAME = re.compile(r"mysql|maria|postgres|pg|mongo|redis|\bdb\b|-db|db-")
+
+
+def database_signs(logs: dict[str, str], svc) -> list[str]:
+    """Problem lines from database client errors. A database-side error seen by several services points at the
+    shared database, not at its callers; a client-side error seen by one service points at that service's settings
+    (found on the benchmark's second application, 2026-12-12: callers were blamed for a database that was out of
+    connections, and the database for one client's wrong password)."""
+    seen: dict[str, set[str]] = defaultdict(set)
+    for pod, text in logs.items():
+        name = svc(pod)
+        for label, rx, side in _DB_SIGNS:
+            # A client-side sign counts only in a client's CURRENT log: a database's own log shows OTHER clients'
+            # failed logins, and a previous container's log often holds a start-up race that has passed (found
+            # 2026-12-12: the databases' own "Access denied" lines appeared in 80 cases of other faults)
+            if side == "client" and (_DB_NAME.search(name) or str(pod).endswith(".previous")):
+                continue
+            if rx.search(str(text or "")):
+                seen[label].add(name)
+    out = []
+    for label, _rx, side in _DB_SIGNS:
+        who = sorted(seen.get(label, ()))
+        if not who:
+            continue
+        if side == "self":
+            out += [f"{w}: {label}" for w in who]
+        elif side == "database" or len(who) >= 3:
+            db = [w for w in who if _DB_NAME.search(w)]
+            out.append(f"{len(who)} service(s) log: {label}: the shared DATABASE workload"
+                       + (f" ({', '.join(db[:2])})" if db else "") + " is the cause, not its callers ("
+                       + ", ".join(w for w in who if w not in db)[:160] + ")")
+        else:
+            out += [f"{w}: {label}: the cause is in {w}'s own settings (the database answers other services)" for w in who]
+    return out
+
+
 def error_summary(logs: dict[str, str], service_of=None, per_service: int = 3) -> dict[str, Any]:
     """logs: {pod or service: text}. Error lines per service, counted, with their most common forms."""
-    svc = service_of or (lambda pod: re.sub(r"-[a-z0-9]{4,10}-[a-z0-9]{5}$|-[a-z0-9]{5}$", "", pod))
+    # A lone 5-letter suffix is cut only in Kubernetes' own alphabet (no vowels, no "y"): "tsdb-mysql" is a name, not
+    # "tsdb" plus a suffix (found 2026-12-12)
+    svc = service_of or (lambda pod: re.sub(r"-[a-z0-9]{4,10}-[a-z0-9]{5}$|-[bcdfghjklmnpqrstvwxz2456789]{5}$", "", pod))
     agg: dict[str, dict[str, Any]] = {}
     for pod, text in logs.items():
         lines = str(text or "").splitlines()
@@ -279,6 +345,7 @@ def error_summary(logs: dict[str, str], service_of=None, per_service: int = 3) -
     quiet = sorted(n for n, a in agg.items() if not a["error_lines"])
     out = {"services_with_errors": rows[:12], "services_without_errors": quiet}
     out["blamed_by_callers_errors"] = blamed_by_errors(out, sorted(n for n in agg if "." not in n))
+    problems = database_signs(logs, svc) + problems
     problems += [f"callers' errors point at {b['service']} ({b['error_lines_that_name_it']} lines"
                  + (f", by the word '{b['by_word']}')" if b.get("by_word") else ")") for b in out["blamed_by_callers_errors"][:2]]
     return dict({"problems": problems or ["no start failure or crash in the logs"]}, **out)
@@ -309,6 +376,30 @@ def latency_origin(usage: dict[str, Any], deps: dict[str, list[str]], pod_nodes:
             origins.append({"service": s, "why": problems + ([f"its dependencies {deps.get(s)} are healthy"] if not down and deps.get(s) else [])})
         else:
             symptoms.append({"service": s, "waits_for": down})
+    # A delay on one caller's own network: every service it calls looks slow by about the SAME added time (the caller
+    # measures its calls), on more than one node, and the caller is slower still. The caller is then the one origin
+    # (found on the benchmark's second application, 2026-12-12: a delay on one pod made its four callees "origins",
+    # three of them on one node, and that node was blamed).
+    seen_by: dict[str, list[str]] = {}
+    if len(origins) >= 2:
+        lat = {(r.get("service") or r.get("pod")): ((r.get("latency_ms") or 0) - (r.get("latency_base_ms") or 0))
+               for r in usage.get("pods", []) if r.get("latency_ms") is not None and r.get("latency_base_ms") is not None}
+        names = [o["service"] for o in origins]
+        added = [float(lat[n]) for n in names if n in lat]
+        spread = {pod_nodes.get(n) for n in names} if pod_nodes else set()
+        if len(added) == len(names) and min(added) > 0 and max(added) <= 2 * min(added) and (
+                len(spread - {None}) >= 2 if pod_nodes else len(names) >= 3):
+            callers = [c for c in flagged if c not in names and set(names) <= set(deps.get(c, []))
+                       and (lat.get(c) or 0) >= 1.5 * max(added)]
+            # the innermost caller: a caller further up (a gateway) also calls them all, but only through it
+            callers = [c for c in callers if not any(o in deps.get(c, []) for o in callers if o != c)]
+            if len(callers) == 1:
+                c = callers[0]
+                why = (f"every service it calls ({', '.join(names)}) is slower by about the same time "
+                       f"({min(added):.0f}-{max(added):.0f} ms) on different nodes: the delay is on {c}'s own network")
+                seen_by[c] = names  # slow only as the delayed caller measures them
+                symptoms = [x for x in symptoms if x["service"] != c]
+                origins = [{"service": c, "why": [why] + flagged.get(c, [])[:1]}]
     # A node is named only when two or more INDEPENDENT origins run on it. Services that are slow only because they
     # wait for an origin do not count (found on the public benchmark, 2026-12-09: one slow pod and the two services
     # that waited for it, all on one node, read as "node X hosts 2 of the degraded services", and the node was blamed).
@@ -319,7 +410,9 @@ def latency_origin(usage: dict[str, Any], deps: dict[str, list[str]], pod_nodes:
             if pod_nodes.get(o["service"]):
                 on[pod_nodes[o["service"]]].append(o["service"])
         shared = [{"node": n, "origins_on_it": ss} for n, ss in on.items() if len(ss) >= 2 and len(ss) >= 0.6 * len(origins)]
-    out = {"likely_origin": origins[:5], "slow_only_because_they_wait": symptoms[:8]}
+    out: dict[str, Any] = {"likely_origin": origins[:5], "slow_only_because_they_wait": symptoms[:8]}
+    if seen_by:
+        out["slow_only_as_their_delayed_caller_sees_them"] = seen_by
     if nodes_bad or shared:
         out["node"] = {"retransmitting": nodes_bad, "shared": shared}
     verdict = []

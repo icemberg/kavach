@@ -291,7 +291,7 @@ def _spec_view(case_dir: Path, ns: str, s: dict) -> dict:
     if not tc_path.exists():
         return {"problems": ["no manifests recorded"]}
     tc = json.loads(tc_path.read_text(encoding="utf-8"))
-    workloads, services = [], []
+    workloads, services, configmaps = [], [], {}
     for k, v in tc.items():
         if not k.startswith("GetAppYAML:"):
             continue
@@ -299,8 +299,26 @@ def _spec_view(case_dir: Path, ns: str, s: dict) -> dict:
             docs = [d for d in yaml.safe_load_all(str(v)) if isinstance(d, dict)]
         except yaml.YAMLError:
             continue
-        workloads += [d for d in docs if d.get("kind") in ("Deployment", "StatefulSet", "DaemonSet")]
+        for d in docs:
+            if d.get("kind") not in ("Deployment", "StatefulSet", "DaemonSet"):
+                continue
+            # the LIVE object when it was recorded (live Kavach reads the API, not the manifest file): a Deployment
+            # scaled to 0 or edited after it was applied shows only there
+            wname = (d.get("metadata") or {}).get("name")
+            live = tc.get(f'GetResources:{{"resource_type":"{d["kind"].lower()}s","name":"{wname}","namespace":"{ns}",'
+                          '"output_yaml":true}')
+            if live:
+                try:
+                    obj = yaml.safe_load(str(live))
+                    if isinstance(obj, dict) and obj.get("kind") == d["kind"]:
+                        d = obj
+                except yaml.YAMLError:
+                    pass
+            workloads.append(d)
         services += [d for d in docs if d.get("kind") == "Service"]
+        for d in docs:  # ConfigMap data (an API gateway's route table); live Kavach reads the same from the API
+            if d.get("kind") == "ConfigMap" and (d.get("metadata") or {}).get("name"):
+                configmaps[d["metadata"]["name"]] = {k: str(v) for k, v in (d.get("data") or {}).items()}
     nodes = []
     for n in (tc.get("GetClusterConfiguration:{}") or {}).get("nodes", []) if isinstance(tc.get("GetClusterConfiguration:{}"), dict) else []:
         taints = list(n.get("taints") or [])
@@ -322,7 +340,9 @@ def _spec_view(case_dir: Path, ns: str, s: dict) -> dict:
         if hard:
             quotas.append({"name": r.get("NAME"), "used": used, "hard": hard})
     pods = [{"name": p["name"], "labels": p.get("labels") or {}, "node": p.get("node", "")} for p in _pods(s, ns)]
-    return check_specs(workloads, nodes, services, pods, names, quotas)
+    names["services"] = {sv["name"] for sv in _services(s, ns)} | {(d.get("metadata") or {}).get("name") for d in services}
+    names["services"].discard(None)
+    return check_specs(workloads, nodes, services, pods, names, quotas, configmaps=configmaps)
 
 
 def _wide_views(f: dict, case_dir: Path, ns: str, s: dict, logs: dict) -> None:

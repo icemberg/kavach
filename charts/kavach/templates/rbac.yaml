@@ -21,6 +21,9 @@ rules:
     resources: ["services", "events", "endpoints"]
     verbs: ["get", "list", "watch"]
   - apiGroups: [""]
+    resources: ["configmaps"]    # spec check: names, and the route tables of API gateways - read only (never Secrets)
+    verbs: ["get", "list"]
+  - apiGroups: [""]
     resources: ["resourcequotas", "limitranges"]   # LLM investigator - read only
     verbs: ["get", "list"]
   - apiGroups: [""]
