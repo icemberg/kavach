@@ -384,7 +384,7 @@ pres.addSection({ title: "Safety and scale" });
   const stats = [[`${D.load.list_s} s → ${D.load.watch_s} s`, `to read ${D.load.pods.toLocaleString("en-US")} pods with the watch cache`],
     [`${D.investigator.solved}/${D.investigator.of}`, "real faults solved by the AI investigator"],
     [`${D.cordon[0]}/${D.cordon[1]}`, "live checks: a sick node cordoned after approval, then undone"],
-    ["680", "automated tests, plus a 64-check browser test"]];
+    ["691", "automated tests, plus a 64-check browser test"]];
   stats.forEach(([big, label], i) => {
     const x = 0.6 + i * 3.07;
     card(s, x, 1.95, 2.85, 1.85);
@@ -499,12 +499,12 @@ pres.addSection({ title: "Results and next steps" });
 }
 {
   const s = slide("Results and next steps", "Next steps", "What we build next",
-    "Done since the last version: latency per node pair, metric history from Prometheus, links from an incident to the Argo CD or Flux deploy, fixes for GitOps-owned objects sent to a pull request or a GitLab merge request, and a cleaner core. Next, four steps from the weaknesses we found against other tools. They are plans, not results: each one will be measured the same way as everything else in this deck.");
+    "Done since the last version: a second application on the public benchmark, TrainTicket, at 0.89 on cases never seen, after general checks; latency per node pair, metric history from Prometheus, links from an incident to the Argo CD or Flux deploy, and fixes for GitOps-owned objects sent to a pull request or a GitLab merge request. Next, four steps from the weaknesses we found against other tools. They are plans, not results: each one will be measured the same way as everything else in this deck.");
   const next = [["1", "Traffic in the proof copy", "A proof in a copy shows readiness, not latency or errors: mirror live requests to both copies and compare them."],
     ["2", "A bigger cluster, real integrations", "Today: a laptop cluster, and Slack, PagerDuty and the Git APIs against stand-ins. Next: a managed 3-node cluster and real sandbox accounts."],
-    ["3", "A second application on the benchmark", "Run the benchmark's other system (TrainTicket) with the paper's own scorer, so the score does not rest on one application."],
+    ["3", "Delays on one pod's network", "The hardest fault on both applications (7/10 on TrainTicket): tell a slow pod from a slow node with per-pod network data."],
     ["4", "First users", "A hosted console preview, and teams that run Kavach in suggest mode on their own clusters and report what it gets wrong."]];
-  txt(s, "Done since the last version: latency per node pair · metric history · links to deploys · GitOps fixes to pull and merge requests",
+  txt(s, "Done since the last version: a second application (TrainTicket 0.89 on unseen cases) · metric history · links to deploys · GitOps pull and merge requests",
     0.6, 6.55, 12.1, 0.4, { size: 13, color: GREEN });
   next.forEach(([n, h, p], i) => {
     const x = 0.6 + (i % 2) * 6.15, y = 1.9 + Math.floor(i / 2) * 2.3;

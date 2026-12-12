@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/icemberg/kavach/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/icemberg/kavach/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="tests" src="https://img.shields.io/badge/tests-675%20passing%2C%2016%20skipped-2ea44f">
+  <img alt="tests" src="https://img.shields.io/badge/tests-691%20passing-2ea44f">
   <a href="#-benchmark"><img alt="Cloud-OpsBench joint accuracy 0.90 on unseen cases" src="https://img.shields.io/badge/Cloud--OpsBench-0.90%20on%20unseen%20cases-3fb68b"></a>
   <a href="https://github.com/icemberg/kavach/pkgs/container/kavach"><img alt="image" src="https://img.shields.io/badge/ghcr.io-kavach%3A0.8.1-2496ed?logo=docker&logoColor=white"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776ab?logo=python&logoColor=white">
@@ -59,6 +59,7 @@ Every number comes from a run file in `runs/` and is reproducible ([results](doc
 | **Faster detection** | **17/17** live faults, 16 of them in **2-36 s**; a memory leak predicted about **45 s before the crash** | live cluster, eval §14-§19 |
 | **Less noise at night** | **0 false alarms** in 160 normal checks, and in 10 min on Online Boutique | live runs, eval §14, §40 |
 | **Right cause, first time** | **0.90** on 40 unseen benchmark cases (best agent in the paper: 0.78) | Cloud-OpsBench, eval §39 |
+| **Works beyond one application** | **0.89** (24 of 27) on unseen cases of the benchmark's second application, TrainTicket (0.17 before the general checks) | eval §41-§42 |
 | **No harm** | **0** wrong rollbacks and **0** wrong quarantines on a production-grade app; nothing changes without a person | Online Boutique + Chaos Mesh, eval §40 |
 | **Low cost** | about **$0.003** (300 SIE credits) per AI investigation; 9 SIE calls in under 5 credits | eval §22, `tools/sie_showcase.py` |
 
