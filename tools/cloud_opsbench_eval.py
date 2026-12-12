@@ -187,7 +187,7 @@ def _pods(s: dict, ns: str):
                 if m and cur is not None:
                     cur["ports"].append({"containerPort": int(m.group(1)), "protocol": m.group(2)})
         rd = str(r.get("READY", "0/1")).split("/")
-        out.append({"name": name, "labels": lab, "phase": r.get("STATUS"), "node": r.get("NODE", ""),
+        out.append({"name": name, "labels": lab, "phase": r.get("STATUS"), "node": r.get("NODE", ""), "age": r.get("AGE", ""),
                     "ready": len(rd) == 2 and rd[0] == rd[1] and rd[0] != "0", "containers": containers})
     return out
 
@@ -207,7 +207,10 @@ def _services(s: dict, ns: str):
                           "targetPort": int(tp) if tp.isdigit() else tp})
         eps = list(re.findall(r"^Endpoints:\s*(.*)$", v, re.M))
         ready = sum(len([x for x in e.split(",") if re.match(r"\d+\.\d+\.\d+\.\d+", x.strip())]) for e in eps) if eps else None
-        out.append({"name": m.group(1), "selector": selector, "ports": ports, "ready_endpoints": ready})
+        # an address without ":port" is a pod whose target port did not resolve (Kubernetes adds the port only then)
+        portless = sum(len([x for x in e.split(",") if re.fullmatch(r"\d+\.\d+\.\d+\.\d+", x.strip())]) for e in eps)
+        out.append({"name": m.group(1), "selector": selector, "ports": ports, "ready_endpoints": ready,
+                    "portless_endpoints": portless})
     return out
 
 
@@ -288,7 +291,7 @@ def _spec_view(case_dir: Path, ns: str, s: dict) -> dict:
     if not tc_path.exists():
         return {"problems": ["no manifests recorded"]}
     tc = json.loads(tc_path.read_text(encoding="utf-8"))
-    workloads, services = [], []
+    workloads, services, configmaps = [], [], {}
     for k, v in tc.items():
         if not k.startswith("GetAppYAML:"):
             continue
@@ -296,8 +299,26 @@ def _spec_view(case_dir: Path, ns: str, s: dict) -> dict:
             docs = [d for d in yaml.safe_load_all(str(v)) if isinstance(d, dict)]
         except yaml.YAMLError:
             continue
-        workloads += [d for d in docs if d.get("kind") in ("Deployment", "StatefulSet", "DaemonSet")]
+        for d in docs:
+            if d.get("kind") not in ("Deployment", "StatefulSet", "DaemonSet"):
+                continue
+            # the LIVE object when it was recorded (live Kavach reads the API, not the manifest file): a Deployment
+            # scaled to 0 or edited after it was applied shows only there
+            wname = (d.get("metadata") or {}).get("name")
+            live = tc.get(f'GetResources:{{"resource_type":"{d["kind"].lower()}s","name":"{wname}","namespace":"{ns}",'
+                          '"output_yaml":true}')
+            if live:
+                try:
+                    obj = yaml.safe_load(str(live))
+                    if isinstance(obj, dict) and obj.get("kind") == d["kind"]:
+                        d = obj
+                except yaml.YAMLError:
+                    pass
+            workloads.append(d)
         services += [d for d in docs if d.get("kind") == "Service"]
+        for d in docs:  # ConfigMap data (an API gateway's route table); live Kavach reads the same from the API
+            if d.get("kind") == "ConfigMap" and (d.get("metadata") or {}).get("name"):
+                configmaps[d["metadata"]["name"]] = {k: str(v) for k, v in (d.get("data") or {}).items()}
     nodes = []
     for n in (tc.get("GetClusterConfiguration:{}") or {}).get("nodes", []) if isinstance(tc.get("GetClusterConfiguration:{}"), dict) else []:
         taints = list(n.get("taints") or [])
@@ -319,13 +340,17 @@ def _spec_view(case_dir: Path, ns: str, s: dict) -> dict:
         if hard:
             quotas.append({"name": r.get("NAME"), "used": used, "hard": hard})
     pods = [{"name": p["name"], "labels": p.get("labels") or {}, "node": p.get("node", "")} for p in _pods(s, ns)]
-    return check_specs(workloads, nodes, services, pods, names, quotas)
+    names["services"] = {sv["name"] for sv in _services(s, ns)} | {(d.get("metadata") or {}).get("name") for d in services}
+    names["services"].discard(None)
+    return check_specs(workloads, nodes, services, pods, names, quotas, configmaps=configmaps)
 
 
 def _wide_views(f: dict, case_dir: Path, ns: str, s: dict, logs: dict) -> None:
     from kavach import diagnostics as dg
 
-    f["check_service_wiring"] = {ns: dg.service_wiring(_services(s, ns), _pods(s, ns))}
+    workloads = {r.get("NAME") for kind in ("deployments", "statefulsets", "daemonsets")
+                 for r in _table(_pick(s, f"kubectl get {kind} -n {ns}")) if r.get("NAME")}
+    f["check_service_wiring"] = {ns: dg.service_wiring(_services(s, ns), _pods(s, ns), workloads or None)}
     f["check_workload_specs"] = {ns: _spec_view(case_dir, ns, s)}
     tc_path = case_dir / "tool_cache.json"
     node_services = []
@@ -361,13 +386,18 @@ def _wide_views(f: dict, case_dir: Path, ns: str, s: dict, logs: dict) -> None:
             except ValueError:
                 continue
             down = re.search(r"\[Downstream \(Calls\)\]:\s*\n(.*?)(?:\n\[|\Z)", str(v), re.S)
-            deps[svc] = [x.strip(" -*") for x in (down.group(1) if down else "").splitlines()
-                         if x.strip() and not x.strip().startswith("(None")]
+            # the second application's answer is a tree ("svc\n└── callee"): strip the drawing, drop the root itself
+            names = [re.sub(r"\s*<--.*$", "", re.sub(r"^[\s│├└─*-]+", "", x)).strip()  # and "  <-- (Database)" notes
+                     for x in (down.group(1) if down else "").splitlines()]
+            deps[svc] = [x for x in names if x and x != svc and not x.startswith("(None")]
     view = dg.latency_origin(usage, deps, nodes)
     view["calls"] = deps
     f["service_dependencies"] = {ns: view}
 
 
+# What each benchmark system is, in the alarm's first line (it only describes the application)
+SYSTEMS = {"boutique": "an online shop of about 11 services",
+           "trainticket": "a train-ticket booking system of about 40 services"}
 SLICE = "slice"  # "slice" = development set (studied), "slice_test" = test set (run once)
 BASELINE = DATA / "code_baseline"
 
@@ -417,7 +447,8 @@ def cases(only) -> list:
             continue
         meta = json.loads((d / "metadata.json").read_text(encoding="utf-8"))
         res = meta["result"]
-        alarm = (f"Namespace {meta['namespace']} (an online shop of about 11 services): {meta['query']} "
+        about = SYSTEMS.get(system, "an application of many services")
+        alarm = (f"Namespace {meta['namespace']} ({about}): {meta['query']} "
                  "Find the root cause.")
         out.append({"case": name, "category": cat, "alarm": alarm, "label": res, "fixture": fixture(d), "dir": str(d)})
     return out
@@ -470,7 +501,7 @@ def run(models, only, max_steps, resume, structured=False, changes=False, use_ta
         for line in partial.read_text(encoding="utf-8").splitlines():
             r = json.loads(line)
             done[(r["model"], r["case"])] = r
-    results = {"benchmark": "Cloud-OpsBench (OnlineBoutique slice)", "slice_name": SLICE,
+    results = {"benchmark": "Cloud-OpsBench", "slice_name": SLICE,
                "slice": json.loads((DATA / f"{SLICE}.json").read_text()),
                "max_steps": max_steps, "models": {}}
     for model in models:

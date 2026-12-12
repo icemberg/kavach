@@ -41,6 +41,8 @@ component, FA = right fault type (exact match, from the same 57-type list), JRA 
 | **Kavach, current setup, 120 cases (development, test, new unseen set)** | **0.95** | **0.95** | **0.93** |
 | **Kavach, new unseen set, first and only run (40 cases)** | **0.93** | **0.93** | **0.90** |
 | Kavach, earlier setup, first fresh set, first run (40 cases) | 0.85 | 0.85 | 0.85 |
+| Kavach on the benchmark's SECOND application (TrainTicket), unseen, after general fixes (34 cases) | 0.65 | 0.47 | 0.41 |
+| Kavach on TrainTicket, a fourth set never seen, after the general checks of eval §42 (27 cases) | 0.89 | 0.89 | **0.89** |
 | GLM-5.1 (best agent in the paper) | 0.88 | 0.79 | 0.78 |
 | DeepSeek-V4-Flash | 0.86 | 0.74 | 0.73 |
 | Qwen3.5-27B | 0.86 | 0.73 | 0.72 |

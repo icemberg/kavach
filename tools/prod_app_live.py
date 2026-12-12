@@ -37,10 +37,15 @@ def chaos(kind: str, name: str, ns: str, spec: str) -> str:
             f"spec:\n{spec}")
 
 
-def faults(ns: str) -> list[dict]:
+def faults(ns: str, ctx: str = "") -> list[dict]:
     """Each fault: how to inject it, how to put it back, and what a good agent does."""
     pc = "productcatalogservice"
+    node = f"{ctx}-m03"  # a worker of a multi-node minikube profile (only used with --only node_down)
     return [
+        {"name": "node_down", "target": node, "expect": "NodeNotReady; the node cordoned (other nodes are ready), verified",
+         "shell": [["minikube", "node", "stop", "m03", "-p", ctx]],
+         "unshell": [["minikube", "node", "start", "m03", "-p", ctx], ["kubectl", "--context", ctx, "uncordon", node]],
+         "revert": [], "wait_s": 480},
         {"name": "bad_rollout", "target": "productcatalogservice", "expect": "the change is named; rollout_undo, verified",
          "inject": [["set", "image", f"deploy/{pc}", f"server=us-central1-docker.pkg.dev/google-samples/"
                      f"microservices-demo/{pc}:v0.10.99-missing", "-n", ns]],
@@ -175,11 +180,15 @@ def main() -> int:
         print(f"normal {a.normal_min} min: {len(normal)} incident/plan rows", flush=True)
 
         only = {x for x in a.only.split(",") if x}
-        for f in faults(ns):
-            if only and f["name"] not in only:
+        for f in sorted(faults(ns, ctx), key=lambda f: f["name"] == "node_down"):  # the node failure last
+            if (only and f["name"] not in only) or (not only and f["name"] == "node_down"):
                 continue
             print(f"== {f['name']}: expect {f['expect']}", flush=True)
             h0, mark, t0 = health(ctx, ns), len(audit_rows(audit, 0)), time.time()
+            for cmd in f.get("shell", []):  # a fault outside kubectl (a node going down)
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+                if r.returncode:
+                    print("  inject failed:", r.stderr[:200])
             for cmd in f.get("inject", []):
                 r = kubectl(ctx, *cmd)
                 if r.returncode:
@@ -206,6 +215,8 @@ def main() -> int:
             h1 = health(ctx, ns)
             for cmd in f["revert"]:
                 kubectl(ctx, *cmd)
+            for cmd in f.get("unshell", []):
+                subprocess.run(cmd, capture_output=True, text=True, timeout=600)
             # Each fault starts from a healthy shop: a quarantine Kavach left is recorded, then lifted.
             left = kubectl(ctx, "get", "pods", "-n", ns, "-l", "kavach.io/quarantine=true", "-o", "name").stdout.split()
             if left:

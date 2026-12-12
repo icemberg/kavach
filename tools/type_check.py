@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-MAX_ERRORS = 132  # 2026-12-11: 211 at the start; mixins declare their contract, contract stats are typed
+MAX_ERRORS = 131  # 2026-12-11: 211 at the start; mixins declare their contract, contract stats are typed
 ROOT = Path(__file__).resolve().parents[1]
 
 

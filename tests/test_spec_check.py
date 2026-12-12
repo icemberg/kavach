@@ -91,3 +91,64 @@ def test_any_host_port_value_is_checked_whatever_the_variable_is_called():
     assert "api: env UPSTREAM=http://cart:9090/api but Service cart serves port(s) [8080]" in out
     assert "api: env DB=postgres.shop.svc.cluster.local:5433 but Service postgres serves port(s) [5432]" in out
     assert any("CACHE=redsi:6379 points to redsi, not a Service here (did you mean redis?)" in x for x in out)
+
+
+def _dep(name, spec_extra=None, volumes=None):
+    spec = {"containers": [{"name": name, "image": "x"}], **(spec_extra or {})}
+    if volumes:
+        spec["volumes"] = volumes
+    return {"kind": "Deployment", "metadata": {"name": name}, "spec": {"replicas": 1, "template": {
+        "metadata": {"labels": {"app": name}}, "spec": spec}}}
+
+
+def test_a_pod_that_does_not_use_the_cluster_dns_is_found():
+    from kavach.spec_check import check_specs
+
+    bad = _dep("pay", {"dnsPolicy": "None", "dnsConfig": {"nameservers": ["10.255.8.254"]}})
+    ok = _dep("cart", {"dnsPolicy": "None", "dnsConfig": {"nameservers": ["10.96.0.10"]}})
+    out = check_specs([bad, ok], cluster_dns=["10.96.0.10"])["problems"]
+    assert len(out) == 1 and out[0].startswith("pay: dnsPolicy None") and "10.96.0.10" in out[0]
+    assert check_specs([_dep("web")])["problems"] == ["no spec problem found"]
+
+
+ROUTES = """spring:
+  cloud:
+    gateway:
+      routes:
+        - id: order
+          uri: lb://${ORDER_HOST:shop-order-service}
+          predicates:
+            - Path=/api/v1/orderservice/**
+        - id: food
+          uri: lb://${FOOD_HOST:shop-food-service}
+          predicates:
+            - Path=/api/v1/foodservice/**
+        - id: user
+          uri: http://shop-user-service:8080
+          predicates:
+            - Path=/api/v1/userservice/**
+        - id: docs
+          uri: https://docs.example.com
+"""
+
+
+def test_a_gateway_route_to_the_wrong_backend_is_found():
+    from kavach.spec_check import check_specs
+
+    gw = _dep("shop-gateway", volumes=[{"name": "cfg", "configMap": {"name": "gw-config"}}])
+    svcs = {"shop-order-service", "shop-food-service", "shop-user-service", "shop-gateway"}
+    names = {"services": svcs}
+    healthy = check_specs([gw], names=names, configmaps={"gw-config": {"application.yml": ROUTES}})["problems"]
+    assert healthy == ["no spec problem found"]  # an outside host (docs) is not a fault
+    swapped = ROUTES.replace("${ORDER_HOST:shop-order-service}", "${ORDER_HOST:shop-food-service}")
+    out = check_specs([gw], names=names, configmaps={"gw-config": {"application.yml": swapped}})["problems"]
+    assert len(out) == 1 and "route 'order'" in out[0] and "shop-order-service" in out[0] and "gateway misrouted" in out[0]
+    gone = ROUTES.replace("http://shop-user-service:8080", "lb://shop-nonexistent-user-backend")
+    out = check_specs([gw], names=names, configmaps={"gw-config": {"application.yml": gone}})["problems"]
+    assert len(out) == 1 and "not a Service here" in out[0] and "shop-user-service" in out[0]
+    # a route to a Service that matches its own name but is not deployed (an optional feature) is not a fault
+    optional = ROUTES + """        - id: admin-order
+          uri: lb://shop-admin-order-service
+"""
+    assert check_specs([gw], names=names, configmaps={"gw-config": {"application.yml": optional}})["problems"] == [
+        "no spec problem found"]

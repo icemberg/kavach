@@ -16,6 +16,8 @@ check_specs(workloads, nodes, services, pods, names, quotas) -> {"problems": [..
   names      {"serviceaccounts": set, "secrets": set, "configmaps": set, "persistentvolumeclaims": set}: NAMES only;
              a kind that is missing from `names` is not checked (Kavach never reads Secret values)
   quotas     [{"name", "hard": {resource: value}, "used": {resource: value}}]
+  configmaps {name: {key: text}}: the data of the ConfigMaps (never Secrets), for the route tables of API gateways
+  cluster_dns the cluster DNS Service IPs (kube-system/kube-dns), for pods with their own DNS settings
 
 Every check is read-only and deterministic: the same objects always give the same problems.
 """
@@ -171,7 +173,8 @@ def _schedule_problems(name: str, spec: dict[str, Any], nodes: list[dict[str, An
 def check_specs(workloads: Iterable[dict[str, Any]], nodes: list[dict[str, Any]] | None = None,
                 services: Iterable[dict[str, Any]] | None = None, pods: list[dict[str, Any]] | None = None,
                 names: dict[str, Iterable[str]] | None = None,
-                quotas: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+                quotas: list[dict[str, Any]] | None = None, configmaps: dict[str, dict[str, str]] | None = None,
+                cluster_dns: Sequence[str] | None = None) -> dict[str, Any]:
     nodes, pods = nodes or [], pods or []
     services = [s for s in services or [] if s]
     names = {k: set(v) for k, v in (names or {}).items()}
@@ -248,6 +251,8 @@ def check_specs(workloads: Iterable[dict[str, Any]], nodes: list[dict[str, Any]]
                                      f"(did you mean {near[0]}?)")
                     else:  # a Service that is simply not deployed (an optional feature) is only a note
                         notes.append(f"{name}: env {e.get('name')} points to {host}, which is not deployed here")
+        found += _dns_problems(name, spec, cluster_dns)
+        found += _route_problems(name, spec, configmaps or {}, set(names.get("services") or svc_ports))
         sa = spec.get("serviceAccountName")
         if sa and "serviceaccounts" in names and sa not in names["serviceaccounts"]:
             found.append(f"{name}: ServiceAccount {sa} does not exist")
@@ -297,6 +302,109 @@ def check_specs(workloads: Iterable[dict[str, Any]], nodes: list[dict[str, Any]]
     if notes:
         out["notes"] = notes[:5]
     return out
+
+def _dns_problems(name: str, spec: dict[str, Any], cluster_dns: Sequence[str] | None) -> list[str]:
+    """dnsPolicy None: the pod uses only its own nameservers. Unless one of them is the cluster DNS, the names of
+    Services (cart, cart.shop.svc.cluster.local) do not resolve, and every call to another service fails."""
+    if spec.get("dnsPolicy") != "None":
+        return []
+    servers = [str(x) for x in ((spec.get("dnsConfig") or {}).get("nameservers") or [])]
+    if cluster_dns and set(servers) & set(cluster_dns):
+        return []
+    known = f" (the cluster DNS is {', '.join(cluster_dns)})" if cluster_dns else ""
+    return [f"{name}: dnsPolicy None with nameservers {servers or 'none'}{known}: the pod does not use the cluster DNS, "
+            "so Service names do not resolve (DNS resolution failure)"]
+
+
+_ROUTE_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.I)
+_ENV_DEFAULT = re.compile(r"\$\{[A-Za-z0-9_.]+:([^}]*)\}")
+
+
+def _route_target(uri: str) -> str | None:
+    """lb://${ORDER_HOST:ts-order-service} -> ts-order-service; http://cart.shop.svc:8080/x -> cart; an outside
+    host (a dot that is not a cluster name) or a variable with no default -> None."""
+    u = _ENV_DEFAULT.sub(lambda m: m.group(1), uri.strip())
+    if "${" in u:
+        return None
+    host = _ROUTE_SCHEME.sub("", u).split("/")[0].split(":")[0].lower()
+    if not host or re.match(r"^[0-9.]+$", host):
+        return None
+    if "." in host:
+        if ".svc" not in host:
+            return None
+        host = host.split(".")[0]
+    return host
+
+
+def _gateway_routes(text: str) -> list[dict[str, str]]:
+    """Routes from a gateway config (Spring Cloud Gateway style YAML: routes with id, uri and a Path predicate)."""
+    import yaml
+
+    try:
+        docs = [d for d in yaml.safe_load_all(text) if isinstance(d, (dict, list))]
+    except yaml.YAMLError:
+        return []
+    out: list[dict[str, str]] = []
+
+    def walk(o: Any) -> None:
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k == "routes" and isinstance(v, list):
+                    for r in v:
+                        if isinstance(r, dict) and r.get("uri"):
+                            path = next((str(p).split("=", 1)[1] for p in r.get("predicates") or []
+                                         if str(p).startswith("Path=")), "")
+                            out.append({"id": str(r.get("id") or ""), "uri": str(r["uri"]), "path": path})
+                else:
+                    walk(v)
+        elif isinstance(o, list):
+            for x in o:
+                walk(x)
+    for d in docs:
+        walk(d)
+    return out
+
+
+def _tokens(name: str, common: set[str]) -> frozenset[str]:
+    return frozenset(t for t in re.split(r"[^a-z0-9]+", name.lower()) if t and t not in common)
+
+
+def _route_problems(name: str, spec: dict[str, Any], configmaps: dict[str, dict[str, str]],
+                    services: set[str]) -> list[str]:
+    """An API gateway whose route table sends a path to the wrong backend: a target that is not a Service here, or
+    a route named for one Service (id "order", Path=/api/v1/orderservice/**) that sends traffic to another, while
+    the Service it is named for gets no route at all."""
+    mounted = [(v.get("configMap") or {}).get("name") for v in spec.get("volumes") or []]
+    mounted += [(e.get("configMapRef") or {}).get("name") for c in spec.get("containers") or [] for e in c.get("envFrom") or []]
+    routes = [r for cm in mounted if cm in configmaps for text in configmaps[cm].values()
+              for r in _gateway_routes(str(text))]
+    if len(routes) < 2 or not services:
+        return []
+    # name parts every Service shares ("ts", "service") say nothing about which Service a route is for
+    counts: dict[str, int] = {}
+    for sv in services:
+        for t in set(re.split(r"[^a-z0-9]+", sv.lower())):
+            counts[t] = counts.get(t, 0) + 1
+    common = {t for t, n in counts.items() if n >= max(3, len(services) // 2)} | {"api", "v1", "v2", "svc"}
+    by_tokens = {_tokens(sv, common): sv for sv in services}
+    targets = [(r, _route_target(r["uri"])) for r in routes]
+    routed = {t for _r, t in targets if t}
+    found = []
+    for r, t in targets:
+        if not t:
+            continue
+        label = f"route {r['id'] or r['path']!r}" + (f" (Path={r['path']})" if r["path"] else "")
+        own = _tokens(r["id"], common) if r["id"] else frozenset()
+        meant = by_tokens.get(own)
+        # A route whose target matches its own name is consistent even when that Service is not deployed (an optional
+        # feature; found 2026-12-12: five admin routes of the second application point at Services it does not run).
+        # The fault is a route named for a Service that IS here, whose traffic goes elsewhere.
+        if not (own and meant and meant != t and meant not in routed):
+            continue
+        where = "which is not a Service here" if t not in services else "another Service"
+        found.append(f"{name}: gateway {label} sends traffic to {t} ({where}), but Service {meant} matches the "
+                     f"route's name and gets no route (gateway misrouted)")
+    return found[:3]
 
 
 def _close(a: str, b: str) -> bool:

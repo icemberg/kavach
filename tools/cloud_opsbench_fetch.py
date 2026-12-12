@@ -2,7 +2,7 @@
 
 Only the case list and, per chosen case, the data files are fetched (no source code folders):
   metadata.json, raw_data/k8s_states.json, raw_data/logs.json, raw_data/alert.json, tool_cache.json
-The slice: OnlineBoutique cases, PER_CATEGORY per fault category, chosen with a fixed seed (reproducible).
+The slice: cases of one system (OnlineBoutique by default, or TrainTicket), PER_CATEGORY per fault category, chosen with a fixed seed (reproducible).
 The files are data: they are only parsed as JSON, never run.
 
     python tools/cloud_opsbench_fetch.py [--per-category 5] [--seed 7]
@@ -68,6 +68,7 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--name", default="slice", help="slice file name: slice (development set) or slice_test")
     ap.add_argument("--exclude", default="", help="slice files whose cases must not be chosen (no overlap)")
+    ap.add_argument("--system", default="boutique", help="boutique (OnlineBoutique) or trainticket (TrainTicket)")
     ap.add_argument("--code", default="", help="only fetch code/ of the code-defect cases of these slices, e.g. slice,slice_test")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -79,7 +80,8 @@ def main() -> int:
     rows = [json.loads(line) for line in index_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     by_cat = defaultdict(list)
     for r in rows:
-        if str(r.get("system", "")).lower() in ("boutique", "onlineboutique", "online_boutique"):
+        if str(r.get("system", "")).lower().replace("_", "") in ({"boutique", "onlineboutique"} if a.system == "boutique"
+                                                                  else {a.system}):
             by_cat[r.get("category")].append(r)
     taken = set()
     for name in [x for x in a.exclude.split(",") if x]:
