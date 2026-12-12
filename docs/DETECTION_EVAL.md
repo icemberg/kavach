@@ -1633,3 +1633,43 @@ and Chaos Mesh started, spread the shop over two workers, then filled Docker's 6
 answering (TLS handshake timeout) and Docker's engine itself failed; the user restarted Docker Desktop. The live
 multi-node evidence stays at two nodes (§33, the cordon test) and 3,000 simulated pods (§21). A real cloud cluster
 is the next step for this.
+
+## 42. General checks from the second application, and a fourth unseen slice (2026-12-12)
+
+**Question.** §41 left TrainTicket at 0.41 on unseen cases: service routing 0/30, runtime 7/30 and performance 6/30
+over the three studied slices. Which general gaps cause this, and does fixing them hold on cases never seen?
+
+**What the misses had in common, and the general fix for each** (no benchmark name in any rule; each one is a
+misconfiguration or an error message that any cluster can show):
+
+| Gap | General fix | Offline, all 114 studied TrainTicket cases | OnlineBoutique (160 cases) |
+|---|---|---|---|
+| A pod with `dnsPolicy: None` and its own nameservers cannot resolve Service names | spec check: the pod does not use the cluster DNS (compared with kube-system/kube-dns when known) | 14/14 DNS faults, 0 on other faults | 0 lines |
+| An API gateway route sends a path to the wrong backend | spec check reads the route table of the ConfigMaps a workload mounts (Spring Cloud Gateway style: id, uri, Path): a route named for a Service that is here, whose traffic goes elsewhere | 16/16, each naming the route and the Service that lost it; 0 on other faults | 0 lines |
+| Database states were blamed on callers, and one client's wrong login on the database | standard MySQL, PostgreSQL and JDBC messages, sorted by side: "too many connections" and "read-only" in several services point at the shared database; "Access denied" or "Communications link failure" in one client point at that client's settings. A database's own log and a previous container's log do not count for the client side | 15/15 database faults; the client-side lines first fired on 80 other cases (the databases log other clients' failed logins), 0 after the fix, except the DNS faults, where the client really cannot reach its database | 0 lines |
+| A sidecar holds the application's port | "Port N is already in use" (PortInUseException, EADDRINUSE) points at the pod itself | 9/9 | 0 lines |
+| A Deployment scaled to 0 looked like a selector fault | the harness reads the LIVE workload object when it was recorded, as live Kavach reads the API (the manifest file still said 1 replica) | 6/6 | no change |
+| A delay on one pod's network made every service it calls look slow, and their shared node was blamed | the latency view: when all the services one caller calls are slower by about the same time, on more than one node, and the caller is slower still, the innermost such caller is the one origin | right single origin 21/30 -> 25/30 pod delays | unchanged (10/14) |
+| Noise drew the blame: a Service with no workload (unused), a 0.13/s retransmission rise, a crash of an earlier container whose current container is clean | these become notes, not problems lines | | |
+
+Also: Kavach's role may now read ConfigMaps (get, list; never Secrets), for the route tables and the existing
+"ConfigMap missing" check. A pod name ending in a real word ("tsdb-mysql") is no longer cut as if "-mysql" were a
+pod suffix (Kubernetes' suffix alphabet has no vowels and no "y").
+
+**Measured with the model (Qwen3.8-27B on SIE, structured mode):**
+
+| Set | Before (§41) | Now |
+|---|---|---|
+| OnlineBoutique development set (regression check), run twice | 0.95 | 0.95 and 0.95 (38/40 each; the misses moved between runs) |
+| TrainTicket slice 2 (studied) | 0.38 | 0.88 (35/40) in one run; the 4 misses were gateway cases run before the route rule was corrected, and all 4 pass on the final code |
+| **TrainTicket slice 4, never seen, downloaded after the last code change and run once** | (0.41 on slice 3) | **0.88 (23 of 26; CA 0.88)**: runtime 10/10, service routing 6/6, performance 7/10 |
+
+The run on slice 4 was stopped by the system for low memory after 26 of its 27 cases (before the last case and
+before the result file was written); the per-case lines are in `runs/cloud_opsbench_eval_20261212-trainticket4_unseen.log`.
+Counting the case that did not run as a miss: 23/27 = 0.85. About 20,000 SIE credits for the 26 cases.
+
+**Read it plainly.** The gap in §41 was not the model: it was missing general evidence (a pod's DNS settings, a
+gateway's route table, which side a database error belongs to, where a network delay sits). With that evidence the
+same model solves the second application almost as well as the first. The three misses are all delays on one pod's
+network, the hardest kind on both applications. Two applications are still a small sample.
+
