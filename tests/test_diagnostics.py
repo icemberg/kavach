@@ -384,3 +384,13 @@ def test_a_delay_on_the_callers_own_network_makes_the_caller_the_origin():
     # the same callees slow on ONE node, with no common caller slower still: they stay the origins (a node fault)
     one_node = dg.latency_origin({"pods": rows[1:5]}, deps, dict.fromkeys(nodes, "w1"))
     assert {o["service"] for o in one_node["likely_origin"]} == {"price", "route", "station", "train"}
+
+
+def test_a_crash_of_an_earlier_container_is_history_when_the_current_one_is_clean():
+    from kavach import diagnostics as dg
+
+    crash = "Traceback (most recent call last):\nFATAL could not start"
+    out = dg.error_summary({"voucher.previous": crash, "voucher": "INFO serving on 16101"})
+    assert not any("voucher" in p for p in out["problems"]) and "earlier container crashed" in out["notes"][0]
+    still = dg.error_summary({"voucher.previous": crash, "voucher": "ERROR db down\n" + crash})
+    assert any(p.startswith("voucher") for p in still["problems"])

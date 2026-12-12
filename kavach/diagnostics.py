@@ -330,7 +330,7 @@ def error_summary(logs: dict[str, str], service_of=None, per_service: int = 3) -
             if _SEVERE.search(line):
                 a["severe"][form] += 1
             a["exceptions"].update(re.findall(r"\b[A-Z][A-Za-z]{2,40}(?:Error|Exception)\b", line))
-    rows, problems = [], []
+    rows, problems, recovered = [], [], []
     for name, a in agg.items():
         if not a["error_lines"]:
             continue
@@ -339,7 +339,13 @@ def error_summary(logs: dict[str, str], service_of=None, per_service: int = 3) -
                "most_common": [f"x{n} {f}" for f, n in a["forms"].most_common(per_service)]}
         if a["severe"]:
             row["start_failure_or_crash"] = [f for f, _ in a["severe"].most_common(2)]
-            problems.append(f"{name}: {row['start_failure_or_crash'][0][:160]}")
+            base = name[: -len(".previous")] if name.endswith(".previous") else ""
+            if base and base in agg and not agg[base]["error_lines"]:
+                # an earlier container crashed (often a start-up race) and the CURRENT one runs without errors: history,
+                # not the cause (found 2026-12-12: such a crash drew the blame from a misrouted gateway)
+                recovered.append(f"{base}: an earlier container crashed; the current one logs no errors")
+            else:
+                problems.append(f"{name}: {row['start_failure_or_crash'][0][:160]}")
         rows.append(row)
     rows.sort(key=lambda r: (not r.get("start_failure_or_crash"), -r["error_lines"]))
     quiet = sorted(n for n, a in agg.items() if not a["error_lines"])
@@ -348,6 +354,8 @@ def error_summary(logs: dict[str, str], service_of=None, per_service: int = 3) -
     problems = database_signs(logs, svc) + problems
     problems += [f"callers' errors point at {b['service']} ({b['error_lines_that_name_it']} lines"
                  + (f", by the word '{b['by_word']}')" if b.get("by_word") else ")") for b in out["blamed_by_callers_errors"][:2]]
+    if recovered:
+        out["notes"] = recovered[:5]
     return dict({"problems": problems or ["no start failure or crash in the logs"]}, **out)
 
 
