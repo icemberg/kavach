@@ -384,7 +384,7 @@ pres.addSection({ title: "Safety and scale" });
   const stats = [[`${D.load.list_s} s → ${D.load.watch_s} s`, `to read ${D.load.pods.toLocaleString("en-US")} pods with the watch cache`],
     [`${D.investigator.solved}/${D.investigator.of}`, "real faults solved by the AI investigator"],
     [`${D.cordon[0]}/${D.cordon[1]}`, "live checks: a sick node cordoned after approval, then undone"],
-    ["545", "automated tests, plus a 64-check browser test"]];
+    ["680", "automated tests, plus a 64-check browser test"]];
   stats.forEach(([big, label], i) => {
     const x = 0.6 + i * 3.07;
     card(s, x, 1.95, 2.85, 1.85);
@@ -478,7 +478,7 @@ pres.addSection({ title: "Results and next steps" });
 {
   const b = D.bench, bc = b.by_category || {};
   const cat = (k) => (bc[k] ? `${bc[k][0]}/${bc[k][1]}` : "-");
-  const s = slide("Results and next steps", "Measured honestly", "A small model, and a benchmark we never tuned on",
+  const s = slide("Results and next steps", "Measured honestly", "A small model, and one run on an unseen set",
     `We tested a small 4-billion-parameter model alone on the same recorded faults: it solved ${D.small.solved} of ${D.small.of} and cost ${D.small.credits.toLocaleString("en-US")} credits, against ${D.big.solved} of ${D.big.of} and ${D.big.credits.toLocaleString("en-US")} credits for the 27-billion model. On SIE both cost about the same per token and the small model needs more, so Kavach keeps the larger model. On 40 new cases of the public Cloud-OpsBench, downloaded after the last change and run once, the investigator solved ${b.solved} of ${b.of}, with the fault type matched exactly: rules run first, then the model.`);
   const head = { bold: true, color: BRONZE, fill: { color: BG }, fontSize: 13 };
   s.addTable([[{ text: "INVESTIGATOR MODEL (25 RECORDED FAULTS)", options: head }, { text: "SOLVED", options: head }, { text: "CREDITS", options: head }],
@@ -493,7 +493,7 @@ pres.addSection({ title: "Results and next steps" });
     ...rows.map(([a, v]) => [{ text: a, options: { color: LIGHT } }, { text: v, options: { color: BRONZE, bold: true } }])],
   { x: 6.8, y: 1.9, w: 5.9, colW: [3.8, 2.1], fontSize: 14, fill: { color: CARD }, border: { type: "solid", pt: 0.75, color: HEX.accent6 },
     rowH: 0.55, valign: "middle", margin: 0.08, objectName: name("table") });
-  txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. New unseen set, run once: ${b.solved}/40 (joint accuracy 0.90). Development 38/40, test 38/40; started at 18/40.`,
+  txt(s, `The small model was worse and more expensive, so Kavach keeps the 27B model. New unseen set, run once: ${b.solved}/40 (joint accuracy 0.90). Development 38/40, test 38/40; started at 18/40. Some rules came from misses on those two sets.`,
     0.6, 4.6, 12.1, 0.8, { size: 16, color: MUTED });
   txt(s, "Source: tools/investigator_eval.py · tools/cloud_opsbench_eval.py (Cloud-OpsBench, MIT) · docs/DETECTION_EVAL.md §29-§30, §33-§37", 0.6, 6.3, 12.1, 0.35, { size: 12, color: GREY });
 }
