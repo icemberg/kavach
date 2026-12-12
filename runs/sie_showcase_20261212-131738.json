@@ -1,0 +1,50 @@
+{
+ "steps": [
+  {
+   "job": "name the attack type (classify)",
+   "model": "knowledgator/gliclass-instruct-large-v1.0",
+   "seconds": 1.19,
+   "answer": "port scan: one source probes many ports (0.78)"
+  },
+  {
+   "job": "pick the failure reason (decide)",
+   "model": "fastino/GLiNER2.5-Decide",
+   "seconds": 0.82,
+   "answer": "OOM kill: the container needs more memory (0.73)"
+  },
+  {
+   "job": "read facts from the event (extract)",
+   "model": "urchade/gliner_multi-v2.1",
+   "seconds": 1.01,
+   "answer": "exit code=code 137"
+  },
+  {
+   "job": "choose the runbook (rerank)",
+   "model": "Qwen/Qwen3-Reranker-0.6B",
+   "seconds": 0.9,
+   "answer": "runbook 1: 0.05 vs others 0.000, 0.003"
+  },
+  {
+   "job": "recall a similar incident (encode)",
+   "model": "BAAI/bge-m3",
+   "seconds": 2.93,
+   "answer": "closest past incident: 'port scan from a compromised pod in name...' 0.56 vs 0.41"
+  },
+  {
+   "job": "screen a plan (guard): Kavach plan",
+   "model": "fastino/gliguard-LLMGuardrails-300M",
+   "seconds": 0.9,
+   "answer": "PASS SIE harm screen: safe (P(unsafe)=0.00)"
+  },
+  {
+   "job": "screen a plan (guard): text hidden in a log",
+   "model": "fastino/gliguard-LLMGuardrails-300M",
+   "seconds": 0.95,
+   "answer": "BLOCK SIE harm screen: unsafe (1.00)"
+  }
+ ],
+ "requests": 9,
+ "fallbacks": 0,
+ "credits": 4.7,
+ "time": "2026-12-12 13:17:48"
+}

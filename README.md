@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/video/kavach-demo.mp4"><b>Demo video</b></a> ·
+  <a href="docs/video/kavach-walkthrough.mp4"><b>Walkthrough video</b></a> ·
   <a href="#-quick-start"><b>Quick start</b></a> ·
   <a href="#-benchmark"><b>Benchmark</b></a> ·
   <a href="#%EF%B8%8F-how-it-compares"><b>How it compares</b></a> ·
@@ -242,6 +242,7 @@ They also lead in years of use by real teams. Kavach leads where a fix must be s
 
 | | |
 |---|---|
+| [**Walkthrough video**](docs/video/kavach-walkthrough.mp4) (5 min 30 s, captions) | the whole product in order: the problem and its cost, how Kavach works, three live console demos, the proof check, Online Boutique under Chaos Mesh, GitOps, every SIE function called live, prompt-injection defence and the red team, the benchmark, and what it means for a team |
 | [**Demo video**](docs/video/kavach-demo.mp4) (4 min) | what makes Kavach different, what it means for the developer on call, the live console (a port scan isolated and proved, a selector typo found, a memory leak fixed before the crash), safety, the benchmark and the results |
 | [**Product video**](docs/video/kavach-product.mp4) (4 min 41 s) | Kavach in plain words, for people who do not run Kubernetes every day |
 | [**End-to-end console run**](docs/video/kavach-console-e2e.mp4) (3 min 54 s) | ten live scenes on the real cluster: 20/20 checks, 5 fixes verified, 3 problems sent to a person |

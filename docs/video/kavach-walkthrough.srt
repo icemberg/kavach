@@ -1,0 +1,404 @@
+1
+00:00:00,200 --> 00:00:02,976
+It is two in the morning, and the pager
+
+2
+00:00:02,976 --> 00:00:05,752
+rings. A Kubernetes cluster is down: an attack, a
+
+3
+00:00:05,752 --> 00:00:08,528
+crash loop, a full disk, or a service that
+
+4
+00:00:08,528 --> 00:00:11,305
+stops answering. A 2025 New Relic study puts a
+
+5
+00:00:11,305 --> 00:00:14,081
+high-impact outage at about thirty-three thousand dollars a minute,
+
+6
+00:00:14,081 --> 00:00:16,857
+and says that engineers spend a third of their
+
+7
+00:00:16,857 --> 00:00:19,633
+time on these disruptions. Today's AI tools explain the
+
+8
+00:00:19,633 --> 00:00:22,410
+problem, or they act and hope. We compared sixteen
+
+9
+00:00:22,410 --> 00:00:25,186
+of them, and none proves the fix before it
+
+10
+00:00:25,186 --> 00:00:27,962
+acts.
+
+11
+00:00:28,933 --> 00:00:32,005
+Kavach is an open-source on-call agent for Kubernetes. It
+
+12
+00:00:32,005 --> 00:00:35,078
+proves a fix before it touches your cluster, and
+
+13
+00:00:35,078 --> 00:00:38,151
+takes the fix back if it does not hold.
+
+14
+00:00:38,151 --> 00:00:41,223
+Every fifteen seconds it senses, detects and predicts, and
+
+15
+00:00:41,223 --> 00:00:44,296
+finds the root cause. Then it picks one fix
+
+16
+00:00:44,296 --> 00:00:47,368
+from a catalogue of nine fixes that can all
+
+17
+00:00:47,368 --> 00:00:50,441
+be undone. Guards and a server dry run check
+
+18
+00:00:50,441 --> 00:00:53,514
+the fix, and a person approves. Kavach applies it,
+
+19
+00:00:53,514 --> 00:00:56,586
+verifies it on the live cluster, and undoes it
+
+20
+00:00:56,586 --> 00:00:59,659
+if it fails. Every incident ends with a plain-English
+
+21
+00:00:59,659 --> 00:01:02,731
+receipt.
+
+22
+00:01:03,700 --> 00:01:06,509
+This is the real console, on a live cluster.
+
+23
+00:01:06,509 --> 00:01:09,319
+A compromised pod scans the shop. Kavach catches it
+
+24
+00:01:09,319 --> 00:01:12,128
+in eight seconds, plans to isolate that one pod,
+
+25
+00:01:12,128 --> 00:01:14,938
+and waits for a person. The person approves. Then
+
+26
+00:01:14,938 --> 00:01:17,748
+Kavach replays the recorded attack through the new policy:
+
+27
+00:01:17,748 --> 00:01:20,557
+one hundred and two of one hundred and two
+
+28
+00:01:20,557 --> 00:01:23,367
+attack flows are blocked, and no normal flow is
+
+29
+00:01:23,367 --> 00:01:26,177
+cut. The receipt shows the proof, and the command
+
+30
+00:01:26,177 --> 00:01:28,986
+to undo it.
+
+31
+00:01:29,966 --> 00:01:33,058
+Now a Service stops answering after someone edited it.
+
+32
+00:01:33,058 --> 00:01:36,150
+A restart would not help, so Kavach does not
+
+33
+00:01:36,150 --> 00:01:39,242
+guess. Its AI investigator, an open Qwen model on
+
+34
+00:01:39,242 --> 00:01:42,334
+Superlinked SIE, reads the cluster with read-only tools. It
+
+35
+00:01:42,334 --> 00:01:45,425
+finds the exact cause, a typo in the Service
+
+36
+00:01:45,425 --> 00:01:48,517
+selector, and every quote in its answer must come
+
+37
+00:01:48,517 --> 00:01:51,609
+from a tool output. The cause goes to a
+
+38
+00:01:51,609 --> 00:01:54,701
+person, with the next check.
+
+39
+00:01:55,700 --> 00:01:59,050
+Kavach also predicts. This pod leaks memory. About forty-five
+
+40
+00:01:59,050 --> 00:02:02,401
+seconds before the kernel would kill it, Kavach sees
+
+41
+00:02:02,401 --> 00:02:05,752
+the trend, checks a higher memory limit with a
+
+42
+00:02:05,752 --> 00:02:09,102
+dry run, and asks for approval. In a side-by-side
+
+43
+00:02:09,102 --> 00:02:12,453
+test of fourteen minutes, the same fault caused zero
+
+44
+00:02:12,453 --> 00:02:15,804
+crashes with Kavach, and four without.
+
+45
+00:02:16,766 --> 00:02:19,507
+You do not have to trust Kavach. Every network
+
+46
+00:02:19,507 --> 00:02:22,247
+fix comes with a proof bundle, and any Python
+
+47
+00:02:22,247 --> 00:02:24,988
+can check it, with no Kavach and no cluster.
+
+48
+00:02:24,988 --> 00:02:27,728
+Here it is, run again today: the proof holds.
+
+49
+00:02:27,728 --> 00:02:30,469
+Change one byte, and the check fails.
+
+50
+00:02:31,466 --> 00:02:34,833
+We also ran Kavach on Google's Online Boutique, eleven
+
+51
+00:02:34,833 --> 00:02:38,200
+microservices with a load generator, and caused faults with
+
+52
+00:02:38,200 --> 00:02:41,567
+kubectl and Chaos Mesh. The first runs found thirteen
+
+53
+00:02:41,567 --> 00:02:44,934
+real defects in Kavach, and we fixed each one
+
+54
+00:02:44,934 --> 00:02:48,302
+with a test. In the last run, there were
+
+55
+00:02:48,302 --> 00:02:51,669
+zero false alarms in ten minutes of normal traffic.
+
+56
+00:02:51,669 --> 00:02:55,036
+A bad release was rolled back and verified. Memory
+
+57
+00:02:55,036 --> 00:02:58,403
+was raised before the crash, and verified. A selector
+
+58
+00:02:58,403 --> 00:03:01,770
+typo, a wrong address and a killed pod went
+
+59
+00:03:01,770 --> 00:03:05,137
+to a person, with no wrong action.
+
+60
+00:03:06,133 --> 00:03:09,410
+Kavach fits how teams already work. When Argo CD
+
+61
+00:03:09,410 --> 00:03:12,687
+owns an object, a live fix would be put
+
+62
+00:03:12,687 --> 00:03:15,964
+back in seconds, so Kavach opens a pull request
+
+63
+00:03:15,964 --> 00:03:19,241
+instead. In continuous integration, kavach check-change compares a manifest
+
+64
+00:03:19,241 --> 00:03:22,518
+with the live cluster before the merge. It found
+
+65
+00:03:22,518 --> 00:03:25,796
+all three planted faults.
+
+66
+00:03:26,766 --> 00:03:30,418
+Superlinked SIE is the AI layer of Kavach. One
+
+67
+00:03:30,418 --> 00:03:34,070
+API gives it an open model that calls tools,
+
+68
+00:03:34,070 --> 00:03:37,721
+and six small task models. Here they run live.
+
+69
+00:03:37,721 --> 00:03:41,373
+Classify names the port scan. Decide picks the out-of-memory
+
+70
+00:03:41,373 --> 00:03:45,025
+reason. Extract reads the exit code. Rerank picks the
+
+71
+00:03:45,025 --> 00:03:48,676
+right runbook. Encode recalls a similar past incident. And
+
+72
+00:03:48,676 --> 00:03:52,328
+the guard blocks a harmful plan hidden in a
+
+73
+00:03:52,328 --> 00:03:55,980
+log. Nine requests cost less than five credits. With
+
+74
+00:03:55,980 --> 00:03:59,631
+SIE, Kavach solved thirty-three of thirty-eight held-out cases, against
+
+75
+00:03:59,631 --> 00:04:03,283
+twenty-four without it.
+
+76
+00:04:04,233 --> 00:04:07,342
+Two more things are new. First, an attacker can
+
+77
+00:04:07,342 --> 00:04:10,452
+hide instructions in logs. Kavach gives its model the
+
+78
+00:04:10,452 --> 00:04:13,561
+logs only as typed fields, so the attack texts
+
+79
+00:04:13,561 --> 00:04:16,671
+that reached the model fell from two hundred and
+
+80
+00:04:16,671 --> 00:04:19,781
+twenty-seven of two hundred and forty, to zero. Second,
+
+81
+00:04:19,781 --> 00:04:22,890
+Kavach attacks its own guards every six hours. If
+
+82
+00:04:22,890 --> 00:04:26,000
+a guard got weaker, Kavach takes away its own
+
+83
+00:04:26,000 --> 00:04:29,109
+autonomy until the guards hold again.
+
+84
+00:04:30,100 --> 00:04:33,477
+How accurate is it? On the public Cloud-OpsBench benchmark,
+
+85
+00:04:33,477 --> 00:04:36,855
+the agent must name the faulty component and the
+
+86
+00:04:36,855 --> 00:04:40,232
+exact fault type, out of fifty-seven types. On forty
+
+87
+00:04:40,232 --> 00:04:43,610
+cases that Kavach had never seen, run once, it
+
+88
+00:04:43,610 --> 00:04:46,987
+scored ninety percent. The best agent in the benchmark's
+
+89
+00:04:46,987 --> 00:04:50,365
+paper scores seventy-eight. Each case took about eighteen seconds,
+
+90
+00:04:50,365 --> 00:04:53,742
+and about four hundred and fifty credits.
+
+91
+00:04:54,700 --> 00:04:58,093
+So what does this mean for a team? Zero
+
+92
+00:04:58,093 --> 00:05:01,487
+crashes against four, on the same fault. Seventeen of
+
+93
+00:05:01,487 --> 00:05:04,881
+seventeen live faults found, in two to thirty-six seconds,
+
+94
+00:05:04,881 --> 00:05:08,275
+with zero false alarms in one hundred and sixty
+
+95
+00:05:08,275 --> 00:05:11,669
+normal checks. No wrong action on a production-grade application.
+
+96
+00:05:11,669 --> 00:05:15,063
+About a third of a cent per investigation. And
+
+97
+00:05:15,063 --> 00:05:18,457
+in the default mode, nothing changes without a person.
+
+98
+00:05:19,433 --> 00:05:21,929
+Kavach is open source, and it installs with one
+
+99
+00:05:21,929 --> 00:05:24,424
+Helm command. It fixes what it can prove, and
+
+100
+00:05:24,424 --> 00:05:26,920
+it asks a person when it cannot. Kavach: prove
+
+101
+00:05:26,920 --> 00:05:29,416
+the fix first.
+
