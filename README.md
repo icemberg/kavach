@@ -22,6 +22,7 @@
 <p align="center">
   <a href="docs/video/kavach-walkthrough.mp4"><b>Walkthrough video</b></a> ·
   <a href="#-quick-start"><b>Quick start</b></a> ·
+  <a href="#-impact-in-numbers"><b>Impact</b></a> ·
   <a href="#-benchmark"><b>Benchmark</b></a> ·
   <a href="#%EF%B8%8F-how-it-compares"><b>How it compares</b></a> ·
   <a href="#-documentation"><b>Docs</b></a>
@@ -47,6 +48,22 @@ faults with **0** false alarms in 160 normal checks. In the default mode, **noth
 | Workflow | Input | Action | Proof |
 |---|---|---|---|
 | the on-call job: find, fix and prove, often at 2 a.m. | Hubble flows, kernel packet counters, pod status, events, logs, endpoints, metrics, disks, nodes | 20 detectors (17 on by default) find and predict; an AI investigator finds the root cause; a reversible fix from a fixed catalogue passes the guards and a dry run; a person approves | checked on the live cluster, undone if it does not hold, a receipt for each incident; its own guards are attacked every 6 h |
+
+## 📈 Impact in numbers
+
+Every number comes from a run file in `runs/` and is reproducible ([results](docs/RESULTS.md)).
+
+| What a team gets | Measured | How |
+|---|---|---|
+| **Outages prevented** | **0 OOM kills with Kavach, 4 without**; 0 evictions, 2 without | the same faults side by side for 14 min |
+| **Faster detection** | **17/17** live faults, 16 of them in **2-36 s**; a memory leak predicted about **45 s before the crash** | live cluster, eval §14-§19 |
+| **Less noise at night** | **0 false alarms** in 160 normal checks, and in 10 min on Online Boutique | live runs, eval §14, §40 |
+| **Right cause, first time** | **0.90** on 40 unseen benchmark cases (best agent in the paper: 0.78) | Cloud-OpsBench, eval §39 |
+| **No harm** | **0** wrong rollbacks and **0** wrong quarantines on a production-grade app; nothing changes without a person | Online Boutique + Chaos Mesh, eval §40 |
+| **Low cost** | about **$0.003** (300 SIE credits) per AI investigation; 9 SIE calls in under 5 credits | eval §22, `tools/sie_showcase.py` |
+
+For scale: a 2025 New Relic study puts the median cost of a high-impact outage at **$33,333 per minute**, and says that
+engineers spend **33 %** of their time on IT disruptions ([CIO Dive](https://www.ciodive.com/news/IT-outages-cost-new-relic/760575/)).
 
 ## ✨ What makes it different
 
