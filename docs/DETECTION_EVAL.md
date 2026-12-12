@@ -1662,11 +1662,14 @@ pod suffix (Kubernetes' suffix alphabet has no vowels and no "y").
 |---|---|---|
 | OnlineBoutique development set (regression check), run twice | 0.95 | 0.95 and 0.95 (38/40 each; the misses moved between runs) |
 | TrainTicket slice 2 (studied) | 0.38 | 0.88 (35/40) in one run; the 4 misses were gateway cases run before the route rule was corrected, and all 4 pass on the final code |
-| **TrainTicket slice 4, never seen, downloaded after the last code change and run once** | (0.41 on slice 3) | **0.88 (23 of 26; CA 0.88)**: runtime 10/10, service routing 6/6, performance 7/10 |
+| **TrainTicket slice 4, never seen, downloaded after the last code change and run once** | (0.41 on slice 3) | **0.89 (24 of 27; CA 0.89)**: runtime 10/10, service routing 7/7, performance 7/10 |
 
 The run on slice 4 was stopped by the system for low memory after 26 of its 27 cases (before the last case and
-before the result file was written); the per-case lines are in `runs/cloud_opsbench_eval_20261212-trainticket4_unseen.log`.
-Counting the case that did not run as a miss: 23/27 = 0.85. About 20,000 SIE credits for the 26 cases.
+before the result file was written); the per-case lines are in `runs/cloud_opsbench_eval_20261212-trainticket4_unseen.log`
+(23 of 26). The last case (service_3, a misrouted gateway) was then run alone on the same code, with the user's
+approval: solved (`runs/cloud_opsbench_eval_20261212-153237.json`). In all, 24 of 27, about 20,700 SIE credits. The
+case data of slice 4 was deleted after the run (re-download: `tools/cloud_opsbench_fetch.py --system trainticket
+--seed 14 --per-category 10 --name slice_trainticket4 --exclude slice_trainticket,slice_trainticket2,slice_trainticket3`).
 
 **Read it plainly.** The gap in §41 was not the model: it was missing general evidence (a pod's DNS settings, a
 gateway's route table, which side a database error belongs to, where a network delay sits). With that evidence the

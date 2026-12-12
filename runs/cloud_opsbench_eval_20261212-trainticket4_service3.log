@@ -1,0 +1,3 @@
+service_3              SOLVED comp=True  type=True  grounded=3/3  27.1s   732cr | app/ts-gateway-service gateway_misrouted <- Deployment/ts-gateway-service [gateway_misrouted]
+== Qwen/Qwen3.8-27B-FP8+structured+changes+taxonomy: solved 1/1, JRA 1, component 1, credits 732, by category {'service': [1, 1]}
+wrote D:\kavach\runs\cloud_opsbench_eval_20261212-153237.json

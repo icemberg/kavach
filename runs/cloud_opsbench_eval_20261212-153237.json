@@ -1,0 +1,108 @@
+{
+ "benchmark": "Cloud-OpsBench",
+ "slice_name": "slice_trainticket4",
+ "slice": {
+  "seed": 14,
+  "per_category": 10,
+  "excluded": "slice_trainticket,slice_trainticket2,slice_trainticket3",
+  "cases": [
+   "benchmark/trainticket/performance/13",
+   "benchmark/trainticket/performance/28",
+   "benchmark/trainticket/performance/16",
+   "benchmark/trainticket/performance/32",
+   "benchmark/trainticket/performance/4",
+   "benchmark/trainticket/performance/34",
+   "benchmark/trainticket/performance/11",
+   "benchmark/trainticket/performance/7",
+   "benchmark/trainticket/performance/38",
+   "benchmark/trainticket/performance/3",
+   "benchmark/trainticket/runtime/73",
+   "benchmark/trainticket/runtime/94",
+   "benchmark/trainticket/runtime/32",
+   "benchmark/trainticket/runtime/33",
+   "benchmark/trainticket/runtime/31",
+   "benchmark/trainticket/runtime/78",
+   "benchmark/trainticket/runtime/8",
+   "benchmark/trainticket/runtime/37",
+   "benchmark/trainticket/runtime/39",
+   "benchmark/trainticket/runtime/74",
+   "benchmark/trainticket/service/22",
+   "benchmark/trainticket/service/31",
+   "benchmark/trainticket/service/29",
+   "benchmark/trainticket/service/18",
+   "benchmark/trainticket/service/12",
+   "benchmark/trainticket/service/24",
+   "benchmark/trainticket/service/3"
+  ]
+ },
+ "max_steps": 8,
+ "models": {
+  "Qwen/Qwen3.8-27B-FP8+structured+changes+taxonomy": {
+   "solved": 1,
+   "jra": 1,
+   "component_ok": 1,
+   "of": 1,
+   "credits": 732,
+   "by_category": {
+    "service": [
+     1,
+     1
+    ]
+   },
+   "rows": [
+    {
+     "component_ok": true,
+     "type_ok": true,
+     "type_exact": true,
+     "type_words": false,
+     "fault_type": "gateway_misrouted",
+     "jra": true,
+     "solved": true,
+     "grounded": 3,
+     "evidence": 3,
+     "unsure": false,
+     "model": "Qwen/Qwen3.8-27B-FP8+structured+changes+taxonomy",
+     "case": "service_3",
+     "category": "service",
+     "label": {
+      "fault_taxonomy": "Service_Routing_Fault",
+      "fault_object": "app/ts-gateway-service",
+      "root_cause": "gateway_misrouted"
+     },
+     "culprit": {
+      "kind": "Deployment",
+      "name": "ts-gateway-service",
+      "namespace": "train-ticket"
+     },
+     "root_cause": "The API gateway's route 'order' (Path=/api/v1/orderservice/**) is misconfigured to forward traffic to ts-travel-service instead of ts-order-service, so order requests are sent to the wrong backend and the correct service gets no route \u2014 causing partial unreachability.",
+     "tools": [
+      "check_service_wiring",
+      "check_workload_specs",
+      "node_health",
+      "resource_usage",
+      "error_summary",
+      "service_dependencies",
+      "source_changes",
+      "triage",
+      "recall",
+      "recall",
+      "recall",
+      "recall",
+      "error_summary",
+      "describe_service",
+      "describe_deployment",
+      "search_source"
+     ],
+     "seconds": 27.1,
+     "credits": 732,
+     "tokens": 50236,
+     "prompt_tokens": 49518,
+     "completion_tokens": 718,
+     "cached_tokens": 31488,
+     "model_calls": 9,
+     "stopped": ""
+    }
+   ]
+  }
+ }
+}
